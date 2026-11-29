@@ -45,7 +45,7 @@ class FormularioInscripcionTest(TestCase):
         self.assertIn("rama", form.errors)
 
     def test_nombres_con_numeros_no_se_aceptan(self):
-        for campo in ("nombres", "apellidos", "nombres_apoderado", "apellidos_apoderado"):
+        for campo in ("nombres", "apellido_paterno", "apellido_materno", "nombres_apoderado", "apellido_paterno_apoderado"):
             with self.subTest(campo=campo):
                 datos = self.datos_menor(rut="24360917-8")
                 datos[campo] = "Juan123"
@@ -55,7 +55,7 @@ class FormularioInscripcionTest(TestCase):
 
     def test_campos_de_nombre_tienen_patron_en_el_navegador(self):
         form = InscripcionJugadorForm()
-        for campo in ("nombres", "apellidos", "nombres_apoderado"):
+        for campo in ("nombres", "apellido_paterno", "apellido_materno", "nombres_apoderado"):
             self.assertIn("pattern=", str(form[campo]))
 
     def test_etiquetas_con_tilde(self):
@@ -85,3 +85,65 @@ class MiCuentaCorreoObligatorioTest(TestCase):
     def test_datos_validos_se_guardan(self):
         form = MiCuentaForm(self.datos(), instance=self.usuario)
         self.assertTrue(form.is_valid(), form.errors)
+
+class ApellidosSeparadosTest(TestCase):
+    datos_adulto = test_inscripcion.InscripcionPublicaSprint2Test.datos_adulto
+    datos_menor = test_inscripcion.InscripcionPublicaSprint2Test.datos_menor
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("cargar_categorias", temporada=test_inscripcion.TEMPORADA, verbosity=0)
+
+    def test_formulario_pide_paterno_y_materno(self):
+        respuesta = self.client.get(reverse("inscripcion"))
+        self.assertContains(respuesta, "Apellido paterno")
+        self.assertContains(respuesta, "Apellido materno")
+        self.assertContains(respuesta, "Apellido paterno del apoderado")
+
+    def test_se_guardan_juntos_en_el_jugador_y_el_apoderado(self):
+        datos = self.datos_menor(
+            rut="24360917-8", apellido_paterno="Vergara", apellido_materno="Cortés",
+            rut_apoderado="20347119-K", apellido_paterno_apoderado="Cortés", apellido_materno_apoderado="Lagos",
+        )
+        respuesta = self.client.post(reverse("inscripcion"), datos)
+        self.assertRedirects(respuesta, reverse("inscripcion_exito"))
+        from .models import Apoderado, Jugador
+        self.assertEqual(Jugador.objects.get(rut="24360917-8").apellidos, "Vergara Cortés")
+        self.assertEqual(Apoderado.objects.get(rut="20347119-K").apellidos, "Cortés Lagos")
+
+    def test_ambos_apellidos_son_obligatorios(self):
+        for campo in ("apellido_paterno", "apellido_materno"):
+            with self.subTest(campo=campo):
+                form = InscripcionJugadorForm(self.datos_menor(rut="24360917-8", **{campo: ""}))
+                self.assertFalse(form.is_valid())
+                self.assertIn(campo, form.errors)
+        form = InscripcionJugadorForm(self.datos_menor(rut="24360917-8", apellido_materno_apoderado=""))
+        self.assertFalse(form.is_valid())
+        self.assertIn("apellido_materno_apoderado", form.errors)
+
+    def test_se_unen_en_un_solo_campo(self):
+        form = InscripcionJugadorForm(self.datos_menor(rut="24360917-8"))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["apellidos"], "Adulto Prueba")
+        self.assertEqual(form.cleaned_data["apellidos_apoderado"], "Responsable Prueba")
+
+
+class FechaNacimientoTest(TestCase):
+    datos_adulto = test_inscripcion.InscripcionPublicaSprint2Test.datos_adulto
+    datos_menor = test_inscripcion.InscripcionPublicaSprint2Test.datos_menor
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("cargar_categorias", temporada=test_inscripcion.TEMPORADA, verbosity=0)
+
+    def test_rechaza_fechas_imposibles(self):
+        for fecha, texto in (("1000-10-02", "no puede superar los 60"), ("2025-01-01", "al menos 4")):
+            with self.subTest(fecha=fecha):
+                form = InscripcionJugadorForm(self.datos_menor(rut="24360917-8", fecha_nacimiento=fecha))
+                self.assertFalse(form.is_valid())
+                self.assertIn(texto, form.errors["fecha_nacimiento"][0])
+
+    def test_navegador_recibe_rango(self):
+        html = str(InscripcionJugadorForm()["fecha_nacimiento"])
+        self.assertIn('min="', html)
+        self.assertIn('max="', html)

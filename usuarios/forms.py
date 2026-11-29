@@ -3,8 +3,10 @@ from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from .models import Usuario
 
 from django import forms
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+from datetime import timedelta
 
 from .models import (Apoderado, Jugador, CategoriaAlertaSalud, SubcategoriaAlertaSalud, TemporalidadAlertaSalud, SUBCATEGORIAS_SALUD_POR_CATEGORIA)
 from .services import calcular_edad, obtener_parentesco_inicial
@@ -67,6 +69,21 @@ ATRIBUTOS_RUT = {
     "maxlength": "12",
 }
 
+EDAD_MINIMA_JUGADOR = getattr(settings, "AYLLU_EDAD_MINIMA_JUGADOR", 4)
+EDAD_MAXIMA_JUGADOR = getattr(settings, "AYLLU_EDAD_MAXIMA_JUGADOR", 60)
+
+
+def restar_anios(fecha, anios):
+    try:
+        return fecha.replace(year=fecha.year - anios)
+    except ValueError:
+        return fecha.replace(year=fecha.year - anios, day=28)
+
+
+def unir_apellidos(paterno, materno):
+    return " ".join(parte for parte in (paterno, materno) if parte)
+
+
 ATRIBUTOS_NOMBRE = {
     "pattern": PATRON_NOMBRE_HTML,
     "title": "Solo letras, espacios, guion o apóstrofo",
@@ -74,9 +91,11 @@ ATRIBUTOS_NOMBRE = {
 }
 CAMPOS_NOMBRE_PERSONA = (
     "nombres",
-    "apellidos",
+    "apellido_paterno",
+    "apellido_materno",
     "nombres_apoderado",
-    "apellidos_apoderado",
+    "apellido_paterno_apoderado",
+    "apellido_materno_apoderado",
     "nombre_contacto_emergencia",
 )
 
@@ -91,14 +110,16 @@ class InscripcionForm(forms.Form):
         ),
     )
 
-    apellidos = forms.CharField(
-        label="Apellidos",
-        max_length=100,
-        widget=forms.TextInput(
-            attrs={
-                "placeholder": "Vergara Cortés",
-            }
-        ),
+    apellido_paterno = forms.CharField(
+        label="Apellido paterno",
+        max_length=50,
+        widget=forms.TextInput(attrs={"placeholder": "Vergara"}),
+    )
+
+    apellido_materno = forms.CharField(
+        label="Apellido materno",
+        max_length=50,
+        widget=forms.TextInput(attrs={"placeholder": "Cortés"}),
     )
 
     rut = forms.CharField(
@@ -204,24 +225,34 @@ class InscripcionForm(forms.Form):
     def clean_nombres(self):
         return validar_nombre_persona(self.cleaned_data.get("nombres"))
     
-    def clean_apellidos(self):
-        return validar_nombre_persona(self.cleaned_data.get("apellidos"))
+    def clean_apellido_paterno(self):
+        return validar_nombre_persona(self.cleaned_data.get("apellido_paterno"))
+
+    def clean_apellido_materno(self):
+        return validar_nombre_persona(self.cleaned_data.get("apellido_materno"))
 
     def clean_fecha_nacimiento(self):
-       
         fecha = self.cleaned_data["fecha_nacimiento"]
+        hoy = timezone.localdate()
 
-        from django.utils import timezone
+        if fecha > hoy:
+            raise ValidationError("La fecha de nacimiento no puede estar en el futuro.")
 
-        if fecha > timezone.localdate():
+        edad = calcular_edad(fecha, hoy)
+        if edad < EDAD_MINIMA_JUGADOR:
+            raise ValidationError(f"El jugador debe tener al menos {EDAD_MINIMA_JUGADOR} años.")
+        if edad > EDAD_MAXIMA_JUGADOR:
             raise ValidationError(
-                "La fecha de nacimiento no puede estar en el futuro."
+                f"Revisa la fecha de nacimiento: la edad no puede superar los {EDAD_MAXIMA_JUGADOR} años."
             )
 
         return fecha
 
     def clean(self):
         cleaned_data = super().clean()
+        cleaned_data["apellidos"] = unir_apellidos(
+            cleaned_data.get("apellido_paterno"), cleaned_data.get("apellido_materno")
+        )
 
         procedencia = cleaned_data.get("procedencia")
         club_anterior = cleaned_data.get("club_anterior", "").strip()
@@ -278,9 +309,15 @@ class InscripcionJugadorForm(InscripcionForm):
         required=False,
     )
 
-    apellidos_apoderado = forms.CharField(
-        label="Apellidos del apoderado",
-        max_length=100,
+    apellido_paterno_apoderado = forms.CharField(
+        label="Apellido paterno del apoderado",
+        max_length=50,
+        required=False,
+    )
+
+    apellido_materno_apoderado = forms.CharField(
+        label="Apellido materno del apoderado",
+        max_length=50,
         required=False,
     )
 
@@ -378,6 +415,11 @@ class InscripcionJugadorForm(InscripcionForm):
         for nombre_campo in CAMPOS_NOMBRE_PERSONA:
             if nombre_campo in self.fields:
                 self.fields[nombre_campo].widget.attrs.update(ATRIBUTOS_NOMBRE)
+        hoy = timezone.localdate()
+        self.fields["fecha_nacimiento"].widget.attrs.update({
+            "min": (restar_anios(hoy, EDAD_MAXIMA_JUGADOR + 1) + timedelta(days=1)).isoformat(),
+            "max": restar_anios(hoy, EDAD_MINIMA_JUGADOR).isoformat(),
+        })
         self.fields["consentimiento"].label = "Confirmo el consentimiento para enviar la solicitud"
 
         if apoderado_existente is not None:
@@ -389,7 +431,8 @@ class InscripcionJugadorForm(InscripcionForm):
             for nombre_campo in (
                 "rut_apoderado",
                 "nombres_apoderado",
-                "apellidos_apoderado",
+                "apellido_paterno_apoderado",
+                "apellido_materno_apoderado",
                 "telefono_apoderado",
                 "email_apoderado",
             ):
@@ -404,8 +447,11 @@ class InscripcionJugadorForm(InscripcionForm):
     def clean_nombres_apoderado(self):
         return validar_nombre_persona(self.cleaned_data.get("nombres_apoderado"))
 
-    def clean_apellidos_apoderado(self):
-        return validar_nombre_persona(self.cleaned_data.get("apellidos_apoderado"))
+    def clean_apellido_paterno_apoderado(self):
+        return validar_nombre_persona(self.cleaned_data.get("apellido_paterno_apoderado"))
+
+    def clean_apellido_materno_apoderado(self):
+        return validar_nombre_persona(self.cleaned_data.get("apellido_materno_apoderado"))
 
     def clean_nombre_contacto_emergencia(self):
         return validar_nombre_persona(self.cleaned_data.get("nombre_contacto_emergencia"))
@@ -442,6 +488,9 @@ class InscripcionJugadorForm(InscripcionForm):
 
     def clean(self):
         cleaned = super().clean()
+        cleaned["apellidos_apoderado"] = unir_apellidos(
+            cleaned.get("apellido_paterno_apoderado"), cleaned.get("apellido_materno_apoderado")
+        )
 
         procedencia = cleaned.get("procedencia")
 
@@ -529,8 +578,12 @@ class InscripcionJugadorForm(InscripcionForm):
                         "nombres del apoderado",
                     ),
                     (
-                        "apellidos_apoderado",
-                        "apellidos del apoderado",
+                        "apellido_paterno_apoderado",
+                        "apellido paterno del apoderado",
+                    ),
+                    (
+                        "apellido_materno_apoderado",
+                        "apellido materno del apoderado",
                     ),
                     (
                         "telefono_apoderado",
@@ -598,7 +651,7 @@ class InscripcionJugadorForm(InscripcionForm):
                 self.add_error(
                     "telefono",
                     (
-                        "El telefono es obligatorio "
+                        "El teléfono es obligatorio "
                         "para jugadores adultos."
                     ),
                 )
@@ -616,7 +669,7 @@ class InscripcionJugadorForm(InscripcionForm):
                 self.add_error(
                     "telefono_contacto_emergencia",
                     (
-                        "Debe indicar el telefono "
+                        "Debe indicar el teléfono "
                         "del contacto de emergencia."
                     ),
                 )

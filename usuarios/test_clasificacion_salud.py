@@ -7,7 +7,8 @@ class ClasificacionSaludInscripcionTests(TestCase):
     def datos_validos(self, **cambios):
         datos = {
             "nombres": "Camila",
-            "apellidos": "Deportista",
+            "apellido_paterno": "Deportista",
+            "apellido_materno": "Prueba",
             "rut": "22222222-2",
             "fecha_nacimiento": "1990-05-10",
             "rama": "DAMAS",
@@ -22,7 +23,7 @@ class ClasificacionSaludInscripcionTests(TestCase):
             "telefono_contacto_emergencia": "+56987654321",
             "rut_apoderado": "",
             "nombres_apoderado": "",
-            "apellidos_apoderado": "",
+            "apellido_paterno_apoderado": "",
             "telefono_apoderado": "",
             "email_apoderado": "",
             "tiene_alerta_salud": "SI",
