@@ -52,8 +52,11 @@ class SeguimientoCobranzaTests(TestCase):
         self.panel = reverse("finanzas:tesoreria")
         self.url = reverse("finanzas:cobranza_jugador", query={"jugador": self.jugador.pk})
         self.datos = {
-            "fecha_aviso": timezone.localdate(), "medio": "Teléfono", "destinatario": "Familia ficticia",
-            "detalle": "Se conversó sobre las cuotas pendientes.", "clave_registro": uuid4(),
+            "fecha_aviso": timezone.localdate(),
+            "medio": "Llamada telefónica",
+            "usuario_destinatario": str(self.admin.pk),
+            "detalle": "Se conversó sobre las cuotas pendientes.",
+            "clave_registro": uuid4(),
         }
 
     def test_registro_desde_alerta_y_consulta_despues_de_regularizar(self):
@@ -87,7 +90,7 @@ class SeguimientoCobranzaTests(TestCase):
         otra_sesion = Client()
         otra_sesion.force_login(self.tesorera)
         historial = otra_sesion.get(self.url)
-        for texto in ["Tesorera ficticia", "Teléfono", "Apoderada Ejemplo", self.datos["detalle"]]:
+        for texto in ["Tesorera ficticia", "Llamada telefónica", "Apoderada Ejemplo", self.datos["detalle"]]:
             self.assertContains(historial, texto)
         ajeno = otra_sesion.get(reverse("finanzas:cobranza_jugador"), {"jugador": self.otro.pk})
         self.assertNotContains(ajeno, self.datos["detalle"])
@@ -97,7 +100,11 @@ class SeguimientoCobranzaTests(TestCase):
             "finanzas:cobranza_jugador",
             query={"jugador": self.otro.pk},
         )
-        datos = {**self.datos, "clave_registro": uuid4()}
+        datos = {
+            **self.datos,
+            "clave_registro": uuid4(),
+            "usuario_destinatario": str(self.otro_usuario.pk),
+        }
         self.assertRedirects(self.client.post(url_adulto, datos), url_adulto)
         aviso = AvisoCobranza.objects.get(jugador=self.otro)
         self.assertEqual(aviso.usuario_destinatario, self.otro_usuario)
@@ -178,9 +185,9 @@ class SeguimientoCobranzaTests(TestCase):
             self.assertRedirects(self.client.post(self.url, self.datos), self.url)
         self.assertEqual(AvisoCobranza.objects.count(), 1)
         self.client.post(self.url, {**self.datos, "fecha_aviso": timezone.localdate() - timedelta(days=1),
-                                    "medio": "Correo", "clave_registro": uuid4()})
+                                    "medio": "Correo electrónico", "clave_registro": uuid4()})
         historial = self.client.get(self.url).context["historial"]
-        self.assertEqual([a.medio for a in historial], ["Teléfono", "Correo"])
+        self.assertEqual([a.medio for a in historial], ["Llamada telefónica", "Correo electrónico"])
 
     def test_rechaza_fecha_futura_y_datos_incompletos(self):
         respuesta = self.client.post(self.url, {

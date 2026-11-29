@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.contrib.auth.models import Group
 from django.test import TestCase
@@ -14,7 +15,7 @@ from usuarios.models import (
     Usuario,
 )
 
-from .models import Beca, Cuota, Pago
+from .models import AvisoCobranza, Beca, Cuota, Pago
 from .services import obtener_resumen_morosidad
 
 
@@ -580,3 +581,176 @@ class FiltrosCuotasTesoreriaTests(TestCase):
         self.assertEqual(respuesta.context["filtro_estado"], "")
         self.assertEqual(respuesta.context["filtro_periodo"], "")
 
+
+
+class AvisosCobranzaSeleccionTests(TestCase):
+    def setUp(self):
+        self.tesorero = Usuario.objects.create_user(
+            rut="22222222-2",
+            password="PruebaSegura-2026",
+        )
+        self.tesorero.groups.add(Group.objects.create(name="Tesorería"))
+        self.client.force_login(self.tesorero)
+
+        self.jugador = Jugador.objects.create(
+            rut="23333444-8",
+            nombres="Tomas",
+            apellidos="Vergara",
+            fecha_nacimiento=date(2012, 5, 10),
+            rama=Jugador.Rama.VARONES,
+            estado=Jugador.Estado.ACTIVO,
+            procedencia=Jugador.Procedencia.INDEPENDIENTE,
+        )
+
+        self.apoderado_principal = self.crear_apoderado(
+            "23333445-6", "Ana", "Principal"
+        )
+        self.apoderado_secundario = self.crear_apoderado(
+            "23333446-4", "Luis", "Secundario"
+        )
+        ApoderadoJugador.objects.create(
+            apoderado=self.apoderado_principal["perfil"],
+            jugador=self.jugador,
+            parentesco="Madre",
+            activo=True,
+            puede_gestionar=True,
+            es_principal=True,
+        )
+        ApoderadoJugador.objects.create(
+            apoderado=self.apoderado_secundario["perfil"],
+            jugador=self.jugador,
+            parentesco="Padre",
+            activo=True,
+            puede_gestionar=True,
+            es_principal=False,
+        )
+
+    def crear_apoderado(self, rut, nombres, apellidos):
+        usuario = Usuario.objects.create_user(
+            rut=rut,
+            password="PruebaSegura-2026",
+        )
+        perfil = Apoderado.objects.create(
+            usuario=usuario,
+            rut=rut,
+            nombres=nombres,
+            apellidos=apellidos,
+            telefono="+56911111111",
+            email="",
+        )
+        return {"usuario": usuario, "perfil": perfil}
+
+    def url_cobranza(self, jugador=None):
+        jugador = jugador or self.jugador
+        return (
+            f"{reverse('finanzas:cobranza_jugador')}?jugador={jugador.pk}"
+        )
+
+    def datos_aviso(self, destinatario, medio="WhatsApp"):
+        return {
+            "clave_registro": str(uuid4()),
+            "fecha_aviso": timezone.localdate().isoformat(),
+            "usuario_destinatario": str(destinatario.pk),
+            "medio": medio,
+            "detalle": "Se informó el estado de la mensualidad.",
+        }
+
+    def test_muestra_destinatarios_autorizados_y_medios_disponibles(self):
+        respuesta = self.client.get(self.url_cobranza())
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Selecciona una cuenta")
+        self.assertContains(respuesta, "Ana Principal")
+        self.assertContains(respuesta, "Luis Secundario")
+        self.assertContains(respuesta, "Llamada telefónica")
+        self.assertContains(respuesta, "WhatsApp")
+        self.assertContains(respuesta, "Correo electrónico")
+        self.assertContains(respuesta, "Mensaje SMS")
+        self.assertContains(respuesta, "Comunicación presencial")
+
+    def test_registra_aviso_para_el_apoderado_seleccionado(self):
+        destinatario = self.apoderado_secundario["usuario"]
+        respuesta = self.client.post(
+            self.url_cobranza(),
+            self.datos_aviso(destinatario, medio="WhatsApp"),
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        aviso = AvisoCobranza.objects.get(jugador=self.jugador)
+        self.assertEqual(aviso.usuario_destinatario, destinatario)
+        self.assertEqual(aviso.destinatario, "Luis Secundario")
+        self.assertEqual(aviso.medio, "WhatsApp")
+        self.assertEqual(aviso.responsable, self.tesorero)
+
+    def test_rechaza_cuenta_que_no_esta_autorizada_para_el_jugador(self):
+        cuenta_externa = Usuario.objects.create_user(
+            rut="23333447-2",
+            password="PruebaSegura-2026",
+        )
+        respuesta = self.client.post(
+            self.url_cobranza(),
+            self.datos_aviso(cuenta_externa),
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(AvisoCobranza.objects.filter(jugador=self.jugador).exists())
+        self.assertIn(
+            "usuario_destinatario",
+            respuesta.context["form"].errors,
+        )
+
+    def test_jugador_adulto_solo_puede_recibir_en_su_propia_cuenta(self):
+        usuario_jugador = Usuario.objects.create_user(
+            rut="23333448-0",
+            password="PruebaSegura-2026",
+        )
+        jugador_adulto = Jugador.objects.create(
+            usuario=usuario_jugador,
+            rut="23333448-0",
+            nombres="Camila",
+            apellidos="Adulta",
+            fecha_nacimiento=date(2000, 5, 10),
+            rama=Jugador.Rama.DAMAS,
+            estado=Jugador.Estado.ACTIVO,
+            procedencia=Jugador.Procedencia.INDEPENDIENTE,
+        )
+
+        respuesta = self.client.get(self.url_cobranza(jugador_adulto))
+
+        self.assertEqual(respuesta.status_code, 200)
+        campo = respuesta.context["form"].fields["usuario_destinatario"]
+        self.assertEqual(list(campo.queryset), [usuario_jugador])
+
+    def test_no_ofrece_apoderados_inactivos_ni_sin_permiso_de_gestion(self):
+        apoderado_no_autorizado = self.crear_apoderado(
+            "23333449-9", "Pedro", "SinPermiso"
+        )
+        ApoderadoJugador.objects.create(
+            apoderado=apoderado_no_autorizado["perfil"],
+            jugador=self.jugador,
+            parentesco="Tío",
+            activo=True,
+            puede_gestionar=False,
+            es_principal=False,
+        )
+
+        apoderado_inactivo = self.crear_apoderado(
+            "23333450-2", "Maria", "Inactiva"
+        )
+        ApoderadoJugador.objects.create(
+            apoderado=apoderado_inactivo["perfil"],
+            jugador=self.jugador,
+            parentesco="Tía",
+            activo=False,
+            puede_gestionar=True,
+            es_principal=False,
+        )
+
+        respuesta = self.client.get(self.url_cobranza())
+        campo = respuesta.context["form"].fields["usuario_destinatario"]
+        ids_disponibles = set(campo.queryset.values_list("pk", flat=True))
+
+        self.assertIn(self.apoderado_principal["usuario"].pk, ids_disponibles)
+        self.assertIn(self.apoderado_secundario["usuario"].pk, ids_disponibles)
+        self.assertNotIn(apoderado_no_autorizado["usuario"].pk, ids_disponibles)
+        self.assertNotIn(apoderado_inactivo["usuario"].pk, ids_disponibles)

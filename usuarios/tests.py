@@ -267,7 +267,7 @@ class ExcepcionCategoriaTest(TestCase):
         self.jugador.refresh_from_db()
         self.assertEqual(self.jugador.categoria_actual, self.u17)
 
-        ultimo = self.jugador.historial_categorias.order_by("-fecha").first()
+        ultimo = self.jugador.historial_categorias.order_by("-fecha", "-pk").first()
         self.assertEqual(ultimo.tipo_cambio, HistorialCategoria.TipoCambio.EXCEPCION_MANUAL)
         self.assertEqual(ultimo.cambiado_por, self.secretaria)
 

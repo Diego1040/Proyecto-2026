@@ -4,7 +4,7 @@ from uuid import uuid4
 from django import forms
 from django.utils import timezone
 
-from usuarios.models import Jugador
+from usuarios.models import ApoderadoJugador, Jugador, Usuario
 from .models import AvisoCobranza, Beca, Cuota, sumar_meses
 
 from django.db.models import Q
@@ -16,14 +16,70 @@ class SeleccionJugadorCobranzaForm(forms.Form):
 
 class AvisoCobranzaForm(forms.ModelForm):
     clave_registro = forms.UUIDField(initial=uuid4, widget=forms.HiddenInput)
+    usuario_destinatario = forms.ModelChoiceField(
+        queryset=Usuario.objects.none(),
+        label="Destinatario",
+        empty_label="Selecciona una cuenta",
+    )
+    medio = forms.ChoiceField(
+        label="Medio de contacto",
+        choices=(
+            ("Llamada telefónica", "Llamada telefónica"),
+            ("WhatsApp", "WhatsApp"),
+            ("Correo electrónico", "Correo electrónico"),
+            ("Mensaje SMS", "Mensaje SMS"),
+            ("Comunicación presencial", "Comunicación presencial"),
+            ("Otro", "Otro"),
+        ),
+    )
 
     class Meta:
         model = AvisoCobranza
-        fields = ["fecha_aviso", "medio", "detalle"]
+        fields = ["fecha_aviso", "usuario_destinatario", "medio", "detalle"]
         widgets = {
             "fecha_aviso": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
-            "medio": forms.TextInput(attrs={"placeholder": "Por ejemplo, llamada telefónica"}),
         }
+
+    def __init__(self, *args, jugador=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        destinatarios = Usuario.objects.none()
+
+        if jugador is not None and jugador.edad is not None:
+            if jugador.edad >= 18:
+                if jugador.usuario_id:
+                    destinatarios = Usuario.objects.filter(
+                        pk=jugador.usuario_id,
+                        is_active=True,
+                    )
+            else:
+                usuarios_vinculados = ApoderadoJugador.objects.filter(
+                    jugador=jugador,
+                    activo=True,
+                    puede_gestionar=True,
+                    apoderado__usuario__is_active=True,
+                ).values_list("apoderado__usuario_id", flat=True)
+                destinatarios = Usuario.objects.filter(
+                    pk__in=usuarios_vinculados,
+                    is_active=True,
+                ).distinct().order_by("last_name", "first_name", "rut")
+
+        self.fields["usuario_destinatario"].queryset = destinatarios
+        self.fields["usuario_destinatario"].label_from_instance = (
+            self.etiqueta_destinatario
+        )
+
+    @staticmethod
+    def etiqueta_destinatario(usuario):
+        nombre = usuario.get_full_name().strip()
+        if not nombre:
+            perfil_apoderado = getattr(usuario, "apoderado", None)
+            if perfil_apoderado:
+                nombre = f"{perfil_apoderado.nombres} {perfil_apoderado.apellidos}".strip()
+        if not nombre:
+            perfil_jugador = getattr(usuario, "jugador", None)
+            if perfil_jugador:
+                nombre = f"{perfil_jugador.nombres} {perfil_jugador.apellidos}".strip()
+        return nombre or getattr(usuario, "rut", str(usuario))
 
     def clean_fecha_aviso(self):
         fecha = self.cleaned_data["fecha_aviso"]

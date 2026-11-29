@@ -106,6 +106,14 @@ def obtener_usuario_destinatario_cobranza(jugador):
 
 def nombre_destinatario_cobranza(usuario):
     nombre = usuario.get_full_name().strip()
+    if not nombre:
+        perfil_apoderado = getattr(usuario, "apoderado", None)
+        if perfil_apoderado:
+            nombre = f"{perfil_apoderado.nombres} {perfil_apoderado.apellidos}".strip()
+    if not nombre:
+        perfil_jugador = getattr(usuario, "jugador", None)
+        if perfil_jugador:
+            nombre = f"{perfil_jugador.nombres} {perfil_jugador.apellidos}".strip()
     return nombre or getattr(usuario, "rut", str(usuario))
 
 
@@ -1139,46 +1147,39 @@ def cobranza_jugador(request):
     if not seleccion.is_valid():
         raise Http404("Jugador no encontrado.")
     jugador = seleccion.cleaned_data["jugador"]
-    usuario_destinatario = obtener_usuario_destinatario_cobranza(jugador)
-    destinatario_label = (
-        nombre_destinatario_cobranza(usuario_destinatario)
-        if usuario_destinatario else ""
+    form = AvisoCobranzaForm(
+        request.POST if request.method == "POST" else None,
+        jugador=jugador,
     )
-    form = AvisoCobranzaForm(request.POST if request.method == "POST" else None)
+    tiene_destinatarios = form.fields["usuario_destinatario"].queryset.exists()
 
     if request.method == "POST" and form.is_valid():
-        if usuario_destinatario is None:
-            form.add_error(
-                None,
-                "No se puede notificar: el jugador adulto no tiene una cuenta activa "
-                "o el menor no tiene un apoderado principal/gestionable con cuenta activa.",
-            )
-        else:
-            datos = form.cleaned_data
-            clave = datos["clave_registro"]
-            defaults = {
-                "fecha_aviso": datos["fecha_aviso"],
-                "medio": datos["medio"],
-                "destinatario": destinatario_label,
-                "usuario_destinatario": usuario_destinatario,
-                "detalle": datos.get("detalle", ""),
-            }
-            _, creado = AvisoCobranza.objects.get_or_create(
-                jugador=jugador,
-                responsable=request.user,
-                clave_registro=clave,
-                defaults=defaults,
-            )
-            messages.success(
-                request,
-                (
-                    f"Aviso registrado y disponible en Mis cuotas para {destinatario_label}."
-                    if creado else "Este aviso ya estaba registrado."
-                ),
-            )
-            return redirect(
-                reverse("finanzas:cobranza_jugador", query={"jugador": jugador.pk})
-            )
+        datos = form.cleaned_data
+        usuario_destinatario = datos["usuario_destinatario"]
+        destinatario_label = nombre_destinatario_cobranza(usuario_destinatario)
+        defaults = {
+            "fecha_aviso": datos["fecha_aviso"],
+            "medio": datos["medio"],
+            "destinatario": destinatario_label,
+            "usuario_destinatario": usuario_destinatario,
+            "detalle": datos.get("detalle", ""),
+        }
+        _, creado = AvisoCobranza.objects.get_or_create(
+            jugador=jugador,
+            responsable=request.user,
+            clave_registro=datos["clave_registro"],
+            defaults=defaults,
+        )
+        messages.success(
+            request,
+            (
+                f"Aviso registrado y disponible en Mis cuotas para {destinatario_label}."
+                if creado else "Este aviso ya estaba registrado."
+            ),
+        )
+        return redirect(
+            reverse("finanzas:cobranza_jugador", query={"jugador": jugador.pk})
+        )
 
     historial = jugador.avisos_cobranza.select_related(
         "responsable", "usuario_destinatario"
@@ -1190,7 +1191,7 @@ def cobranza_jugador(request):
             "jugador": jugador,
             "form": form,
             "historial": historial,
-            "destinatario_label": destinatario_label,
+            "tiene_destinatarios": tiene_destinatarios,
         },
     )
 
