@@ -76,10 +76,19 @@ Inscripción — Ayllu Basket
           </div>
 
           <div class="campo">
-            {{ form.apellidos.label_tag }}
-            {{ form.apellidos }}
+            {{ form.apellido_paterno.label_tag }}
+            {{ form.apellido_paterno }}
 
-            {% for error in form.apellidos.errors %}
+            {% for error in form.apellido_paterno.errors %}
+              <span class="yerro">{{ error }}</span>
+            {% endfor %}
+          </div>
+
+          <div class="campo">
+            {{ form.apellido_materno.label_tag }}
+            {{ form.apellido_materno }}
+
+            {% for error in form.apellido_materno.errors %}
               <span class="yerro">{{ error }}</span>
             {% endfor %}
           </div>
@@ -191,10 +200,19 @@ Inscripción — Ayllu Basket
             </div>
 
             <div class="campo">
-              {{ form.apellidos_apoderado.label_tag }}
-              {{ form.apellidos_apoderado }}
+              {{ form.apellido_paterno_apoderado.label_tag }}
+              {{ form.apellido_paterno_apoderado }}
 
-              {% for error in form.apellidos_apoderado.errors %}
+              {% for error in form.apellido_paterno_apoderado.errors %}
+                <span class="yerro">{{ error }}</span>
+              {% endfor %}
+            </div>
+
+            <div class="campo">
+              {{ form.apellido_materno_apoderado.label_tag }}
+              {{ form.apellido_materno_apoderado }}
+
+              {% for error in form.apellido_materno_apoderado.errors %}
                 <span class="yerro">{{ error }}</span>
               {% endfor %}
             </div>
