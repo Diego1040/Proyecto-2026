@@ -3,6 +3,25 @@
 {% block titulo %}Tesorería — Ayllu Basket{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/tesoreria.css' %}">
+<style>
+  .filtros-cuotas { margin: 0 0 16px; }
+  .filtros-cuotas h2 { margin: 0 0 12px; }
+  .filtros-cuotas-campos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+  .filtros-cuotas-campos .campo { display: grid; gap: 6px; }
+  .filtros-cuotas-campos input,
+  .filtros-cuotas-campos select { width: 100%; min-width: 0; }
+  .filtros-cuotas-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+</style>
 {% block estilos_pagina %}{% endblock %}
 {% endblock %}
 {% block contenido %}
@@ -50,6 +69,45 @@
   </div>
 
 
+
+  <form
+    class="tarjeta pad filtros-cuotas"
+    method="get"
+    action="{% url 'finanzas:tesoreria' %}#lista-pagos"
+  >
+    <h2>Filtrar cuotas</h2>
+    <div class="filtros-cuotas-campos">
+      <label class="campo">
+        Buscar jugador
+        <input
+          type="search"
+          name="buscar"
+          value="{{ filtro_buscar }}"
+          maxlength="100"
+          placeholder="Nombre o apellido"
+        >
+      </label>
+      <label class="campo">
+        Estado
+        <select name="estado">
+          <option value="">Todos los estados</option>
+          {% for valor, etiqueta in estados_cuota %}
+            <option value="{{ valor }}" {% if filtro_estado == valor %}selected{% endif %}>
+              {{ etiqueta }}
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="campo">
+        Período
+        <input type="month" name="periodo" value="{{ filtro_periodo }}">
+      </label>
+    </div>
+    <div class="filtros-cuotas-acciones">
+      <button class="btn chico" type="submit">Aplicar filtros</button>
+      <a class="btn gris chico" href="{% url 'finanzas:tesoreria' %}#lista-pagos">Limpiar</a>
+    </div>
+  </form>
 
   <div class="tarjeta" id="lista-pagos">
     {% for cuota in pagina %}
@@ -149,10 +207,15 @@
 
     {% empty %}
       <div class="pad">
-        <h2>No hay cuotas registradas</h2>
-        <p class="sub">
-          Crea la primera cuota para comenzar a administrar los pagos.
-        </p>
+        {% if filtros_activos %}
+          <h2>No hay cuotas que coincidan con los filtros</h2>
+          <p class="sub">Prueba con otro jugador, estado o período, o limpia los filtros.</p>
+        {% else %}
+          <h2>No hay cuotas registradas</h2>
+          <p class="sub">
+            Crea la primera cuota para comenzar a administrar los pagos.
+          </p>
+        {% endif %}
       </div>
     {% endfor %}
   </div>
@@ -162,7 +225,7 @@
       {% if pagina.has_previous %}
         <a
           class="btn gris chico"
-          href="?page={{ pagina.previous_page_number }}"
+          href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ pagina.previous_page_number }}#lista-pagos"
         >
           Anterior
         </a>
@@ -175,7 +238,7 @@
       {% if pagina.has_next %}
         <a
           class="btn gris chico"
-          href="?page={{ pagina.next_page_number }}"
+          href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ pagina.next_page_number }}#lista-pagos"
         >
           Siguiente
         </a>

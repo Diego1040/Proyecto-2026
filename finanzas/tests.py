@@ -495,3 +495,88 @@ class ResumenMorosidadTests(TestCase):
 
         self.assertEqual(len(resultado), 1)
         self.assertEqual(resultado[0]["jugador"].pk, jugador.pk)
+
+class FiltrosCuotasTesoreriaTests(TestCase):
+    def setUp(self):
+        self.tesorero = Usuario.objects.create_user(
+            rut="22222222-2",
+            password="PruebaSegura-2026",
+        )
+        self.tesorero.groups.add(Group.objects.create(name="Tesorería"))
+        self.client.force_login(self.tesorero)
+
+        self.jugador = Jugador.objects.create(
+            rut="23333444-8",
+            nombres="Tomas",
+            apellidos="Vergara",
+            fecha_nacimiento=date(2012, 5, 10),
+            rama=Jugador.Rama.VARONES,
+            estado=Jugador.Estado.ACTIVO,
+            procedencia=Jugador.Procedencia.INDEPENDIENTE,
+        )
+
+        self.cuota_octubre = self.crear_cuota(
+            date(2026, 10, 1), Cuota.Estado.PAGADA
+        )
+        self.cuota_noviembre = self.crear_cuota(
+            date(2026, 11, 1), Cuota.Estado.PENDIENTE
+        )
+
+    def crear_cuota(self, periodo, estado):
+        return Cuota.objects.create(
+            jugador=self.jugador,
+            concepto="Cuota mensual",
+            periodo=periodo,
+            monto=Decimal("15000"),
+            fecha_vencimiento=periodo.replace(day=28),
+            estado=estado,
+        )
+
+    def obtener_ids(self, respuesta):
+        return {
+            cuota.pk
+            for cuota in respuesta.context["pagina"].object_list
+        }
+
+    def test_filtra_cuotas_por_estado(self):
+        respuesta = self.client.get(
+            reverse("finanzas:tesoreria"),
+            {"estado": "PENDIENTE"},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            self.obtener_ids(respuesta),
+            {self.cuota_noviembre.pk},
+        )
+        self.assertEqual(respuesta.context["filtro_estado"], "PENDIENTE")
+
+    def test_combina_busqueda_de_jugador_y_periodo(self):
+        respuesta = self.client.get(
+            reverse("finanzas:tesoreria"),
+            {"buscar": "Tomas", "periodo": "2026-10"},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            self.obtener_ids(respuesta),
+            {self.cuota_octubre.pk},
+        )
+        self.assertEqual(respuesta.context["filtro_periodo"], "2026-10")
+        self.assertIn("buscar=Tomas", respuesta.context["filtros_query"])
+        self.assertIn("periodo=2026-10", respuesta.context["filtros_query"])
+
+    def test_ignora_valores_de_filtro_no_validos(self):
+        respuesta = self.client.get(
+            reverse("finanzas:tesoreria"),
+            {"estado": "INVENTADO", "periodo": "2026-99"},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            self.obtener_ids(respuesta),
+            {self.cuota_octubre.pk, self.cuota_noviembre.pk},
+        )
+        self.assertEqual(respuesta.context["filtro_estado"], "")
+        self.assertEqual(respuesta.context["filtro_periodo"], "")
+

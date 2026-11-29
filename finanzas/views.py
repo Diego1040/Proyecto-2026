@@ -10,7 +10,8 @@ from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
+from django.utils.dateparse import parse_datetime, parse_date
+from urllib.parse import urlencode
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -1038,6 +1039,24 @@ def contexto_tesoreria(request):
         estado=Pago.Estado.INICIADO,
     )
 
+    filtro_buscar = request.GET.get("buscar", "").strip()[:100]
+    filtro_estado = request.GET.get("estado", "").strip()
+    filtro_periodo = request.GET.get("periodo", "").strip()
+
+    estados_validos = dict(Cuota.Estado.choices)
+    if filtro_estado not in estados_validos:
+        filtro_estado = ""
+
+    try:
+        fecha_periodo = (
+            parse_date(f"{filtro_periodo}-01") if filtro_periodo else None
+        )
+    except (TypeError, ValueError):
+        # Un período manipulado o inválido no debe provocar un error 500.
+        fecha_periodo = None
+    if fecha_periodo is None:
+        filtro_periodo = ""
+
     lista_cuotas = (
         Cuota.objects.select_related("jugador")
         .prefetch_related("pagos")
@@ -1050,6 +1069,34 @@ def contexto_tesoreria(request):
             "jugador__nombres",
         )
     )
+
+    if filtro_buscar:
+        lista_cuotas = lista_cuotas.filter(
+            Q(jugador__nombres__icontains=filtro_buscar)
+            | Q(jugador__apellidos__icontains=filtro_buscar)
+        )
+
+    if filtro_estado:
+        lista_cuotas = lista_cuotas.filter(estado=filtro_estado)
+
+    if fecha_periodo:
+        lista_cuotas = lista_cuotas.filter(
+            periodo__year=fecha_periodo.year,
+            periodo__month=fecha_periodo.month,
+        )
+
+    filtros_query = urlencode(
+        {
+            clave: valor
+            for clave, valor in {
+                "buscar": filtro_buscar,
+                "estado": filtro_estado,
+                "periodo": filtro_periodo,
+            }.items()
+            if valor
+        }
+    )
+    filtros_activos = bool(filtro_buscar or filtro_estado or filtro_periodo)
 
     pagina = Paginator(lista_cuotas, 25).get_page(
         request.GET.get("page")
@@ -1076,6 +1123,12 @@ def contexto_tesoreria(request):
         "morosos": morosos,
         "seleccion_cobranza": SeleccionJugadorCobranzaForm(),
         "umbral_morosidad": MESES_IMPAGOS_PARA_BLOQUEO,
+        "filtro_buscar": filtro_buscar,
+        "filtro_estado": filtro_estado,
+        "filtro_periodo": filtro_periodo,
+        "estados_cuota": Cuota.Estado.choices,
+        "filtros_query": filtros_query,
+        "filtros_activos": filtros_activos,
     }
 
 
