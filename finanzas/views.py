@@ -17,7 +17,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from usuarios.models import ApoderadoJugador
 
-from .models import AvisoCobranza, Beca, Cuota, Pago, sumar_meses
+from .models import AvisoCobranza, Beca, Cuota, Pago, NotificacionFinanciera, sumar_meses
 
 from .webpay_service import (
     obtener_transaccion_webpay,
@@ -59,6 +59,8 @@ from reportlab.platypus import (
 from .services import (
     MESES_IMPAGOS_PARA_BLOQUEO,
     obtener_resumen_morosidad,
+    enviar_email_nueva_cuota,
+    enviar_email_aviso_cobranza,
 )
 
 
@@ -1140,6 +1142,7 @@ def contexto_tesoreria(request):
     }
 
 
+@login_required
 @tesoreria_required
 @require_http_methods(["GET", "POST"])
 def cobranza_jugador(request):
@@ -1164,19 +1167,27 @@ def cobranza_jugador(request):
             "usuario_destinatario": usuario_destinatario,
             "detalle": datos.get("detalle", ""),
         }
-        _, creado = AvisoCobranza.objects.get_or_create(
+        aviso, creado = AvisoCobranza.objects.get_or_create(
             jugador=jugador,
             responsable=request.user,
             clave_registro=datos["clave_registro"],
             defaults=defaults,
         )
-        messages.success(
-            request,
-            (
-                f"Aviso registrado y disponible en Mis cuotas para {destinatario_label}."
-                if creado else "Este aviso ya estaba registrado."
-            ),
-        )
+        if creado:
+            correo = enviar_email_aviso_cobranza(aviso)
+            if correo.estado == NotificacionFinanciera.Estado.ENVIADO:
+                messages.success(
+                    request,
+                    f"Aviso registrado en Mis cuotas y correo enviado a {correo.destinatario_email}.",
+                )
+            else:
+                messages.warning(
+                    request,
+                    "El aviso quedó registrado en el sistema, pero el correo no se pudo enviar. "
+                    "Revisa el historial de correos de Tesorería.",
+                )
+        else:
+            messages.info(request, "Este aviso ya estaba registrado; no se duplicó el correo.")
         return redirect(
             reverse("finanzas:cobranza_jugador", query={"jugador": jugador.pk})
         )
@@ -1200,12 +1211,10 @@ def cobranza_jugador(request):
 @tesoreria_required
 def panel_tesoreria(request):
     contexto = contexto_tesoreria(request)
-
-    return render(
-        request,
-        "finanzas/tesoreria.html",
-        contexto,
+    contexto["notificaciones_financieras_recientes"] = (
+        NotificacionFinanciera.objects.select_related("jugador")[:10]
     )
+    return render(request, "finanzas/tesoreria.html", contexto)
 
 
 @login_required
@@ -1213,7 +1222,6 @@ def panel_tesoreria(request):
 def crear_cuota(request):
     if request.method == "POST":
         form = CuotaForm(request.POST)
-
         if form.is_valid():
             try:
                 with transaction.atomic():
@@ -1224,15 +1232,24 @@ def crear_cuota(request):
                     "Ya existe una cuota para ese jugador y período.",
                 )
             else:
-                messages.success(
-                    request,
-                    f"Se creó la cuota de {cuota.jugador.nombres} "
-                    f"{cuota.jugador.apellidos}.",
-                )
+                correo = enviar_email_nueva_cuota(cuota)
+                if correo.estado == NotificacionFinanciera.Estado.ENVIADO:
+                    messages.success(
+                        request,
+                        f"Se creó la cuota de {cuota.jugador.nombres} "
+                        f"{cuota.jugador.apellidos} y se envió el correo a "
+                        f"{correo.destinatario_email}.",
+                    )
+                else:
+                    messages.warning(
+                        request,
+                        f"La cuota de {cuota.jugador.nombres} {cuota.jugador.apellidos} "
+                        "se creó correctamente, pero el correo quedó pendiente. "
+                        "Revisa el historial de correos de Tesorería.",
+                    )
                 return redirect("finanzas:tesoreria")
     else:
         form = CuotaForm()
-
     return render(
         request,
         "finanzas/crear_cuota.html",

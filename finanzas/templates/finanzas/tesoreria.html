@@ -363,6 +363,28 @@
     <button class="btn chico" type="submit" style="margin-top:10px">Ver historial</button>
   </form>
 
+
+
+  <div class="tarjeta" style="margin-top:24px" aria-labelledby="titulo-correos-finanzas">
+    <div class="pad">
+      <h2 id="titulo-correos-finanzas">Últimos correos de cobranza</h2>
+      <p class="sub">Registro de notificaciones, errores y direcciones sin configurar.</p>
+    </div>
+    {% for notificacion in notificaciones_financieras_recientes %}
+      <article class="mov">
+        <strong>{{ notificacion.get_tipo_display }}</strong>
+        · {{ notificacion.jugador.nombres }} {{ notificacion.jugador.apellidos }}
+        <span class="pill {% if notificacion.estado == 'ENVIADO' %}ok{% else %}no{% endif %}">
+          {{ notificacion.get_estado_display }}
+        </span>
+        <small>Para: {{ notificacion.destinatario_email|default:"Sin correo registrado" }} · {{ notificacion.creado_en|date:"d/m/Y H:i" }} · Intentos: {{ notificacion.intentos }}</small>
+        {% if notificacion.error %}<p class="sub">{{ notificacion.error }}</p>{% endif %}
+      </article>
+    {% empty %}
+      <div class="pad"><p class="sub">Todavía no hay correos de cobranza registrados.</p></div>
+    {% endfor %}
+  </div>
+
 </section>
 </div></main>
 <script>

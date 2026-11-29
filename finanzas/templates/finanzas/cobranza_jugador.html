@@ -20,7 +20,7 @@
   <form method="post" class="tarjeta pad">
     {% csrf_token %}
     <h2>Registrar aviso y notificar en Ayllu Basket</h2>
-    <p class="sub">Selecciona la cuenta que debe recibir el aviso y registra el medio de contacto utilizado. El aviso aparecerá en Mis cuotas; el sistema no envía correos ni SMS automáticamente.</p>
+    <p class="sub">Selecciona la cuenta autorizada y registra el medio de contacto utilizado. El aviso aparecerá en Mis cuotas y, si la cuenta tiene un correo registrado, también se enviará un correo electrónico. El sistema no envía WhatsApp ni SMS automáticamente.</p>
     {{ form.non_field_errors }}
     {{ form.clave_registro }}{{ form.clave_registro.errors }}
     {% if tiene_destinatarios %}
