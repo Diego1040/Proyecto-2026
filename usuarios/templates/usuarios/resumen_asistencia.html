@@ -7,6 +7,26 @@
     <dt>Justificadas</dt><dd>{{ asistencia.justificadas }}</dd>
     <dt>Asistencia</dt><dd>{{ asistencia.porcentaje }}%</dd>
   </dl>
+  <details class="detalle-asistencia">
+    <summary>Ver detalle por entrenamiento</summary>
+    <ul>
+      {% for item in asistencia.detalle %}
+        <li>
+          <span>{{ item.fecha|date:"d/m" }} · {{ item.entrenamiento }}</span>
+          <b class="estado-{{ item.estado|lower }}">{{ item.estado_texto }}</b>
+        </li>
+      {% endfor %}
+    </ul>
+  </details>
+  <style>
+    .detalle-asistencia{margin-top:10px}
+    .detalle-asistencia summary{cursor:pointer;font-weight:600}
+    .detalle-asistencia ul{list-style:none;margin:8px 0 0;padding:0}
+    .detalle-asistencia li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--linea)}
+    .detalle-asistencia .estado-presente{color:var(--verde)}
+    .detalle-asistencia .estado-ausente{color:var(--rojo)}
+    .detalle-asistencia .estado-justificado{color:var(--ambar)}
+  </style>
 {% else %}
   <p class="texto-secundario">Sin asistencias registradas este mes.</p>
 {% endif %}
