@@ -9,7 +9,7 @@ from django.db.models import Q
 from usuarios.models import (AlertaSalud, Categoria, CategoriaAlertaSalud, SubcategoriaAlertaSalud, TemporalidadAlertaSalud, SUBCATEGORIAS_SALUD_POR_CATEGORIA)
 from .models import Entrenamiento, Evento
 from .permisos import categorias_visibles, es_entrenador
-from usuarios.models import Jugador
+from usuarios.models import ApoderadoJugador, Jugador
 from usuarios.services import registrar_auditoria
 
 from finanzas.services import (
@@ -40,6 +40,57 @@ def puede_modificar(usuario, entrenamiento):
 def jugadores_del_entrenamiento(entrenamiento):
     """Devuelve los jugadores que pueden asistir a un entrenamiento."""
     return (Jugador.objects.filter(categoria_actual=entrenamiento.categoria, estado=Jugador.Estado.ACTIVO).order_by('nombres', 'apellidos'))
+
+def datos_de_cuidado(jugadores):
+    jugadores = list(jugadores)
+    ids = [j.pk for j in jugadores]
+    alertas = {}
+    for alerta in AlertaSalud.objects.filter(jugador_id__in=ids, activa=True).order_by("created_at"):
+        if alerta.subcategoria:
+            titulo = alerta.get_subcategoria_display()
+        elif alerta.categoria:
+            titulo = alerta.get_categoria_display()
+        else:
+            titulo = alerta.tipo
+        alertas.setdefault(alerta.jugador_id, []).append(
+            {"titulo": titulo, "detalle": alerta.descripcion}
+        )
+
+    vinculos = {}
+    for vinculo in (
+        ApoderadoJugador.objects.filter(jugador_id__in=ids, activo=True)
+        .select_related("apoderado")
+        .order_by("-es_principal", "created_at")
+    ):
+        vinculos.setdefault(vinculo.jugador_id, vinculo)
+
+    datos = {}
+    for jugador in jugadores:
+        vinculo = vinculos.get(jugador.pk)
+        es_menor = jugador.edad is not None and jugador.edad < 18
+        if es_menor and vinculo:
+            contacto = {
+                "nombre": f"{vinculo.apoderado.nombres} {vinculo.apoderado.apellidos}".strip(),
+                "telefono": vinculo.apoderado.telefono,
+                "relacion": vinculo.parentesco or "Apoderado",
+            }
+        elif jugador.nombre_contacto_emergencia or jugador.telefono_contacto_emergencia:
+            contacto = {
+                "nombre": jugador.nombre_contacto_emergencia,
+                "telefono": jugador.telefono_contacto_emergencia,
+                "relacion": "Contacto de emergencia",
+            }
+        elif vinculo:
+            contacto = {
+                "nombre": f"{vinculo.apoderado.nombres} {vinculo.apoderado.apellidos}".strip(),
+                "telefono": vinculo.apoderado.telefono,
+                "relacion": vinculo.parentesco or "Apoderado",
+            }
+        else:
+            contacto = None
+        datos[jugador.pk] = {"alertas": alertas.get(jugador.pk, []), "contacto": contacto}
+    return datos
+
 
 @transaction.atomic
 def registrar_asistencia(*, entrenamiento, usuario, estados, motivo=""):
