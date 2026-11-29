@@ -13,7 +13,9 @@ from .validators import (
     validar_relacion_apoderado_jugador, validar_reutilizacion_apoderado, validar_rut,
     ATRIBUTOS_TELEFONO,
     OPCIONES_PARENTESCO,
+    PATRON_NOMBRE_HTML,
     normalizar_parentesco,
+    validar_nombre_persona,
     validar_parentesco,
     validar_telefono,
 )
@@ -38,9 +40,6 @@ class UsuarioChangeForm(UserChangeForm):
             "is_staff",
             "is_superuser",
         )
-
-
-
 
 class ImportacionJugadoresForm(forms.Form):
     archivo = forms.FileField(
@@ -68,6 +67,18 @@ ATRIBUTOS_RUT = {
     "maxlength": "12",
 }
 
+ATRIBUTOS_NOMBRE = {
+    "pattern": PATRON_NOMBRE_HTML,
+    "title": "Solo letras, espacios, guion o apóstrofo",
+    "maxlength": "50",
+}
+CAMPOS_NOMBRE_PERSONA = (
+    "nombres",
+    "apellidos",
+    "nombres_apoderado",
+    "apellidos_apoderado",
+    "nombre_contacto_emergencia",
+)
 
 class InscripcionForm(forms.Form):
     nombres = forms.CharField(
@@ -141,8 +152,12 @@ class InscripcionForm(forms.Form):
 
 
     rama = forms.ChoiceField(
-        label="Rama",
-        choices=Jugador.Rama.choices,
+        label="Sexo",
+        choices=[
+            ("", "Selecciona el sexo"),
+            (Jugador.Rama.DAMAS, "Femenino (rama Damas)"),
+            (Jugador.Rama.VARONES, "Masculino (rama Varones)"),
+        ]
     )
 
     parentesco = forms.CharField(
@@ -186,8 +201,14 @@ class InscripcionForm(forms.Form):
 
         validar_identidad_perfil(Jugador(rut=rut))
         return rut
+    def clean_nombres(self):
+        return validar_nombre_persona(self.cleaned_data.get("nombres"))
+    
+    def clean_apellidos(self):
+        return validar_nombre_persona(self.cleaned_data.get("apellidos"))
 
     def clean_fecha_nacimiento(self):
+       
         fecha = self.cleaned_data["fecha_nacimiento"]
 
         from django.utils import timezone
@@ -219,7 +240,7 @@ class InscripcionForm(forms.Form):
 
 class InscripcionJugadorForm(InscripcionForm):
     telefono = forms.CharField(
-        label="Telefono del jugador",
+        label="Teléfono del jugador",
         max_length=20,
         required=False,
         widget=forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
@@ -238,7 +259,7 @@ class InscripcionJugadorForm(InscripcionForm):
     )
 
     telefono_contacto_emergencia = forms.CharField(
-        label="Telefono del contacto de emergencia",
+        label="Teléfono del contacto de emergencia",
         max_length=20,
         required=False,
         widget=forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
@@ -264,7 +285,7 @@ class InscripcionJugadorForm(InscripcionForm):
     )
 
     telefono_apoderado = forms.CharField(
-        label="Telefono del apoderado",
+        label="Teléfono del apoderado",
         max_length=20,
         required=False,
         widget=forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
@@ -338,7 +359,7 @@ class InscripcionJugadorForm(InscripcionForm):
             attrs={
                 "rows": 3,
                 "placeholder": (
-                    "Agrega aqui cualquier antecedente relevante "
+                    "Agrega aquí cualquier antecedente relevante "
                     "para la solicitud."
                 ),
             },
@@ -354,6 +375,9 @@ class InscripcionJugadorForm(InscripcionForm):
         self.apoderado_existente = apoderado_existente
         super().__init__(*args, **kwargs)
         self.fields["parentesco"].required = False
+        for nombre_campo in CAMPOS_NOMBRE_PERSONA:
+            if nombre_campo in self.fields:
+                self.fields[nombre_campo].widget.attrs.update(ATRIBUTOS_NOMBRE)
         self.fields["consentimiento"].label = "Confirmo el consentimiento para enviar la solicitud"
 
         if apoderado_existente is not None:
@@ -376,6 +400,15 @@ class InscripcionJugadorForm(InscripcionForm):
 
     def clean_parentesco(self):
         return validar_parentesco(self.cleaned_data.get("parentesco"))
+
+    def clean_nombres_apoderado(self):
+        return validar_nombre_persona(self.cleaned_data.get("nombres_apoderado"))
+
+    def clean_apellidos_apoderado(self):
+        return validar_nombre_persona(self.cleaned_data.get("apellidos_apoderado"))
+
+    def clean_nombre_contacto_emergencia(self):
+        return validar_nombre_persona(self.cleaned_data.get("nombre_contacto_emergencia"))
 
     def clean_telefono_contacto_emergencia(self):
         return validar_telefono(self.cleaned_data.get("telefono_contacto_emergencia"))
@@ -501,7 +534,7 @@ class InscripcionJugadorForm(InscripcionForm):
                     ),
                     (
                         "telefono_apoderado",
-                        "telefono del apoderado",
+                        "teléfono del apoderado",
                     ),
                     ("email_apoderado", "correo del apoderado"),
                     ("parentesco", "parentesco"),

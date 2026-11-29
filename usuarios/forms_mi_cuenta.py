@@ -1,7 +1,10 @@
 from django import forms
-
 from .models import Usuario
-from .validators import ATRIBUTOS_TELEFONO, validar_telefono
+from .validators import ATRIBUTOS_TELEFONO, validar_nombre_persona, validar_telefono
+
+ERROR_CORREO_OBLIGATORIO = (
+    "El correo es obligatorio: lo usamos para recuperar tu contraseña y enviarte avisos del club."
+)
 
 
 class MiCuentaForm(forms.ModelForm):
@@ -32,11 +35,16 @@ class MiCuentaForm(forms.ModelForm):
             "telefono": forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["email"].required = True
+        self.fields["email"].error_messages["required"] = ERROR_CORREO_OBLIGATORIO
+
     def clean_first_name(self):
-        return self.cleaned_data["first_name"].strip()
+        return validar_nombre_persona(self.cleaned_data["first_name"])
 
     def clean_last_name(self):
-        return self.cleaned_data["last_name"].strip()
+        return validar_nombre_persona(self.cleaned_data["last_name"])
 
     def clean_email(self):
         return self.cleaned_data["email"].strip()

@@ -248,3 +248,14 @@ class ContrasenaRobustaValidator:
 
     def get_help_text(self):
         return "Debe incluir mayúscula, minúscula, número y símbolo."
+
+ERROR_NOMBRE = "Usa solo letras, espacios, guion o apóstrofe (entre 2 y 50 caracteres)."
+PATRON_NOMBRE_HTML = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' \-]{2,50}"
+
+def validar_nombre_persona(valor):
+    valor = " ".join((valor or "").split())
+    if not valor:
+        return valor
+    if not re.fullmatch(PATRON_NOMBRE_HTML, valor):
+        raise ValidationError(ERROR_NOMBRE)
+    return valor
