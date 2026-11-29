@@ -124,6 +124,9 @@ class Usuario(AbstractUser):
         verbose_name = "usuario"
         verbose_name_plural = "usuarios"
         ordering = ["rut"]
+        permissions = [
+            ("gestionar_estado_usuario", "Puede activar e inactivar cuentas de usuario"),
+        ]
 
     def clean(self):
         super().clean()

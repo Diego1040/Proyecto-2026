@@ -10,6 +10,7 @@ urlpatterns = [
     path("panel/", views.panel, name="panel"),
     path("cuenta/datos/", views_mi_cuenta.editar_mi_cuenta, name="editar_mi_cuenta"),
     path("administracion/usuarios/", views_gestion_usuarios.listado_usuarios, name="gestion_usuarios"),
+    path("administracion/usuarios/<int:pk>/estado/", views_gestion_usuarios.cambiar_estado_usuario, name="cambiar_estado_usuario"),
     path("administracion/usuarios/<int:pk>/", views_gestion_usuarios.detalle_usuario, name="detalle_usuario"),
     path("administracion/importar-jugadores/", views_importacion_jugadores.importacion_jugadores,
          name="importacion_jugadores"),

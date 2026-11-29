@@ -3,11 +3,14 @@
 Esta primera etapa es deliberadamente de solo lectura: no modifica cuentas,
 perfiles, contraseñas ni grupos.
 """
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.models import Group
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Prefetch, Q
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from .models import Usuario
 
@@ -20,6 +23,7 @@ ROLES_INSTITUCIONALES = (
     "Entrenador",
 )
 USUARIOS_POR_PAGINA = 25
+GRUPO_ADMINISTRACION = "Administración"
 
 
 def _consulta_usuarios():
@@ -107,5 +111,87 @@ def detalle_usuario(request, pk):
     return render(
         request,
         "usuarios/gestion_usuarios_detalle.html",
-        {"cuenta": usuario},
+        {
+            "cuenta": usuario,
+            "puede_gestionar_estado": request.user.has_perm("usuarios.gestionar_estado_usuario"),
+            "es_cuenta_propia": request.user.pk == usuario.pk,
+            "es_cuenta_administradora": usuario.groups.filter(name=GRUPO_ADMINISTRACION).exists(),
+            "puede_reactivar": (not usuario.is_active and usuario.has_usable_password()),
+            "es_ultimo_administrador": (
+                usuario.is_active
+                and usuario.groups.filter(name=GRUPO_ADMINISTRACION).exists()
+                and not Usuario.objects.filter(
+                    groups__name=GRUPO_ADMINISTRACION, is_active=True
+                ).exclude(pk=usuario.pk).exists()
+            ),
+            "es_ultimo_superusuario": (
+                usuario.is_active and usuario.is_superuser
+                and not Usuario.objects.filter(is_superuser=True, is_active=True)
+                    .exclude(pk=usuario.pk).exists()
+            ),
+        },
     )
+
+@login_required
+@permission_required("usuarios.gestionar_estado_usuario", raise_exception=True)
+@require_POST
+def cambiar_estado_usuario(request, pk):
+    """Activa o inactiva una cuenta sin eliminar perfiles ni historial."""
+    with transaction.atomic():
+        cuenta = get_object_or_404(Usuario.objects.select_for_update(), pk=pk)
+        accion = request.POST.get("accion", "").strip()
+
+        if accion == "inactivar":
+            if not cuenta.is_active:
+                messages.info(request, "La cuenta ya se encuentra inactiva.")
+            elif cuenta.pk == request.user.pk:
+                messages.error(request, "No puedes inactivar tu propia cuenta.")
+            elif cuenta.groups.filter(name=GRUPO_ADMINISTRACION).exists():
+                messages.error(
+                    request,
+                    "No puedes inactivar una cuenta que tenga el rol Administración.",
+                )
+            else:
+                es_ultimo_administrador = (
+                    cuenta.groups.filter(name=GRUPO_ADMINISTRACION).exists()
+                    and not Usuario.objects.filter(
+                        groups__name=GRUPO_ADMINISTRACION, is_active=True
+                    ).exclude(pk=cuenta.pk).exists()
+                )
+                es_ultimo_superusuario = (
+                    cuenta.is_superuser
+                    and not Usuario.objects.filter(is_superuser=True, is_active=True)
+                        .exclude(pk=cuenta.pk).exists()
+                )
+
+                if es_ultimo_administrador:
+                    messages.error(
+                        request,
+                        "No se puede inactivar la ultima cuenta activa del grupo Administración.",
+                    )
+                elif es_ultimo_superusuario:
+                    messages.error(
+                        request,
+                        "No se puede inactivar el ultimo superusuario activo.",
+                    )
+                else:
+                    cuenta.is_active = False
+                    cuenta.save(update_fields=["is_active", "updated_at"])
+                    messages.success(request, "La cuenta fue inactivada. Sus perfiles e historial se conservaron.")
+
+        elif accion == "reactivar":
+            if cuenta.is_active:
+                messages.info(request, "La cuenta ya se encuentra activa.")
+            elif not cuenta.has_usable_password():
+                messages.error(
+                    request,
+                    "Esta cuenta aun no tiene una contraseña utilizable. Debe completar su activación antes de reactivarla.",
+                )
+            else:
+                cuenta.is_active = True
+                cuenta.save(update_fields=["is_active", "updated_at"])
+                messages.success(request, "La cuenta fue reactivada correctamente.")
+        else:
+            messages.error(request, "La accion solicitada no es valida.")
+
+    return redirect("detalle_usuario", pk=pk)
