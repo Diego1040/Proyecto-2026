@@ -285,3 +285,129 @@ class ExcepcionCategoriaTest(TestCase):
         self.jugador.refresh_from_db()
         self.assertEqual(self.jugador.categoria_actual, self.u17)
 # FIN NUEVO (HU-05)
+
+# HU-15: los avisos sin leer también se presentan en el panel principal.
+from finanzas.models import AvisoCobranza
+from .models import ApoderadoJugador
+
+
+class AvisosPanelPrincipalTests(TestCase):
+    def setUp(self):
+        Usuario = get_user_model()
+        self.tesoreria = Usuario.objects.create_user(
+            rut="12345678-5",
+            first_name="Tesorería",
+        )
+        self.jugador_usuario = Usuario.objects.create_user(
+            rut="11111111-1",
+            first_name="Camila",
+            last_name="Adulta",
+        )
+        self.jugador = Jugador.objects.create(
+            usuario=self.jugador_usuario,
+            rut=self.jugador_usuario.rut,
+            nombres="Camila",
+            apellidos="Adulta",
+            fecha_nacimiento=date(2000, 5, 10),
+            rama=Jugador.Rama.DAMAS,
+            estado=Jugador.Estado.ACTIVO,
+            procedencia=Jugador.Procedencia.INDEPENDIENTE,
+        )
+        self.client.force_login(self.jugador_usuario)
+
+    def crear_aviso(self, destinatario, detalle="Revisar mensualidad pendiente."):
+        return AvisoCobranza.objects.create(
+            jugador=self.jugador,
+            responsable=self.tesoreria,
+            fecha_aviso=date(2026, 11, 29),
+            medio="WhatsApp",
+            destinatario=destinatario.get_full_name(),
+            usuario_destinatario=destinatario,
+            detalle=detalle,
+        )
+
+    def test_jugador_adulto_ve_sus_avisos_sin_leer_en_el_panel(self):
+        self.crear_aviso(self.jugador_usuario)
+
+        respuesta = self.client.get(reverse("panel"))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Avisos de Tesorería")
+        self.assertContains(respuesta, "Camila Adulta")
+        self.assertContains(respuesta, "Revisar mensualidad pendiente.")
+        self.assertContains(respuesta, "Revisar avisos")
+
+    def test_apoderado_ve_solo_los_avisos_dirigidos_a_su_cuenta(self):
+        Usuario = get_user_model()
+        usuario_apoderado = Usuario.objects.create_user(
+            rut="22222222-2",
+            first_name="Ana",
+            last_name="Apoderada",
+        )
+        apoderado = Apoderado.objects.create(
+            usuario=usuario_apoderado,
+            rut=usuario_apoderado.rut,
+            nombres="Ana",
+            apellidos="Apoderada",
+            telefono="+56911111111",
+        )
+        jugador_menor = Jugador.objects.create(
+            rut="33333333-3",
+            nombres="Tomás",
+            apellidos="Menor",
+            fecha_nacimiento=date(2012, 5, 10),
+            rama=Jugador.Rama.VARONES,
+            estado=Jugador.Estado.ACTIVO,
+            procedencia=Jugador.Procedencia.INDEPENDIENTE,
+        )
+        ApoderadoJugador.objects.create(
+            apoderado=apoderado,
+            jugador=jugador_menor,
+            parentesco="Madre",
+            activo=True,
+            puede_gestionar=True,
+            es_principal=True,
+        )
+        AvisoCobranza.objects.create(
+            jugador=jugador_menor,
+            responsable=self.tesoreria,
+            fecha_aviso=date(2026, 11, 29),
+            medio="Llamada telefónica",
+            destinatario="Ana Apoderada",
+            usuario_destinatario=usuario_apoderado,
+            detalle="Aviso dirigido a la apoderada.",
+        )
+
+        self.client.force_login(usuario_apoderado)
+        respuesta = self.client.get(reverse("panel"))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Avisos de Tesorería")
+        self.assertContains(respuesta, "Tomás Menor")
+        self.assertContains(respuesta, "Aviso dirigido a la apoderada.")
+
+    def test_no_muestra_avisos_dirigidos_a_otra_cuenta(self):
+        otro_usuario = get_user_model().objects.create_user(
+            rut="44444444-4",
+            first_name="Otra",
+            last_name="Cuenta",
+        )
+        self.crear_aviso(otro_usuario, detalle="Este aviso no es para Camila.")
+
+        respuesta = self.client.get(reverse("panel"))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotContains(respuesta, "Avisos de Tesorería")
+        self.assertNotContains(respuesta, "Este aviso no es para Camila.")
+
+    def test_panel_muestra_como_maximo_dos_avisos_y_conserva_el_total(self):
+        self.crear_aviso(self.jugador_usuario, detalle="Aviso uno.")
+        self.crear_aviso(self.jugador_usuario, detalle="Aviso dos.")
+        self.crear_aviso(self.jugador_usuario, detalle="Aviso tres.")
+
+        respuesta = self.client.get(reverse("panel"))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.context["avisos_panel_no_leidos"], 3)
+        self.assertEqual(len(respuesta.context["avisos_panel"]), 2)
+

@@ -11,6 +11,28 @@
     <div class="cancha" aria-hidden="true"><i></i></div>
   </header>
 
+  {% if avisos_panel_no_leidos %}
+    <section class="grupo-tareas avisos-panel" style="margin-bottom:20px" aria-labelledby="titulo-avisos-panel">
+      <h2 id="titulo-avisos-panel">
+        Avisos de Tesorería
+        <span class="pill esp">{{ avisos_panel_no_leidos }} sin leer</span>
+      </h2>
+      {% for aviso in avisos_panel %}
+        <article class="acceso-tarea">
+          <span>
+            <strong>{{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</strong>
+            <small>{{ aviso.fecha_aviso|date:"d/m/Y" }} · {{ aviso.medio }}</small>
+            {% if aviso.detalle %}<small>{{ aviso.detalle|truncatechars:100 }}</small>{% endif %}
+          </span>
+          <span class="pill esp">Nuevo</span>
+        </article>
+      {% endfor %}
+      <a class="enlace-area" href="{% url 'finanzas:historial_avisos_cobranza' %}">
+        Revisar avisos <span aria-hidden="true">→</span>
+      </a>
+    </section>
+  {% endif %}
+
   <div class="grupos-tareas">
     {% if es_administracion %}
       <section class="grupo-tareas">
