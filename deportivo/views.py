@@ -36,6 +36,7 @@ from .services import (
     LARGO_MAXIMO_OBJETIVO,             #HU-06
     es_entrenamiento_antiguo,
     historial_planificacion,           #HU-06
+    datos_de_cuidado,
     jugadores_del_entrenamiento,
     puede_editar_planificacion,        #HU-06
     puede_modificar,
@@ -172,13 +173,16 @@ def tomar_asistencia(request, pk):
         for a in entrenamiento.asistencias.select_related("registrado_por")
     }
 
+    jugadores = list(jugadores_del_entrenamiento(entrenamiento))
+    cuidado = datos_de_cuidado(jugadores)
     filas = [
         {
             "jugador": j,
             "estado": registradas[j.pk].estado if j.pk in registradas else "PRESENTE",
             "registro": registradas.get(j.pk),
+            "cuidado": cuidado[j.pk],
         }
-        for j in jugadores_del_entrenamiento(entrenamiento)
+        for j in jugadores
     ]
 
     return render(request, "deportivo/tomar_asistencia.html",
