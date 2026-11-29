@@ -165,12 +165,23 @@ def resumen_asistencia_mes(jugador, hoy=None):
     justificadas = registros.filter(estado=Asistencia.Estado.JUSTIFICADO).count()
     ausentes = registros.filter(estado=Asistencia.Estado.AUSENTE).count()
 
+    detalle = [
+        {
+            "fecha": registro.entrenamiento.fecha,
+            "entrenamiento": registro.entrenamiento.nombre,
+            "estado": registro.estado,
+            "estado_texto": registro.get_estado_display(),
+        }
+        for registro in registros.select_related("entrenamiento").order_by("-entrenamiento__fecha")
+    ]
+
     return {
         "total": total,
         "presentes": presentes,
         "ausentes": ausentes,
         "justificadas": justificadas,
         "porcentaje": round(presentes * 100 / total) if total else None,
+        "detalle": detalle,
     }
 
 #HU-06
