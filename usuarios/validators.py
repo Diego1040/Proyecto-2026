@@ -79,12 +79,7 @@ def validar_telefono(valor: str) -> str:
         raise ValidationError(ERROR_TELEFONO)
     numero = coincidencia.group(1)
     return f"+56 {numero[0]} {numero[1:5]} {numero[5:]}"
-    digitos = re.sub(r"[\s\-().]", "", valor)
-    if not re.fullmatch(r"(\+?56)?\d{9}", digitos):
-        raise ValidationError(ERROR_TELEFONO)
-    return valor
-
-
+    
 def validar_rut(rut: str) -> None:
     """
     Valida formato y dígito verificador de un RUT chileno.
