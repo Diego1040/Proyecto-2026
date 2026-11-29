@@ -8,7 +8,7 @@ class RutFormatoFrontendTest(TestCase):
     """El RUT se formatea en el navegador (rut.js) y se valida en el servidor."""
 
     def test_pantallas_con_rut_cargan_el_formateador(self):
-        for nombre in ("inscripcion", "login", "activar_cuenta"):
+        for nombre in ("registro_apoderado", "registro_jugador_adulto", "login", "activar_cuenta"):
             with self.subTest(pantalla=nombre):
                 respuesta = self.client.get(reverse(nombre))
                 self.assertContains(respuesta, "js/rut.js")

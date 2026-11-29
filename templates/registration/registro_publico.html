@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block titulo %}Únete al club — Ayllu Basket{% endblock %}
+
+{% block contenido %}
+<section class="seccion registro-publico">
+  <div class="wrap">
+    <p class="etiqueta-seccion">Inscripciones</p>
+    <h1>Únete a Ayllu Basket</h1>
+    <p class="bajada">
+      Selecciona la opción que corresponda. El registro de una cuenta y la
+      inscripción deportiva se revisan de acuerdo con el tipo de usuario.
+    </p>
+
+    <div class="registro-opciones">
+      <article class="registro-opcion">
+        <span class="registro-etiqueta">APODERADOS</span>
+        <h2>Quiero registrar a mi hijo o hija</h2>
+        <p>
+          Crea tu cuenta de apoderado. Una vez activada, podrás ingresar,
+          inscribir a tus jugadores y revisar su información.
+        </p>
+        <a class="boton" href="{% url 'registro_apoderado' %}">
+          Crear cuenta de apoderado <span aria-hidden="true">→</span>
+        </a>
+      </article>
+
+      <article class="registro-opcion">
+        <span class="registro-etiqueta">JUGADORES ADULTOS</span>
+        <h2>Tengo 18 años o más</h2>
+        <p>
+          Completa tus datos como jugador adulto. La solicitud será revisada
+          por Administración y, una vez aprobada, recibirás el correo para
+          activar tu cuenta.
+        </p>
+        <a class="boton" href="{% url 'registro_jugador_adulto' %}">
+          Inscribirme como jugador adulto
+          <span aria-hidden="true">→</span>
+        </a>
+      </article>
+    </div>
+
+    <p class="registro-volver">
+      ¿Ya tienes una cuenta?
+      <a href="{% url 'login' %}">Inicia sesión</a>.
+    </p>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.registro-publico .wrap {
+  max-width: 980px;
+}
+
+.registro-publico h1 {
+  font-size: clamp(2.5rem, 6vw, 4rem);
+  margin: 0 0 14px;
+}
+
+.registro-publico .bajada {
+  max-width: 66ch;
+  color: var(--gris);
+  margin-bottom: 34px;
+}
+
+.registro-opciones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.registro-opcion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 28px;
+  border: 1px solid var(--linea);
+  border-top: 5px solid var(--naranja);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgb(28 24 20 / 6%);
+}
+
+.registro-etiqueta {
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .09em;
+  color: var(--naranja);
+}
+
+.registro-opcion h2 {
+  font-size: 1.8rem;
+  text-transform: none;
+  line-height: 1.1;
+}
+
+.registro-opcion p {
+  color: var(--gris);
+  flex: 1;
+}
+
+.registro-opcion .boton {
+  margin-top: 10px;
+}
+
+.registro-volver {
+  margin-top: 28px;
+  color: var(--gris);
+}
+
+.registro-volver a {
+  color: var(--naranja);
+  font-weight: 700;
+}
+
+@media (max-width: 700px) {
+  .registro-opciones {
+    grid-template-columns: 1fr;
+  }
+
+  .registro-opcion {
+    padding: 22px;
+  }
+}
+</style>
+{% endblock %}
