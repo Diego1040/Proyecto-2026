@@ -74,19 +74,19 @@
         <p><span class="pill cat">{{ categoria }}</span> <a class="volver" href="{% url 'deportivo:nueva_nomina' %}">Cambiar</a></p>
         <div class="fila">
           <label class="campo">Partido / rival
-            <input type="text" name="titulo" maxlength="150" required value="{{ evento.titulo|default:'' }}" placeholder="Ayllu vs. Arica Basket">
+            <input type="text" name="titulo" maxlength="150" required value="{% if previo %}{{ previo.titulo }}{% else %}{{ evento.titulo|default:'' }}{% endif %}" placeholder="Ayllu vs. Arica Basket">
           </label>
           <label class="campo">Fecha
-            <input type="date" name="fecha" required value="{% if evento %}{{ evento.fecha|date:'Y-m-d' }}{% else %}{{ hoy|date:'Y-m-d' }}{% endif %}">
+            <input type="date" name="fecha" required value="{% if previo %}{{ previo.fecha }}{% elif evento %}{{ evento.fecha|date:'Y-m-d' }}{% else %}{{ hoy|date:'Y-m-d' }}{% endif %}">
           </label>
         </div>
         <label class="campo">Lugar
-          <input type="text" name="lugar" maxlength="200" value="{{ evento.lugar|default:'' }}" placeholder="Gimnasio Epicentro">
+          <input type="text" name="lugar" maxlength="200" value="{% if previo %}{{ previo.lugar }}{% else %}{{ evento.lugar|default:'' }}{% endif %}" placeholder="Gimnasio Epicentro">
         </label>
       </div>
 
       <h2>Jugadores ({{ candidatos|length }})</h2>
-      <p class="sub" style="margin:-4px 0 12px">Asistencia de los últimos {{ dias_asistencia }} días. Máximo {{ max_jugadores }} jugadores.</p>
+      <p class="sub" style="margin:-4px 0 12px">Asistencia de los últimos {{ dias_asistencia }} días. Mínimo {{ min_jugadores }} y máximo {{ max_jugadores }} jugadores.</p>
 
       <div class="tarjeta">
 
@@ -97,6 +97,7 @@
       name="jugadores"
       value="{{ c.jugador.pk }}"
       {% if c.bloqueado_morosidad %}disabled{% endif %}
+      {% if c.jugador.pk|stringformat:"s" in seleccionados %}checked{% endif %}
     >
 
     <span class="info">
@@ -141,20 +142,20 @@
       </div>
 
       <label class="campo" style="margin-top:16px">Observaciones (opcional)
-        <textarea name="observaciones" placeholder="Citación 1 hora antes, uniforme oficial."></textarea>
+        <textarea name="observaciones" placeholder="Citación 1 hora antes, uniforme oficial.">{{ previo.observaciones|default:'' }}</textarea>
       </label>
     </form>
 
     <script>
-    // Cuenta los seleccionados y avisa si se pasa del máximo
     (function () {
       var max = Number("{{ max_jugadores }}");
+      var min = Number("{{ min_jugadores }}");
       var casillas = document.querySelectorAll('input[name="jugadores"]');
       var contador = document.getElementById('contador');
       function actualizar() {
         var n = document.querySelectorAll('input[name="jugadores"]:checked').length;
         contador.textContent = n + ' seleccionado' + (n === 1 ? '' : 's') + ' de ' + max;
-        contador.style.color = n > max ? 'var(--rojo)' : '';
+        contador.style.color = (n > max || (n > 0 && n < min)) ? 'var(--rojo)' : '';
       }
       casillas.forEach(function (c) { c.addEventListener('change', actualizar); });
       if (contador) actualizar();

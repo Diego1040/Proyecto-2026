@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -687,6 +687,7 @@ class CalendarioTest(TestCase):
 from .models import Nomina, NominaJugador
 
 
+@override_settings(AYLLU_MIN_JUGADORES_NOMINA=1)
 class NominaTest(TestCase):
 
     @classmethod
@@ -855,11 +856,7 @@ class NominaTest(TestCase):
         )
 
         self.assertFalse(Nomina.objects.exists())
-        self.assertEqual(respuesta.status_code, 302)
-        self.assertIn(
-            "categoria=",
-            respuesta.url,
-        )
+        self.assertEqual(respuesta.status_code, 200)
 
 
     def test_beca_completa_vigente_exime_del_bloqueo_por_morosidad(self):
@@ -903,8 +900,7 @@ class NominaTest(TestCase):
         )
 
         self.assertFalse(Nomina.objects.exists())
-        self.assertEqual(respuesta.status_code, 302)
-        self.assertIn("categoria=", respuesta.url)
+        self.assertEqual(respuesta.status_code, 200)
 
 
     def test_una_mensualidad_vencida_no_bloquea_nomina(self):
