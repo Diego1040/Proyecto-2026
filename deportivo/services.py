@@ -450,6 +450,10 @@ def puede_eliminar_evento(usuario, evento):
 DIAS_ASISTENCIA_NOMINA = 30
 MAX_JUGADORES_NOMINA = 12
 
+
+def minimo_jugadores_nomina():
+    return getattr(settings, "AYLLU_MIN_JUGADORES_NOMINA", 5)
+
 def asistencia_reciente(jugador, dias=DIAS_ASISTENCIA_NOMINA, hoy=None):
     """Porcentaje de asistencia del jugador en los últimos días (None si no hay registros)."""
     if hoy is None:
@@ -528,8 +532,11 @@ def crear_nomina(*, usuario, categoria, titulo, fecha, lugar="", evento=None, ju
     candidatos = {c["jugador"].pk: c for c in candidatos_nomina(categoria)} if categoria else {}
     elegidos = [candidatos[i] for i in ids if i in candidatos]
 
+    minimo = minimo_jugadores_nomina()
     if not elegidos:
         errores.append("Selecciona al menos un jugador.")
+    elif len(elegidos) < minimo:
+        errores.append(f"La nómina necesita al menos {minimo} jugadores para presentarse al partido.")
     elif len(elegidos) > MAX_JUGADORES_NOMINA:
         errores.append(f"La nómina admite como máximo {MAX_JUGADORES_NOMINA} jugadores.")
     if len(elegidos) != len(ids):

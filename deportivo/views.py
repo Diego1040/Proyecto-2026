@@ -17,6 +17,7 @@ from .nomina_pdf import generar_pdf_nomina
 from .permisos import categorias_visibles, es_administracion, es_entrenador
 from .services import (
     MAX_JUGADORES_NOMINA,
+    minimo_jugadores_nomina,
     DIAS_ASISTENCIA_NOMINA,
     candidatos_nomina,
     crear_nomina,
@@ -502,15 +503,11 @@ def nueva_nomina(request):
         except ValidationError as error:
             for mensaje in error.messages:
                 messages.error(request, mensaje)
-            url = f"{request.path}?categoria={categoria.pk if categoria else ''}"
-            if evento:
-                url += f"&evento={evento.pk}"
-            return redirect(url)
-
-        cantidad = nomina.integrantes.count()
-        integrantes = "jugador" if cantidad == 1 else "jugadores"
-        messages.success(request, f'Nómina "{nomina.titulo}" generada con {cantidad} {integrantes}.')
-        return redirect("deportivo:ver_nomina", pk=nomina.pk)
+        else:
+            cantidad = nomina.integrantes.count()
+            integrantes = "jugador" if cantidad == 1 else "jugadores"
+            messages.success(request, f'Nómina "{nomina.titulo}" generada con {cantidad} {integrantes}.')
+            return redirect("deportivo:ver_nomina", pk=nomina.pk)
 
     return render(request, "deportivo/nueva_nomina.html", {
         "categorias": categorias,
@@ -519,10 +516,13 @@ def nueva_nomina(request):
         "evento": evento,
         "candidatos": candidatos_nomina(categoria) if categoria else [],
         "max_jugadores": MAX_JUGADORES_NOMINA,
+        "min_jugadores": minimo_jugadores_nomina(),
         "dias_asistencia": DIAS_ASISTENCIA_NOMINA,
         "hoy": timezone.localdate(),
         "rol": _rol(usuario),
         "seccion": "nominas",
+        "previo": request.POST if request.method == "POST" else None,
+        "seleccionados": request.POST.getlist("jugadores") if request.method == "POST" else [],
     })
 
 
@@ -543,7 +543,6 @@ def ver_nomina(request, pk):
         "rol": _rol(request.user),
         "seccion": "nominas",
     })
-
 
 @login_required
 def nomina_pdf(request, pk):
