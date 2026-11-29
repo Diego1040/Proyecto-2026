@@ -10,13 +10,14 @@ from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
+from django.utils.dateparse import parse_datetime, parse_date
+from urllib.parse import urlencode
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 
 from usuarios.models import ApoderadoJugador
 
-from .models import AvisoCobranza, Beca, Cuota, Pago, sumar_meses
+from .models import AvisoCobranza, Beca, Cuota, Pago, NotificacionFinanciera, sumar_meses
 
 from .webpay_service import (
     obtener_transaccion_webpay,
@@ -58,6 +59,8 @@ from reportlab.platypus import (
 from .services import (
     MESES_IMPAGOS_PARA_BLOQUEO,
     obtener_resumen_morosidad,
+    enviar_email_nueva_cuota,
+    enviar_email_aviso_cobranza,
 )
 
 
@@ -79,9 +82,64 @@ def usuario_puede_pagar_cuota(usuario, cuota):
     ).exists()
 
 
+def obtener_usuario_destinatario_cobranza(jugador):
+    """Devuelve la cuenta que debe recibir el aviso según la edad del jugador."""
+    edad = jugador.edad
+    if edad is None:
+        return None
+
+    if edad >= 18:
+        usuario = getattr(jugador, "usuario", None)
+        return usuario if usuario and usuario.is_active else None
+
+    vinculo = (
+        ApoderadoJugador.objects.select_related("apoderado__usuario")
+        .filter(
+            jugador=jugador,
+            activo=True,
+            puede_gestionar=True,
+            apoderado__usuario__is_active=True,
+        )
+        .order_by("-es_principal", "pk")
+        .first()
+    )
+    return vinculo.apoderado.usuario if vinculo else None
+
+
+def nombre_destinatario_cobranza(usuario):
+    nombre = usuario.get_full_name().strip()
+    if not nombre:
+        perfil_apoderado = getattr(usuario, "apoderado", None)
+        if perfil_apoderado:
+            nombre = f"{perfil_apoderado.nombres} {perfil_apoderado.apellidos}".strip()
+    if not nombre:
+        perfil_jugador = getattr(usuario, "jugador", None)
+        if perfil_jugador:
+            nombre = f"{perfil_jugador.nombres} {perfil_jugador.apellidos}".strip()
+    return nombre or getattr(usuario, "rut", str(usuario))
+
+
+def avisos_cobranza_para_usuario(usuario):
+    """Obtiene solo los avisos dirigidos a la cuenta autenticada."""
+    return (
+        AvisoCobranza.objects.filter(usuario_destinatario=usuario)
+        .select_related("jugador", "responsable")
+        .prefetch_related(
+            Prefetch(
+                "jugador__cuotas",
+                queryset=Cuota.objects.filter(
+                    estado=Cuota.Estado.PENDIENTE,
+                ).order_by("-periodo"),
+                to_attr="cuotas_pendientes_aviso",
+            )
+        )
+        .order_by("-fecha_aviso", "-pk")
+    )
+
+
 @login_required
 def mis_cuotas(request):
-    """Muestra las cuotas y pagos confirmados del usuario autorizado."""
+    """Muestra las cuotas y un resumen compacto de los avisos recientes."""
 
     pago_en_curso = Pago.objects.filter(
         cuota_id=OuterRef("pk"),
@@ -114,11 +172,76 @@ def mis_cuotas(request):
         .distinct()
     )
 
+    todos_los_avisos = avisos_cobranza_para_usuario(request.user)
+    avisos_cobranza_total = todos_los_avisos.count()
+    avisos_cobranza_no_leidos = todos_los_avisos.filter(
+        fecha_lectura__isnull=True
+    ).count()
+    avisos_cobranza = todos_los_avisos[:2]
+
     return render(
         request,
         "finanzas/mis_cuotas.html",
-        {"cuotas": cuotas},
+        {
+            "cuotas": cuotas,
+            "avisos_cobranza": avisos_cobranza,
+            "avisos_cobranza_total": avisos_cobranza_total,
+            "avisos_cobranza_no_leidos": avisos_cobranza_no_leidos,
+        },
     )
+
+
+@login_required
+def historial_avisos_cobranza(request):
+    """Muestra el historial completo de avisos de la cuenta, paginado."""
+    todos_los_avisos = avisos_cobranza_para_usuario(request.user)
+    avisos_cobranza_total = todos_los_avisos.count()
+    avisos_cobranza_no_leidos = todos_los_avisos.filter(
+        fecha_lectura__isnull=True
+    ).count()
+    pagina_avisos = Paginator(todos_los_avisos, 10).get_page(
+        request.GET.get("page")
+    )
+
+    return render(
+        request,
+        "finanzas/historial_avisos_cobranza.html",
+        {
+            "pagina_avisos": pagina_avisos,
+            "avisos_cobranza_total": avisos_cobranza_total,
+            "avisos_cobranza_no_leidos": avisos_cobranza_no_leidos,
+        },
+    )
+
+
+
+@login_required
+@require_POST
+def marcar_aviso_cobranza_leido(request, aviso_id):
+    """Marca como leído un aviso dirigido exclusivamente al usuario autenticado."""
+    aviso = get_object_or_404(
+        AvisoCobranza,
+        pk=aviso_id,
+        usuario_destinatario=request.user,
+    )
+    if aviso.fecha_lectura is None:
+        AvisoCobranza.objects.filter(
+            pk=aviso.pk,
+            usuario_destinatario=request.user,
+            fecha_lectura__isnull=True,
+        ).update(fecha_lectura=timezone.now())
+    messages.success(request, "Aviso marcado como leído.")
+
+    if request.POST.get("volver_a_historial") == "1":
+        try:
+            numero_pagina = max(1, int(request.POST.get("pagina_regreso", "1")))
+        except (TypeError, ValueError):
+            numero_pagina = 1
+        return redirect(
+            f"{reverse('finanzas:historial_avisos_cobranza')}?page={numero_pagina}"
+        )
+
+    return redirect("finanzas:mis_cuotas")
 
 
 
@@ -926,6 +1049,24 @@ def contexto_tesoreria(request):
         estado=Pago.Estado.INICIADO,
     )
 
+    filtro_buscar = request.GET.get("buscar", "").strip()[:100]
+    filtro_estado = request.GET.get("estado", "").strip()
+    filtro_periodo = request.GET.get("periodo", "").strip()
+
+    estados_validos = dict(Cuota.Estado.choices)
+    if filtro_estado not in estados_validos:
+        filtro_estado = ""
+
+    try:
+        fecha_periodo = (
+            parse_date(f"{filtro_periodo}-01") if filtro_periodo else None
+        )
+    except (TypeError, ValueError):
+        # Un período manipulado o inválido no debe provocar un error 500.
+        fecha_periodo = None
+    if fecha_periodo is None:
+        filtro_periodo = ""
+
     lista_cuotas = (
         Cuota.objects.select_related("jugador")
         .prefetch_related("pagos")
@@ -938,6 +1079,34 @@ def contexto_tesoreria(request):
             "jugador__nombres",
         )
     )
+
+    if filtro_buscar:
+        lista_cuotas = lista_cuotas.filter(
+            Q(jugador__nombres__icontains=filtro_buscar)
+            | Q(jugador__apellidos__icontains=filtro_buscar)
+        )
+
+    if filtro_estado:
+        lista_cuotas = lista_cuotas.filter(estado=filtro_estado)
+
+    if fecha_periodo:
+        lista_cuotas = lista_cuotas.filter(
+            periodo__year=fecha_periodo.year,
+            periodo__month=fecha_periodo.month,
+        )
+
+    filtros_query = urlencode(
+        {
+            clave: valor
+            for clave, valor in {
+                "buscar": filtro_buscar,
+                "estado": filtro_estado,
+                "periodo": filtro_periodo,
+            }.items()
+            if valor
+        }
+    )
+    filtros_activos = bool(filtro_buscar or filtro_estado or filtro_periodo)
 
     pagina = Paginator(lista_cuotas, 25).get_page(
         request.GET.get("page")
@@ -964,9 +1133,16 @@ def contexto_tesoreria(request):
         "morosos": morosos,
         "seleccion_cobranza": SeleccionJugadorCobranzaForm(),
         "umbral_morosidad": MESES_IMPAGOS_PARA_BLOQUEO,
+        "filtro_buscar": filtro_buscar,
+        "filtro_estado": filtro_estado,
+        "filtro_periodo": filtro_periodo,
+        "estados_cuota": Cuota.Estado.choices,
+        "filtros_query": filtros_query,
+        "filtros_activos": filtros_activos,
     }
 
 
+@login_required
 @tesoreria_required
 @require_http_methods(["GET", "POST"])
 def cobranza_jugador(request):
@@ -974,31 +1150,71 @@ def cobranza_jugador(request):
     if not seleccion.is_valid():
         raise Http404("Jugador no encontrado.")
     jugador = seleccion.cleaned_data["jugador"]
-    form = AvisoCobranzaForm(request.POST if request.method == "POST" else None)
+    form = AvisoCobranzaForm(
+        request.POST if request.method == "POST" else None,
+        jugador=jugador,
+    )
+    tiene_destinatarios = form.fields["usuario_destinatario"].queryset.exists()
+
     if request.method == "POST" and form.is_valid():
-        datos_aviso = form.cleaned_data.copy()
-        clave = datos_aviso.pop("clave_registro")
-        _, creado = AvisoCobranza.objects.get_or_create(
-            jugador=jugador, responsable=request.user, clave_registro=clave, defaults=datos_aviso,
+        datos = form.cleaned_data
+        usuario_destinatario = datos["usuario_destinatario"]
+        destinatario_label = nombre_destinatario_cobranza(usuario_destinatario)
+        defaults = {
+            "fecha_aviso": datos["fecha_aviso"],
+            "medio": datos["medio"],
+            "destinatario": destinatario_label,
+            "usuario_destinatario": usuario_destinatario,
+            "detalle": datos.get("detalle", ""),
+        }
+        aviso, creado = AvisoCobranza.objects.get_or_create(
+            jugador=jugador,
+            responsable=request.user,
+            clave_registro=datos["clave_registro"],
+            defaults=defaults,
         )
-        messages.success(request, "Aviso registrado." if creado else "Este aviso ya estaba registrado.")
-        return redirect(reverse("finanzas:cobranza_jugador", query={"jugador": jugador.pk}))
-    historial = jugador.avisos_cobranza.select_related("responsable")
-    return render(request, "finanzas/cobranza_jugador.html", {
-        "jugador": jugador, "form": form, "historial": historial,
-    })
+        if creado:
+            correo = enviar_email_aviso_cobranza(aviso)
+            if correo.estado == NotificacionFinanciera.Estado.ENVIADO:
+                messages.success(
+                    request,
+                    f"Aviso registrado en Mis cuotas y correo enviado a {correo.destinatario_email}.",
+                )
+            else:
+                messages.warning(
+                    request,
+                    "El aviso quedó registrado en el sistema, pero el correo no se pudo enviar. "
+                    "Revisa el historial de correos de Tesorería.",
+                )
+        else:
+            messages.info(request, "Este aviso ya estaba registrado; no se duplicó el correo.")
+        return redirect(
+            reverse("finanzas:cobranza_jugador", query={"jugador": jugador.pk})
+        )
+
+    historial = jugador.avisos_cobranza.select_related(
+        "responsable", "usuario_destinatario"
+    )
+    return render(
+        request,
+        "finanzas/cobranza_jugador.html",
+        {
+            "jugador": jugador,
+            "form": form,
+            "historial": historial,
+            "tiene_destinatarios": tiene_destinatarios,
+        },
+    )
 
 
 @login_required
 @tesoreria_required
 def panel_tesoreria(request):
     contexto = contexto_tesoreria(request)
-
-    return render(
-        request,
-        "finanzas/tesoreria.html",
-        contexto,
+    contexto["notificaciones_financieras_recientes"] = (
+        NotificacionFinanciera.objects.select_related("jugador")[:10]
     )
+    return render(request, "finanzas/tesoreria.html", contexto)
 
 
 @login_required
@@ -1006,7 +1222,6 @@ def panel_tesoreria(request):
 def crear_cuota(request):
     if request.method == "POST":
         form = CuotaForm(request.POST)
-
         if form.is_valid():
             try:
                 with transaction.atomic():
@@ -1017,15 +1232,24 @@ def crear_cuota(request):
                     "Ya existe una cuota para ese jugador y período.",
                 )
             else:
-                messages.success(
-                    request,
-                    f"Se creó la cuota de {cuota.jugador.nombres} "
-                    f"{cuota.jugador.apellidos}.",
-                )
+                correo = enviar_email_nueva_cuota(cuota)
+                if correo.estado == NotificacionFinanciera.Estado.ENVIADO:
+                    messages.success(
+                        request,
+                        f"Se creó la cuota de {cuota.jugador.nombres} "
+                        f"{cuota.jugador.apellidos} y se envió el correo a "
+                        f"{correo.destinatario_email}.",
+                    )
+                else:
+                    messages.warning(
+                        request,
+                        f"La cuota de {cuota.jugador.nombres} {cuota.jugador.apellidos} "
+                        "se creó correctamente, pero el correo quedó pendiente. "
+                        "Revisa el historial de correos de Tesorería.",
+                    )
                 return redirect("finanzas:tesoreria")
     else:
         form = CuotaForm()
-
     return render(
         request,
         "finanzas/crear_cuota.html",

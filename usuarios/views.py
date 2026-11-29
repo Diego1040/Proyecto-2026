@@ -81,6 +81,25 @@ def panel(request):
         messages.info(request, "Tu cuenta aún no tiene un perfil autorizado. Contacta a la administración del club.")
         return redirect("inicio")
 
+    # Los avisos de cobranza se muestran en el panel solo a su destinatario.
+    # Se consultan únicamente para cuentas de jugador o apoderado.
+    avisos_panel = []
+    avisos_panel_no_leidos = 0
+    if tiene_jugador or tiene_apoderado:
+        from finanzas.models import AvisoCobranza
+
+        avisos_pendientes = (
+            AvisoCobranza.objects.filter(
+                usuario_destinatario=usuario,
+                fecha_lectura__isnull=True,
+            )
+            .select_related("jugador")
+            .order_by("-fecha_aviso", "-pk")
+        )
+        avisos_panel_no_leidos = avisos_pendientes.count()
+        # El panel conserva una altura contenida: presenta como máximo dos avisos.
+        avisos_panel = list(avisos_pendientes[:2])
+
     # Compatibilidad con los formularios del panel anterior.
     if request.method == "POST" and request.POST.get("accion") == "contacto":
         return perfil_apoderado(request)
@@ -92,6 +111,8 @@ def panel(request):
         "tiene_perfil_apoderado": tiene_apoderado,
         "es_administracion": administracion,
         "es_entrenador": entrenador,
+        "avisos_panel": avisos_panel,
+        "avisos_panel_no_leidos": avisos_panel_no_leidos,
     })
 
 

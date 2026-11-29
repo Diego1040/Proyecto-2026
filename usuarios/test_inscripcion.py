@@ -260,8 +260,10 @@ class InscripcionPublicaSprint2Test(TestCase):
             email_apoderado="andrea@example.com",
             parentesco="MADRE",
             tiene_alerta_salud="SI",
-            alerta_tipo="Alergia",
-            alerta_descripcion="Reacción a frutos secos",
+            alerta_tipo="OTRA",
+            alerta_subtipo="OTRA_CONDICION",
+            alerta_temporalidad="",
+            alerta_descripcion="Precaución informada: evitar exposición a frutos secos.",
         )
 
         respuesta = self.client.post(reverse("inscripcion"), datos)
@@ -283,7 +285,13 @@ class InscripcionPublicaSprint2Test(TestCase):
         self.assertTrue(vinculo.es_principal)
         self.assertEqual(vinculo.parentesco, "Madre")
         self.assertIsNone(apoderado.usuario)
-        self.assertEqual(alerta.tipo, "Alergia")
+        self.assertEqual(alerta.categoria, "OTRA")
+        self.assertEqual(alerta.subcategoria, "OTRA_CONDICION")
+        self.assertEqual(alerta.temporalidad, "")
+        self.assertEqual(
+            alerta.tipo,
+            "Otras condiciones de salud · Otra condición",
+        )
         self.assertTrue(alerta.activa)
         self.assertEqual(solicitud.club_anterior, "Club de origen")
         self.assertEqual(
@@ -458,7 +466,11 @@ class InscripcionPublicaSprint2Test(TestCase):
     def test_error_de_auditoria_revierte_inscripcion_y_alerta(self):
         with patch("usuarios.services.registrar_auditoria", side_effect=ValidationError("Error controlado")):
             respuesta = self.client.post(reverse("inscripcion"), self.datos_menor(
-                tiene_alerta_salud="SI", alerta_tipo="Alergia", alerta_descripcion="Dato reservado",
+                tiene_alerta_salud="SI",
+                alerta_tipo="OTRA",
+                alerta_subtipo="OTRA_CONDICION",
+                alerta_temporalidad="",
+                alerta_descripcion="Dato reservado",
             ))
         self.assertEqual(respuesta.status_code, 200)
         for modelo in (Jugador, Apoderado, ApoderadoJugador, AlertaSalud, SolicitudInscripcion, Auditoria):

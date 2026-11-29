@@ -45,6 +45,9 @@
             {% for alerta in jugador.alertas_activas %}
               <li>
                 <strong>{{ alerta.tipo }}</strong>
+                {% if alerta.categoria %}
+                  <small>{{ alerta.get_categoria_display }} · {{ alerta.get_subcategoria_display }}{% if alerta.temporalidad %} · {{ alerta.get_temporalidad_display }}{% endif %}</small>
+                {% endif %}
                 <span>{{ alerta.descripcion }}</span>
               </li>
             {% endfor %}

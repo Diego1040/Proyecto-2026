@@ -14,6 +14,12 @@
 .datos-cuenta dd{margin:0;overflow-wrap:anywhere}
 .roles-cuenta{display:flex;flex-wrap:wrap;gap:6px}
 .rol-cuenta{display:inline-block;background:var(--naranja-suave);color:var(--naranja-texto);padding:3px 9px;border-radius:3px;font-size:.82rem}
+.acciones-estado{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px;align-items:center}
+.mensaje-cuenta{padding:12px 15px;border-radius:4px;margin:18px 0;border:1px solid var(--linea)}
+.mensaje-success{background:#edf7ef;color:#205c31}
+.mensaje-error{background:#fff0ed;color:#8a2c1e}
+.mensaje-info{background:#eef4f8;color:#28506a}
+.aviso-estado{color:var(--gris);font-size:.92rem;margin-top:16px}
 @media(max-width:560px){.detalle-cuenta{padding-top:34px}.datos-cuenta{grid-template-columns:1fr;gap:3px}.datos-cuenta dd{margin-bottom:12px}}
 </style>
 {% endblock %}
@@ -23,8 +29,13 @@
   <div class="wrap">
     <p class="etiqueta">Administración · Usuarios</p>
     <h1>Detalle de cuenta</h1>
-    <p class="bajada">Información de consulta. Los cambios de cuenta no están habilitados en esta etapa.</p>
+    <p class="bajada">Consulta los datos, perfiles y roles asociados. Desde esta pantalla puedes administrar el acceso de la cuenta si tienes el permiso correspondiente.</p>
     <a class="boton-linea" href="{% url 'gestion_usuarios' %}">Volver al listado</a>
+    {% if messages %}
+      <div aria-live="polite">
+        {% for message in messages %}<p class="mensaje-cuenta mensaje-{{ message.tags }}">{{ message }}</p>{% endfor %}
+      </div>
+    {% endif %}
 
     <section class="ficha-cuenta">
       <h2>
@@ -60,6 +71,35 @@
           {% endif %}
         </dd>
       </dl>
+      {% if puede_gestionar_estado %}
+        <div class="acciones-estado">
+          {% if cuenta.is_active %}
+            {% if es_cuenta_propia %}
+              <p class="aviso-estado">No puedes inactivar tu propia cuenta.</p>
+            {% elif es_cuenta_administradora %}
+              <p class="aviso-estado">No puedes inactivar una cuenta que tenga el rol Administración.</p>
+            {% elif es_ultimo_administrador %}
+              <p class="aviso-estado">Esta es la ultima cuenta activa del grupo Administración y no se puede inactivar.</p>
+            {% elif es_ultimo_superusuario %}
+              <p class="aviso-estado">Esta es la ultima cuenta superusuario activa y no se puede inactivar.</p>
+            {% else %}
+              <form method="post" action="{% url 'cambiar_estado_usuario' cuenta.pk %}" onsubmit="return confirm('¿Confirmas que deseas inactivar esta cuenta? No se eliminaran sus perfiles ni su historial.');">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="inactivar">
+                <button class="boton" type="submit">Inactivar cuenta</button>
+              </form>
+            {% endif %}
+          {% elif puede_reactivar %}
+            <form method="post" action="{% url 'cambiar_estado_usuario' cuenta.pk %}" onsubmit="return confirm('¿Confirmas que deseas reactivar esta cuenta?');">
+              {% csrf_token %}
+              <input type="hidden" name="accion" value="reactivar">
+              <button class="boton" type="submit">Reactivar cuenta</button>
+            </form>
+          {% else %}
+            <p class="aviso-estado">Esta cuenta aun no tiene una contraseña utilizable. Debe completar su activacion antes de poder reactivarse.</p>
+          {% endif %}
+        </div>
+      {% endif %}
     </section>
   </div>
 </main>

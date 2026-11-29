@@ -315,31 +315,29 @@ Inscripción — Ayllu Basket
         </div>
 
         <div id="bloque-alerta-salud">
-
-            <div class="campo">
+          <div class="campo">
             {{ form.alerta_tipo.label_tag }}
             {{ form.alerta_tipo }}
-
-            {% if form.alerta_tipo.help_text %}
-                <span class="ayuda">
-                {{ form.alerta_tipo.help_text }}
-                </span>
-            {% endif %}
-
-            {% for error in form.alerta_tipo.errors %}
-                <span class="yerro">{{ error }}</span>
-            {% endfor %}
-            </div>
-
-            <div class="campo">
+            {% if form.alerta_tipo.help_text %}<span class="ayuda">{{ form.alerta_tipo.help_text }}</span>{% endif %}
+            {% for error in form.alerta_tipo.errors %}<span class="yerro">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="campo">
+            {{ form.alerta_subtipo.label_tag }}
+            {{ form.alerta_subtipo }}
+            {% for error in form.alerta_subtipo.errors %}<span class="yerro">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="campo" id="bloque-temporalidad-alerta">
+            {{ form.alerta_temporalidad.label_tag }}
+            {{ form.alerta_temporalidad }}
+            {% if form.alerta_temporalidad.help_text %}<span class="ayuda">{{ form.alerta_temporalidad.help_text }}</span>{% endif %}
+            {% for error in form.alerta_temporalidad.errors %}<span class="yerro">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="campo">
             {{ form.alerta_descripcion.label_tag }}
             {{ form.alerta_descripcion }}
-
-            {% for error in form.alerta_descripcion.errors %}
-                <span class="yerro">{{ error }}</span>
-            {% endfor %}
-            </div>
-
+            {% if form.alerta_descripcion.help_text %}<span class="ayuda">{{ form.alerta_descripcion.help_text }}</span>{% endif %}
+            {% for error in form.alerta_descripcion.errors %}<span class="yerro">{{ error }}</span>{% endfor %}
+          </div>
         </div>
 
         <div class="campo">
@@ -413,8 +411,19 @@ Inscripción — Ayllu Basket
   const bloqueAlertaSalud = document.getElementById("bloque-alerta-salud");
 
   const alertaTipo = document.getElementById("id_alerta_tipo");
-
+  const alertaSubtipo = document.getElementById("id_alerta_subtipo");
+  const bloqueTemporalidadAlerta = document.getElementById("bloque-temporalidad-alerta");
+  const alertaTemporalidad = document.getElementById("id_alerta_temporalidad");
   const alertaDescripcion = document.getElementById("id_alerta_descripcion");
+
+  const subcategoriasPorCategoria = {
+    LESIONES: ["MUSCULAR", "ARTICULAR_LIGAMENTOSA", "TENDINOSA", "OSEA", "OTRA_LESION"],
+    RESPIRATORIA: ["ASMA", "OTRA_RESPIRATORIA"],
+    CARDIOVASCULAR: ["CONDICION_CARDIOVASCULAR"],
+    SALUD_MENTAL: ["BIENESTAR_EMOCIONAL"],
+    QUIRURGICA: ["ANTECEDENTE_QUIRURGICO", "RECUPERACION_POSTOPERATORIA"],
+    OTRA: ["OTRA_CONDICION"]
+  };
 
 
   const modoApoderado = {% if modo_apoderado %}true{% else %}false{% endif %};
@@ -500,24 +509,42 @@ Inscripción — Ayllu Basket
   }
 
 
+  function actualizarSubcategoriasAlerta() {
+    const disponibles = subcategoriasPorCategoria[alertaTipo.value] || [];
+    Array.from(alertaSubtipo.options).forEach(function (opcion) {
+      const permitida = !opcion.value || disponibles.includes(opcion.value);
+      opcion.hidden = !permitida;
+      opcion.disabled = !permitida;
+    });
+    if (alertaSubtipo.value && !disponibles.includes(alertaSubtipo.value)) {
+      alertaSubtipo.value = "";
+    }
+  }
+
+  function actualizarTemporalidadAlerta() {
+    const esLesion = alertaTipo.value === "LESIONES";
+    bloqueTemporalidadAlerta.hidden = !esLesion;
+    alertaTemporalidad.disabled = !esLesion || bloqueAlertaSalud.hidden;
+    if (!esLesion) alertaTemporalidad.value = "";
+  }
+
   function actualizarAlertaSalud() {
-
-    const seleccionada =
-      document.querySelector(
-        'input[name="tiene_alerta_salud"]:checked'
-      );
-
+    const seleccionada = document.querySelector('input[name="tiene_alerta_salud"]:checked');
     const tieneAlerta = seleccionada && seleccionada.value === "SI";
-
     bloqueAlertaSalud.hidden = !tieneAlerta;
 
-    alertaTipo.disabled = !tieneAlerta;
-    alertaDescripcion.disabled = !tieneAlerta;
+    [alertaTipo, alertaSubtipo, alertaTemporalidad, alertaDescripcion].forEach(function (campo) {
+      campo.disabled = !tieneAlerta;
+    });
 
     if (!tieneAlerta) {
       alertaTipo.value = "";
+      alertaSubtipo.value = "";
+      alertaTemporalidad.value = "";
       alertaDescripcion.value = "";
     }
+    actualizarSubcategoriasAlerta();
+    actualizarTemporalidadAlerta();
   }
 
 
@@ -528,7 +555,10 @@ Inscripción — Ayllu Basket
   opcionesAlerta.forEach(function (opcion) {
     opcion.addEventListener("change", actualizarAlertaSalud);
   });
-
+  alertaTipo.addEventListener("change", function () {
+    actualizarSubcategoriasAlerta();
+    actualizarTemporalidadAlerta();
+  });
 
   actualizarEdad();
   actualizarProcedencia();

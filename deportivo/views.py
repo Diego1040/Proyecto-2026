@@ -12,6 +12,7 @@ from django.db.models import Count
 from django.views.decorators.http import require_POST
 
 from .models import Asistencia, Entrenamiento, Evento, Nomina, ReporteLesion
+from usuarios.models import CategoriaAlertaSalud, SubcategoriaAlertaSalud, TemporalidadAlertaSalud
 from .nomina_pdf import generar_pdf_nomina
 from .permisos import categorias_visibles, es_administracion, es_entrenador
 from .services import (
@@ -552,26 +553,31 @@ def nomina_pdf(request, pk):
 
 @login_required
 def mis_lesiones(request):
-    """El apoderado (o jugador adulto) reporta lesiones y ve el estado de sus reportes."""
+    # El apoderado o jugador adulto informa condiciones de salud y restricciones.
     usuario = request.user
     jugadores = jugadores_que_puede_reportar(usuario)
- 
+
     if not jugadores.exists():
-        messages.error(request, "Tu cuenta no tiene jugadores para los que puedas reportar lesiones.")
+        messages.error(request, "Tu cuenta no tiene jugadores para los que puedas reportar alertas de salud.")
         return redirect("panel")
- 
+
     datos = {"fecha_inicio": timezone.localdate().isoformat()}
     errores = []
     if request.method == "POST":
-        datos = {campo: request.POST.get(campo, "") for campo in (
-            "jugador_id", "tipo", "descripcion", "fecha_inicio", "fecha_fin",
-        )}
+        campos = (
+            "jugador_id", "tipo", "categoria_salud", "subcategoria_salud",
+            "temporalidad_salud", "descripcion", "fecha_inicio", "fecha_fin",
+        )
+        datos = {campo: request.POST.get(campo, "") for campo in campos}
         jugador = next((j for j in jugadores if str(j.pk) == datos["jugador_id"]), None)
         try:
             crear_reporte_lesion(
                 usuario=usuario,
                 jugador=jugador,
                 tipo=datos["tipo"],
+                categoria_salud=datos["categoria_salud"],
+                subcategoria_salud=datos["subcategoria_salud"],
+                temporalidad_salud=datos["temporalidad_salud"],
                 descripcion=datos["descripcion"].strip(),
                 fecha_inicio=_leer_fecha(datos["fecha_inicio"]),
                 fecha_fin=_leer_fecha(datos["fecha_fin"]),
@@ -581,14 +587,22 @@ def mis_lesiones(request):
         else:
             messages.success(request, "Reporte enviado. El cuerpo técnico lo revisará.")
             return redirect("deportivo:mis_lesiones")
- 
+
     return render(request, "deportivo/mis_lesiones.html", {
         "jugadores": jugadores,
-        "reportes": ReporteLesion.objects.filter(jugador__in=jugadores).select_related("jugador", "revisado_por"),
+        "reportes": ReporteLesion.objects.filter(jugador__in=jugadores).select_related(
+            "jugador", "revisado_por",
+        ),
         "tipos": ReporteLesion.Tipo.choices,
+        "categorias_salud": CategoriaAlertaSalud.choices,
+        "subcategorias_salud": SubcategoriaAlertaSalud.choices,
+        "temporalidades_salud": TemporalidadAlertaSalud.choices,
         "datos": datos,
         "errores": errores,
     })
+
+
+
  
  
 @login_required

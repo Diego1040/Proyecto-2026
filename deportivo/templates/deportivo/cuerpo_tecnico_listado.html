@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titulo %}Gestión del cuerpo técnico — Ayllu Basket{% endblock %}
+{% block extra_css %}
+<style>
+.ct-pagina{padding:44px 0 72px}.ct-etiqueta{color:var(--naranja);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:.82rem}.ct-bajada{color:var(--gris);max-width:68ch;margin:10px 0 22px}.ct-acciones{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}.ct-tabla{width:100%;border-collapse:collapse;min-width:780px}.ct-tabla th,.ct-tabla td{padding:14px;text-align:left;border-bottom:1px solid var(--linea);vertical-align:top}.ct-tabla th{background:#F4F2EF;color:var(--gris);font-size:.78rem;text-transform:uppercase}.ct-contenedor{overflow-x:auto;background:var(--blanco);border:1px solid var(--linea);border-radius:6px}.ct-secundario{display:block;color:var(--gris);font-size:.86rem}.ct-chip{display:inline-block;background:var(--naranja-suave);color:var(--naranja-texto);padding:3px 8px;border-radius:3px;margin:2px;font-size:.8rem}.ct-estado{font-weight:700;font-size:.82rem}.ct-form-inline{display:inline-block;margin:4px 3px 0 0}.ct-vacio{padding:28px;text-align:center;color:var(--gris)}.ct-nota{background:#F4F2EF;border:1px solid var(--linea);padding:14px 16px;border-radius:6px;margin:18px 0;color:var(--tinta)}
+@media(max-width:650px){.ct-pagina{padding-top:30px}}
+</style>
+{% endblock %}
+{% block contenido %}
+<main class="ct-pagina"><div class="wrap">
+  <p class="ct-etiqueta">Administración · Personal deportivo</p>
+  <h1>Gestión del cuerpo técnico</h1>
+
+  <div class="ct-acciones">
+    <a class="boton" href="{% url 'deportivo:crear_cuerpo_tecnico' %}">Agregar integrante</a>
+    <a class="boton-linea" href="{% url 'panel' %}">Volver al panel</a>
+  </div>
+
+  <div class="ct-contenedor">
+    {% if filas %}
+      <table class="ct-tabla"><thead><tr><th>Integrante</th><th>RUT</th><th>Categorías y funciones</th><th>Cuenta</th><th>Acciones</th></tr></thead>
+      <tbody>{% for fila in filas %}
+        <tr>
+          <td><b>{{ fila.usuario.get_full_name|default:"Sin nombre registrado" }}</b><span class="ct-secundario">{{ fila.usuario.email|default:"Sin correo" }}</span></td>
+          <td>{{ fila.usuario.rut }}</td>
+          <td>{% for item in fila.categorias %}<span class="ct-chip">{{ item.categoria }} · {{ item.funcion }}</span>{% empty %}<span class="ct-secundario">Sin categorías asignadas</span>{% endfor %}</td>
+          <td>{% if fila.usuario.is_active %}<span class="ct-estado">Activa</span>{% else %}<span class="ct-estado">Inactiva / pendiente de activación</span>{% endif %}</td>
+          <td>
+            <a class="boton-linea" href="{% url 'deportivo:editar_cuerpo_tecnico' fila.usuario.pk %}">Editar asignaciones</a>
+            {% if not fila.usuario.is_active and fila.usuario.invitacion_cuerpo_tecnico %}
+              <form class="ct-form-inline" method="post" action="{% url 'deportivo:reenviar_invitacion_cuerpo_tecnico' fila.usuario.pk %}">{% csrf_token %}<button class="boton-linea" type="submit">Reenviar invitación</button></form>
+            {% endif %}
+            <form class="ct-form-inline" method="post" action="{% url 'deportivo:retirar_cuerpo_tecnico' fila.usuario.pk %}" onsubmit="return confirm('¿Retirar a este integrante del cuerpo técnico? Se conservarán su cuenta y su historial.');">{% csrf_token %}<button class="boton-linea" type="submit">Retirar del cuerpo técnico</button></form>
+          </td>
+        </tr>
+      {% endfor %}</tbody></table>
+    {% else %}<p class="ct-vacio">Todavía no hay integrantes registrados en el cuerpo técnico.</p>{% endif %}
+  </div>
+</div></main>
+{% endblock %}

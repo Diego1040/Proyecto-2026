@@ -3,6 +3,16 @@ import re
 from django.core.exceptions import ValidationError
 
 
+# Atributos del campo RUT para el navegador: static/js/rut.js lo formatea
+# como 12.345.678-5 mientras se escribe y revisa el dígito verificador.
+ATRIBUTOS_RUT = {
+    "data-rut": "",
+    "placeholder": "12.345.678-5",
+    "autocomplete": "off",
+    "maxlength": "12",
+}
+
+
 ERROR_IDENTIDAD_INSCRIPCION = (
     "No es posible completar esta inscripción automáticamente. "
     "Solicita revisión administrativa."

@@ -1,10 +1,17 @@
 from django.urls import path
  
 from . import views
+from . import views_cuerpo_tecnico
  
 app_name = "deportivo"
  
 urlpatterns = [
+    path("administracion/cuerpo-tecnico/", views_cuerpo_tecnico.lista_cuerpo_tecnico, name="cuerpo_tecnico"),
+    path("administracion/cuerpo-tecnico/nuevo/", views_cuerpo_tecnico.crear_cuerpo_tecnico, name="crear_cuerpo_tecnico"),
+    path("administracion/cuerpo-tecnico/<int:pk>/editar/", views_cuerpo_tecnico.editar_cuerpo_tecnico, name="editar_cuerpo_tecnico"),
+    path("administracion/cuerpo-tecnico/<int:pk>/retirar/", views_cuerpo_tecnico.retirar_cuerpo_tecnico, name="retirar_cuerpo_tecnico"),
+    path("administracion/cuerpo-tecnico/<int:pk>/reenviar-invitacion/", views_cuerpo_tecnico.reenviar_invitacion_cuerpo_tecnico, name="reenviar_invitacion_cuerpo_tecnico"),
+    path("activar-cuenta-cuerpo-tecnico/<uidb64>/<token>/", views_cuerpo_tecnico.activar_cuenta_cuerpo_tecnico, name="activar_cuenta_cuerpo_tecnico"),
     path("entrenamientos/", views.entrenamientos, name="entrenamientos"),
     path(
         "entrenamientos/<int:pk>/asistencia/",

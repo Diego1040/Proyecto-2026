@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from django.db.models import Q
-from usuarios.models import AlertaSalud, Categoria
+from usuarios.models import (AlertaSalud, Categoria, CategoriaAlertaSalud, SubcategoriaAlertaSalud, TemporalidadAlertaSalud, SUBCATEGORIAS_SALUD_POR_CATEGORIA)
 from .models import Entrenamiento, Evento
 from .permisos import categorias_visibles, es_entrenador
 from usuarios.models import Jugador
@@ -580,43 +580,76 @@ def reportes_para_revisar(usuario):
     )
  
  
-def crear_reporte_lesion(*, usuario, jugador, tipo, descripcion, fecha_inicio, fecha_fin=None):
-    """Guarda el reporte como PENDIENTE. Lanza ValidationError con la lista de errores."""
+def crear_reporte_lesion(
+    *,
+    usuario,
+    jugador,
+    tipo,
+    descripcion,
+    fecha_inicio,
+    fecha_fin=None,
+    categoria_salud="",
+    subcategoria_salud="",
+    temporalidad_salud="",
+):
     errores = []
- 
+
     if jugador is None or not jugadores_que_puede_reportar(usuario).filter(pk=jugador.pk).exists():
         errores.append("Selecciona un jugador vinculado a tu cuenta.")
     if tipo not in ReporteLesion.Tipo.values:
         errores.append("Selecciona el tipo de reporte.")
     if not descripcion:
-        errores.append("Describe brevemente la lesión o restricción.")
+        errores.append("Indica las precauciones necesarias para el cuidado deportivo.")
     elif len(descripcion) > 500:
         errores.append("La descripción no puede superar los 500 caracteres.")
     if not fecha_inicio:
         errores.append("Indica desde qué fecha aplica.")
     elif fecha_fin and fecha_fin < fecha_inicio:
         errores.append("La fecha de término no puede ser anterior a la de inicio.")
- 
+
+    if categoria_salud not in CategoriaAlertaSalud.values:
+        errores.append("Selecciona una categoría de salud válida.")
+    subcategorias_validas = SUBCATEGORIAS_SALUD_POR_CATEGORIA.get(categoria_salud, ())
+    if subcategoria_salud not in SubcategoriaAlertaSalud.values:
+        errores.append("Selecciona una subcategoría.")
+    elif categoria_salud in CategoriaAlertaSalud.values and subcategoria_salud not in subcategorias_validas:
+        errores.append("La subcategoría no corresponde a la categoría seleccionada.")
+    if categoria_salud == CategoriaAlertaSalud.LESIONES:
+        if temporalidad_salud not in TemporalidadAlertaSalud.values:
+            errores.append("Indica si la lesión es aguda, crónica o recurrente.")
+    elif temporalidad_salud:
+        errores.append("La temporalidad solo se utiliza para lesiones deportivas.")
+
     if errores:
         raise ValidationError(errores)
- 
+
     reporte = ReporteLesion.objects.create(
         jugador=jugador,
         tipo=tipo,
+        categoria_salud=categoria_salud,
+        subcategoria_salud=subcategoria_salud,
+        temporalidad_salud=temporalidad_salud,
         descripcion=descripcion,
         fecha_inicio=fecha_inicio,
         fecha_fin=fecha_fin,
         reportado_por=usuario,
     )
-    # La auditoría no guarda la descripción: es un dato de salud
+    # La auditoría no guarda la descripción: es un dato de salud.
     registrar_auditoria(
         usuario=usuario,
         accion="LESION_REPORTADA",
         entidad="ReporteLesion",
         entidad_id=reporte.pk,
-        detalle={"jugador_id": jugador.pk, "tipo": tipo},
+        detalle={
+            "jugador_id": jugador.pk,
+            "tipo": tipo,
+            "categoria_salud": categoria_salud,
+            "subcategoria_salud": subcategoria_salud,
+        },
     )
     return reporte
+
+
 
 
 def _sincronizar_alerta_salud_lesion(reporte):
@@ -643,7 +676,12 @@ def _sincronizar_alerta_salud_lesion(reporte):
         jugador=reporte.jugador,
         tipo=reporte.get_tipo_display(),
         descripcion=descripcion_alerta,
-        defaults={"activa": True},
+        defaults={
+            "activa": True,
+            "categoria": reporte.categoria_salud,
+            "subcategoria": reporte.subcategoria_salud,
+            "temporalidad": reporte.temporalidad_salud,
+        },
     )
  
  

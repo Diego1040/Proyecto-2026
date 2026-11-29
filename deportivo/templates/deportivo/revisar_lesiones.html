@@ -20,7 +20,7 @@
  
   <div class="cabecera">
     <h1>Lesiones y restricciones</h1>
-    <p class="sub">Revisa los reportes de apoderados y jugadores. Validar un reporte no justifica ausencias ni cambia la asistencia automáticamente.</p>
+    <p class="sub">Revisa las alertas de salud y restricciones deportivas de las categorías asignadas. Consulta solo las consideraciones necesarias para la actividad. Validar un reporte no justifica ausencias ni cambia la asistencia automáticamente.</p>
   </div>
  
   <h2>Pendientes ({{ pendientes|length }})</h2>
@@ -28,6 +28,7 @@
     {% for r in pendientes %}
       <div class="rep">
         <span class="pill cat">{{ r.get_tipo_display }}</span>
+        {% if r.categoria_salud %}<small>{{ r.get_categoria_salud_display }} · {{ r.get_subcategoria_salud_display }}{% if r.temporalidad_salud %} · {{ r.get_temporalidad_salud_display }}{% endif %}</small>{% endif %}
         <p style="margin-top:6px"><b>{{ r.jugador.nombres }} {{ r.jugador.apellidos }}</b></p>
         <small>{{ r.jugador.categoria_actual }} · desde {{ r.fecha_inicio|date:"d/m/Y" }}{% if r.fecha_fin %} hasta {{ r.fecha_fin|date:"d/m/Y" }}{% endif %} · reportado por {{ r.reportado_por.get_full_name|default:r.reportado_por.rut }} el {{ r.reportado_en|date:"d/m/Y" }}</small>
         <p class="desc">{{ r.descripcion|linebreaksbr }}</p>
@@ -50,6 +51,7 @@
       <div class="rep">
         <span class="pill {{ r.estado|lower }}">{{ r.get_estado_display }}</span>
         <span class="pill cat">{{ r.get_tipo_display }}</span>
+        {% if r.categoria_salud %}<small>{{ r.get_categoria_salud_display }} · {{ r.get_subcategoria_salud_display }}{% if r.temporalidad_salud %} · {{ r.get_temporalidad_salud_display }}{% endif %}</small>{% endif %}
         <p style="margin-top:6px"><b>{{ r.jugador.nombres }} {{ r.jugador.apellidos }}</b></p>
         <small>{{ r.jugador.categoria_actual }} · desde {{ r.fecha_inicio|date:"d/m/Y" }}{% if r.fecha_fin %} hasta {{ r.fecha_fin|date:"d/m/Y" }}{% endif %} · revisado por {{ r.revisado_por.get_full_name|default:r.revisado_por.rut }}</small>
         {% if r.comentario_revision %}<p class="desc">{{ r.comentario_revision }}</p>{% endif %}
