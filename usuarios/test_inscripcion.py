@@ -26,7 +26,8 @@ class FormularioInscripcionSprint2Test(TestCase):
         datos = {
             "rut": "22222222-2",
             "nombres": "Camila",
-            "apellidos": "Deportista",
+            "apellido_paterno": "Deportista",
+            "apellido_materno": "Prueba",
             "fecha_nacimiento": "1990-05-10",
             "rama": Jugador.Rama.DAMAS,
             "telefono": "+56912345678",
@@ -39,7 +40,7 @@ class FormularioInscripcionSprint2Test(TestCase):
             "talla_cm": "170",
             "rut_apoderado": "",
             "nombres_apoderado": "",
-            "apellidos_apoderado": "",
+            "apellido_paterno_apoderado": "",
             "telefono_apoderado": "",
             "email_apoderado": "",
             "parentesco": "",
@@ -66,7 +67,7 @@ class FormularioInscripcionSprint2Test(TestCase):
         self.assertFalse(formulario_menor.is_valid())
         self.assertIn("rut_apoderado", formulario_menor.errors)
         self.assertIn("nombres_apoderado", formulario_menor.errors)
-        self.assertIn("apellidos_apoderado", formulario_menor.errors)
+        self.assertIn("apellido_paterno_apoderado", formulario_menor.errors)
         self.assertIn("telefono_apoderado", formulario_menor.errors)
         self.assertIn("parentesco", formulario_menor.errors)
         self.assertNotIn("telefono", formulario_menor.errors)
@@ -156,7 +157,8 @@ class InscripcionPublicaSprint2Test(TestCase):
         datos = {
             "rut": "11111111-1",
             "nombres": "Alex",
-            "apellidos": "Adulto",
+            "apellido_paterno": "Adulto",
+            "apellido_materno": "Prueba",
             "fecha_nacimiento": "1990-03-10",
             "rama": Jugador.Rama.VARONES,
             "telefono": "+56911112222",
@@ -244,7 +246,8 @@ class InscripcionPublicaSprint2Test(TestCase):
         datos = self.datos_adulto(
             rut="22222222-2",
             nombres="Martina",
-            apellidos="Menor",
+            apellido_paterno="Menor",
+            apellido_materno="Prueba",
             fecha_nacimiento="2012-03-10",
             rama=Jugador.Rama.DAMAS,
             telefono="",
@@ -255,7 +258,8 @@ class InscripcionPublicaSprint2Test(TestCase):
             club_anterior="Club de origen",
             rut_apoderado="20347119-K",
             nombres_apoderado="Andrea",
-            apellidos_apoderado="Responsable",
+            apellido_paterno_apoderado="Responsable",
+            apellido_materno_apoderado="Prueba",
             telefono_apoderado="+56955556666",
             email_apoderado="andrea@example.com",
             parentesco="MADRE",
@@ -304,7 +308,7 @@ class InscripcionPublicaSprint2Test(TestCase):
             fecha_nacimiento="2012-03-10", email="", telefono="",
             nombre_contacto_emergencia="", telefono_contacto_emergencia="",
             rut_apoderado="12345678-5", nombres_apoderado="Patricia",
-            apellidos_apoderado="Responsable", telefono_apoderado="+56955556666",
+            apellido_paterno_apoderado="Responsable", apellido_materno_apoderado="Prueba", telefono_apoderado="+56955556666",
             email_apoderado="responsable@example.com", parentesco="MADRE",
         )
         datos.update(cambios)
@@ -312,7 +316,7 @@ class InscripcionPublicaSprint2Test(TestCase):
 
     def apoderado_existente(self, usuario=None):
         return Apoderado.objects.create(
-            rut="12345678-5", nombres="Patricia", apellidos="Responsable",
+            rut="12345678-5", nombres="Patricia", apellidos="Responsable Prueba",
             telefono="+56955556666", email="responsable@example.com", usuario=usuario,
         )
 
@@ -331,7 +335,7 @@ class InscripcionPublicaSprint2Test(TestCase):
     def test_identidad_distinta_del_apoderado_publico_no_se_sobrescribe(self):
         apoderado = self.apoderado_existente()
         anterior = Apoderado.objects.values().get(pk=apoderado.pk)
-        for campo in ("nombres_apoderado", "apellidos_apoderado", "telefono_apoderado", "email_apoderado"):
+        for campo in ("nombres_apoderado", "apellido_paterno_apoderado", "telefono_apoderado", "email_apoderado"):
             with self.subTest(campo=campo):
                 valor = "otro@example.com" if campo == "email_apoderado" else "Otro dato"
                 respuesta = self.client.post(reverse("inscripcion"), self.datos_menor(**{campo: valor}))
@@ -388,7 +392,7 @@ class InscripcionPublicaSprint2Test(TestCase):
         self.assertEqual(apoderado.usuario_id, cuenta.pk)
 
         datos = self.datos_menor()
-        for campo in ("rut_apoderado", "nombres_apoderado", "apellidos_apoderado",
+        for campo in ("rut_apoderado", "nombres_apoderado", "apellido_paterno_apoderado",
                       "telefono_apoderado", "email_apoderado"):
             datos.pop(campo)
         respuesta = self.client.post(reverse("agregar_jugador_apoderado"), datos)
@@ -424,7 +428,7 @@ class InscripcionPublicaSprint2Test(TestCase):
         cuenta = Usuario.objects.create_user(rut="12345678-5", email="responsable@example.com")
         apoderado = self.apoderado_existente(usuario=cuenta)
         jugador = Jugador.objects.create(
-            usuario=cuenta, rut=cuenta.rut, nombres="Patricia", apellidos="Responsable",
+            usuario=cuenta, rut=cuenta.rut, nombres="Patricia", apellidos="Responsable Prueba",
             fecha_nacimiento=date(1990, 3, 10), rama="DAMAS", email=cuenta.email,
         )
         anterior = Apoderado.objects.values().get(pk=apoderado.pk)
@@ -455,7 +459,7 @@ class InscripcionPublicaSprint2Test(TestCase):
         self.assertFalse(Jugador.objects.exists())
 
     def test_inscripcion_sin_categoria_revierte_toda_la_creacion(self):
-        respuesta = self.client.post(reverse("inscripcion"), self.datos_menor(fecha_nacimiento="2024-03-10"))
+        respuesta = self.client.post(reverse("inscripcion"), self.datos_menor(fecha_nacimiento=f"{timezone.localdate().year - 5}-01-01"))
         self.assertContains(respuesta, "No existe una categoría aplicable")
         self.assertFalse(Jugador.objects.exists())
         self.assertFalse(Apoderado.objects.exists())
