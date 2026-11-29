@@ -1066,7 +1066,10 @@ class LesionTest(TestCase):
         base = {
             "jugador_id": self.tomas.pk,
             "tipo": "LESION",
-            "descripcion": "Esguince de tobillo, reposo 2 semanas.",
+            "categoria_salud": "LESIONES",
+            "subcategoria_salud": "ARTICULAR_LIGAMENTOSA",
+            "temporalidad_salud": "AGUDA",
+            "descripcion": "Evitar impacto durante 2 semanas.",
             "fecha_inicio": timezone.localdate().isoformat(),
             "fecha_fin": (timezone.localdate() + timedelta(days=14)).isoformat(),
         }

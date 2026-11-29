@@ -6,3 +6,8 @@ __pycache__/
 db.sqlite3.backup-*
 .env
 *.xlsx
+respaldos_instaladores/
+
+# Respaldos locales de SQLite
+db.sqlite3.respaldo*
+db_respaldo_*.sqlite3

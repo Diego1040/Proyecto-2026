@@ -1,10 +1,12 @@
 
 from calendar import monthrange
-from datetime import date
+from datetime import date, timedelta
 
 from django.utils import timezone
 
-from .models import Beca, Cuota
+from .models import (
+    Beca, Cuota, NotificacionFinanciera, CorreoFinanzasVerificado,
+)
 
 from django.db.models import Count, Exists, OuterRef, Q, Sum
 from usuarios.models import Jugador, PeriodoInactividad
@@ -145,3 +147,339 @@ def obtener_resumen_morosidad(fecha=None):
         for registro in resumenes
         if registro["jugador_id"] in jugadores
     ]
+
+# ---------------------------------------------------------------------------
+# Notificaciones de cuotas y cobranza por correo electrónico
+# ---------------------------------------------------------------------------
+from django.conf import settings
+from django.core.mail import send_mail
+from usuarios.models import ApoderadoJugador
+
+
+def obtener_destinatario_email_finanzas(jugador, usuario_destinatario=None):
+    """Obtiene el correo vigente de la cuenta autorizada, sin cambiar su prioridad."""
+    usuario = usuario_destinatario
+    perfil_apoderado = None
+
+    if usuario is not None:
+        if not usuario.is_active:
+            return None, ""
+        perfil_apoderado = getattr(usuario, "apoderado", None)
+    else:
+        edad = getattr(jugador, "edad", None)
+        if edad is None:
+            return None, ""
+        if edad >= 18:
+            usuario = getattr(jugador, "usuario", None)
+            if usuario is None or not usuario.is_active:
+                return None, ""
+        else:
+            vinculo = (
+                ApoderadoJugador.objects.select_related("apoderado__usuario")
+                .filter(
+                    jugador=jugador,
+                    activo=True,
+                    puede_gestionar=True,
+                    apoderado__usuario__is_active=True,
+                )
+                .order_by("-es_principal", "pk")
+                .first()
+            )
+            if vinculo:
+                perfil_apoderado = vinculo.apoderado
+                usuario = vinculo.apoderado.usuario
+
+    if usuario is None:
+        return None, ""
+
+    correo = (getattr(usuario, "email", "") or "").strip().lower()
+    if not correo:
+        if perfil_apoderado is None:
+            perfil_apoderado = getattr(usuario, "apoderado", None)
+        correo = (getattr(perfil_apoderado, "email", "") or "").strip().lower()
+    if not correo and getattr(jugador, "edad", None) is not None and jugador.edad >= 18:
+        correo = (getattr(jugador, "email", "") or "").strip().lower()
+
+    return usuario, correo
+
+
+def _intentar_envio_notificacion_financiera(notificacion):
+    """Envía una notificación verificada y aplica límites de reintentos."""
+    backend_configurado = (
+        getattr(settings, "MAILERS", {})
+        .get("default", {})
+        .get("BACKEND", "")
+        .lower()
+    )
+    if notificacion.estado in (
+        NotificacionFinanciera.Estado.ENVIADO,
+        NotificacionFinanciera.Estado.REINTENTOS_AGOTADOS,
+    ):
+        return notificacion
+
+    if (
+        notificacion.estado == NotificacionFinanciera.Estado.MODO_CONSOLA
+        and "console" in backend_configurado
+    ):
+        return notificacion
+
+    usuario, correo = obtener_destinatario_email_finanzas(
+        notificacion.jugador,
+        notificacion.usuario_destinatario,
+    )
+    notificacion.usuario_destinatario = usuario
+    notificacion.destinatario_email = correo
+
+    if not correo:
+        notificacion.estado = NotificacionFinanciera.Estado.SIN_DESTINATARIO
+        notificacion.error = (
+            "No existe un correo electrónico registrado para la cuenta autorizada."
+        )
+        notificacion.save(update_fields=[
+            "usuario_destinatario", "destinatario_email", "estado", "error", "actualizado_en",
+        ])
+        return notificacion
+
+    verificado = CorreoFinanzasVerificado.objects.filter(
+        usuario=usuario, correo__iexact=correo, activo=True,
+    ).exists()
+    if not verificado:
+        notificacion.estado = NotificacionFinanciera.Estado.NO_VERIFICADO
+        notificacion.error = (
+            "Dirección no verificada por el club. No se envió ningún correo. "
+            "Administración debe confirmar la dirección antes de habilitarla."
+        )
+        notificacion.save(update_fields=[
+            "usuario_destinatario", "destinatario_email", "estado", "error", "actualizado_en",
+        ])
+        return notificacion
+
+    ahora = timezone.now()
+    if notificacion.estado == NotificacionFinanciera.Estado.ERROR:
+        if notificacion.intentos >= 5:
+            notificacion.estado = NotificacionFinanciera.Estado.REINTENTOS_AGOTADOS
+            notificacion.error = (
+                "Se alcanzó el máximo de cinco intentos automáticos. "
+                "Tesorería debe revisar la dirección y el error SMTP."
+            )
+            notificacion.save(update_fields=["estado", "error", "actualizado_en"])
+            return notificacion
+        if notificacion.fecha_ultimo_intento:
+            espera_horas = min(24 * (2 ** max(notificacion.intentos - 1, 0)), 168)
+            if ahora - notificacion.fecha_ultimo_intento < timedelta(hours=espera_horas):
+                return notificacion
+
+    notificacion.intentos += 1
+    notificacion.fecha_ultimo_intento = ahora
+    notificacion.error = ""
+    try:
+        cantidad = send_mail(
+            subject=notificacion.asunto,
+            message=notificacion.contenido,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[correo],
+            fail_silently=False,
+        )
+        if cantidad != 1:
+            raise RuntimeError("El servidor de correo no confirmó la aceptación del mensaje.")
+    except Exception as exc:  # El fallo del correo no debe anular la cuota/aviso.
+        notificacion.estado = NotificacionFinanciera.Estado.ERROR
+        notificacion.error = str(exc)[:2000]
+        notificacion.fecha_envio = None
+    else:
+        if "console" in backend_configurado:
+            notificacion.estado = NotificacionFinanciera.Estado.MODO_CONSOLA
+            notificacion.fecha_envio = None
+            notificacion.error = (
+                "El mensaje se mostró en la consola de desarrollo, pero no se entregó por email."
+            )
+        else:
+            # Aceptación SMTP no equivale a confirmación de entrega en bandeja.
+            notificacion.estado = NotificacionFinanciera.Estado.ENVIADO
+            notificacion.fecha_envio = timezone.now()
+            notificacion.error = ""
+
+    notificacion.save(update_fields=[
+        "usuario_destinatario", "destinatario_email", "estado", "intentos",
+        "fecha_ultimo_intento", "fecha_envio", "error", "actualizado_en",
+    ])
+    return notificacion
+
+
+def _crear_y_enviar_notificacion_financiera(
+    *, clave_unica, tipo, jugador, asunto, contenido,
+    cuota=None, aviso_cobranza=None, usuario_destinatario=None,
+):
+    """Registra un evento una sola vez y envía/reintenta su correo."""
+    usuario, correo = obtener_destinatario_email_finanzas(
+        jugador,
+        usuario_destinatario,
+    )
+    notificacion, creada = NotificacionFinanciera.objects.get_or_create(
+        clave_unica=clave_unica,
+        defaults={
+            "tipo": tipo,
+            "jugador": jugador,
+            "cuota": cuota,
+            "aviso_cobranza": aviso_cobranza,
+            "usuario_destinatario": usuario,
+            "destinatario_email": correo,
+            "asunto": asunto,
+            "contenido": contenido,
+        },
+    )
+    if not creada and notificacion.estado != NotificacionFinanciera.Estado.ENVIADO:
+        notificacion.tipo = tipo
+        notificacion.jugador = jugador
+        notificacion.cuota = cuota
+        notificacion.aviso_cobranza = aviso_cobranza
+        notificacion.usuario_destinatario = usuario
+        notificacion.destinatario_email = correo
+        notificacion.asunto = asunto
+        notificacion.contenido = contenido
+        notificacion.save(update_fields=[
+            "tipo", "jugador", "cuota", "aviso_cobranza", "usuario_destinatario",
+            "destinatario_email", "asunto", "contenido", "actualizado_en",
+        ])
+    return _intentar_envio_notificacion_financiera(notificacion)
+
+
+def enviar_email_nueva_cuota(cuota):
+    jugador = cuota.jugador
+    asunto = f"Nueva cuota mensual · {cuota.periodo:%m/%Y} · Ayllu Basket"
+    contenido = (
+        f"Hola,\n\nSe ha registrado una nueva cuota para "
+        f"{jugador.nombres} {jugador.apellidos}.\n\n"
+        f"Concepto: {cuota.concepto}\n"
+        f"Período: {cuota.periodo:%m/%Y}\n"
+        f"Monto: ${cuota.monto:,.0f} CLP\n"
+        f"Fecha de vencimiento: {cuota.fecha_vencimiento:%d/%m/%Y}\n\n"
+        "Puedes consultar el detalle y los medios de pago ingresando a "
+        "Ayllu Basket, en la sección Mis cuotas.\n\n"
+        "Este correo es informativo y no confirma un pago.\n"
+        "Club Deportivo Ayllu Basket"
+    )
+    return _crear_y_enviar_notificacion_financiera(
+        clave_unica=f"cuota:{cuota.pk}:nueva",
+        tipo=NotificacionFinanciera.Tipo.NUEVA_CUOTA,
+        jugador=jugador,
+        cuota=cuota,
+        asunto=asunto,
+        contenido=contenido,
+    )
+
+
+def enviar_email_aviso_cobranza(aviso):
+    jugador = aviso.jugador
+    asunto = f"Aviso de Tesorería · {jugador.nombres} {jugador.apellidos} · Ayllu Basket"
+    detalle = aviso.detalle.strip() or "Sin detalle adicional."
+    contenido = (
+        f"Hola,\n\nTesorería registró un aviso de cobranza relacionado con "
+        f"{jugador.nombres} {jugador.apellidos}.\n\n"
+        f"Fecha del contacto: {aviso.fecha_aviso:%d/%m/%Y}\n"
+        f"Medio registrado: {aviso.medio}\n"
+        f"Detalle: {detalle}\n\n"
+        "El aviso también está disponible dentro de Ayllu Basket, en "
+        "Mis cuotas. Este correo no registra ni confirma un pago.\n\n"
+        "Club Deportivo Ayllu Basket"
+    )
+    return _crear_y_enviar_notificacion_financiera(
+        clave_unica=f"aviso:{aviso.pk}:cobranza",
+        tipo=NotificacionFinanciera.Tipo.AVISO_COBRANZA,
+        jugador=jugador,
+        aviso_cobranza=aviso,
+        usuario_destinatario=aviso.usuario_destinatario,
+        asunto=asunto,
+        contenido=contenido,
+    )
+
+
+def enviar_email_recordatorio_cuota(cuota, tipo):
+    jugador = cuota.jugador
+    if tipo == NotificacionFinanciera.Tipo.RECORDATORIO_PREVIO:
+        asunto = f"Recordatorio de pago · vence {cuota.fecha_vencimiento:%d/%m/%Y}"
+        mensaje_estado = "La fecha de vencimiento de esta cuota se aproxima."
+        clave = f"cuota:{cuota.pk}:recordatorio-previo"
+    else:
+        asunto = f"Cuota vencida · Ayllu Basket · {cuota.periodo:%m/%Y}"
+        mensaje_estado = "La fecha de vencimiento ya pasó y la cuota continúa pendiente."
+        clave = f"cuota:{cuota.pk}:recordatorio-vencido"
+
+    contenido = (
+        f"Hola,\n\n{mensaje_estado}\n\n"
+        f"Jugador: {jugador.nombres} {jugador.apellidos}\n"
+        f"Período: {cuota.periodo:%m/%Y}\n"
+        f"Monto: ${cuota.monto:,.0f} CLP\n"
+        f"Vencimiento: {cuota.fecha_vencimiento:%d/%m/%Y}\n\n"
+        "Consulta el estado y las opciones de pago en Ayllu Basket, "
+        "sección Mis cuotas. Si ya pagaste, puedes ignorar este recordatorio "
+        "si el pago ya fue registrado por Tesorería.\n\n"
+        "Club Deportivo Ayllu Basket"
+    )
+    return _crear_y_enviar_notificacion_financiera(
+        clave_unica=clave,
+        tipo=tipo,
+        jugador=jugador,
+        cuota=cuota,
+        asunto=asunto,
+        contenido=contenido,
+    )
+
+
+def enviar_email_alerta_morosidad(jugador, meses_impagos, deuda_vencida, periodo_alerta):
+    asunto = f"Aviso de morosidad · {jugador.nombres} {jugador.apellidos}"
+    contenido = (
+        f"Hola,\n\nEl estado de cuenta de {jugador.nombres} "
+        f"{jugador.apellidos} registra {meses_impagos} mensualidades vencidas "
+        f"e impagas, por un total de ${deuda_vencida:,.0f} CLP.\n\n"
+        "Según las reglas del club, al alcanzar dos mensualidades vencidas "
+        "sin pagar puede restringirse la inclusión del jugador en nóminas "
+        "deportivas. Esto no impide asistir a los entrenamientos. Las becas "
+        "completas vigentes están exentas.\n\n"
+        "Revisa el detalle en Ayllu Basket, sección Mis cuotas, o contacta a Tesorería.\n\n"
+        "Club Deportivo Ayllu Basket"
+    )
+    return _crear_y_enviar_notificacion_financiera(
+        clave_unica=f"morosidad:{jugador.pk}:{periodo_alerta:%Y-%m}",
+        tipo=NotificacionFinanciera.Tipo.MOROSIDAD,
+        jugador=jugador,
+        asunto=asunto,
+        contenido=contenido,
+    )
+
+
+def reintentar_emails_finanzas(limite=100):
+    """Revisa pendientes, errores y direcciones que aún no se han verificado."""
+    estados_reintentables = [
+        NotificacionFinanciera.Estado.PENDIENTE,
+        NotificacionFinanciera.Estado.ERROR,
+        NotificacionFinanciera.Estado.SIN_DESTINATARIO,
+        NotificacionFinanciera.Estado.NO_VERIFICADO,
+    ]
+    backend = (
+        getattr(settings, "MAILERS", {})
+        .get("default", {})
+        .get("BACKEND", "")
+        .lower()
+    )
+    if "console" not in backend:
+        estados_reintentables.append(NotificacionFinanciera.Estado.MODO_CONSOLA)
+
+    pendientes = NotificacionFinanciera.objects.filter(
+        estado__in=estados_reintentables,
+    ).select_related("jugador", "usuario_destinatario").order_by(
+        "fecha_ultimo_intento", "creado_en"
+    )[:limite]
+    enviados = 0
+    fallidos = 0
+    for notificacion in pendientes:
+        estado_anterior = notificacion.estado
+        resultado = _intentar_envio_notificacion_financiera(notificacion)
+        if (
+            estado_anterior != NotificacionFinanciera.Estado.ENVIADO
+            and resultado.estado == NotificacionFinanciera.Estado.ENVIADO
+        ):
+            enviados += 1
+        elif resultado.estado == NotificacionFinanciera.Estado.ERROR:
+            fallidos += 1
+    return enviados, fallidos

@@ -42,7 +42,11 @@ fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:14px}
         </label>
         {% else %}
         <div class="campo">Responsable
+          {% if entrenamiento.responsable %}
           <b>{{ entrenamiento.responsable.get_full_name|default:entrenamiento.responsable.rut }}</b>
+        {% else %}
+          <b>Sin responsable asignado</b>
+        {% endif %}
         </div>
         {% endif %}
       </div>

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block titulo %}Historial de avisos — Ayllu Basket{% endblock %}
+{% block contenido %}
+<main class="wrap pagina-operativa">
+  <header class="cabecera">
+    <p class="etiqueta-seccion">Estado de cuenta</p>
+    <h1>Historial de avisos</h1>
+    <p class="sub">Todos los avisos de Tesorería dirigidos a esta cuenta.</p>
+    <p class="sub">{{ avisos_cobranza_total }} avisos · {{ avisos_cobranza_no_leidos }} sin leer</p>
+    <a class="btn gris" href="{% url 'finanzas:mis_cuotas' %}">Volver a Mis cuotas</a>
+  </header>
+
+  <section class="lista-cuotas" aria-label="Avisos de Tesorería">
+    {% for aviso in pagina_avisos %}
+      <article class="tarjeta pad">
+        <div class="cab-cuota">
+          <div>
+            <small>{{ aviso.fecha_aviso|date:"d/m/Y" }}</small>
+            <h2>{{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</h2>
+          </div>
+          {% if aviso.fecha_lectura %}<span class="pill ok">Leído</span>{% else %}<span class="pill esp">Nuevo</span>{% endif %}
+        </div>
+        <p><strong>Medio registrado:</strong> {{ aviso.medio }}</p>
+        {% if aviso.detalle %}<p>{{ aviso.detalle }}</p>{% endif %}
+        <p class="sub">Registrado por {{ aviso.responsable.get_full_name|default:aviso.responsable.rut }}</p>
+        {% with pendientes=aviso.jugador.cuotas_pendientes_aviso %}
+          {% if pendientes %}
+            <p><strong>Cuotas pendientes actualmente:</strong> {{ pendientes|length }}</p>
+            <ul>
+              {% for cuota_pendiente in pendientes %}
+                <li>{{ cuota_pendiente.periodo|date:"F Y" }} · ${{ cuota_pendiente.monto|floatformat:0 }} · vence {{ cuota_pendiente.fecha_vencimiento|date:"d/m/Y" }}</li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="sub">Este aviso se conserva como historial. Actualmente no hay cuotas pendientes para este jugador.</p>
+          {% endif %}
+        {% endwith %}
+        {% if not aviso.fecha_lectura %}
+          <form method="post" action="{% url 'finanzas:marcar_aviso_cobranza_leido' aviso.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="volver_a_historial" value="1">
+            <input type="hidden" name="pagina_regreso" value="{{ pagina_avisos.number }}">
+            <button class="btn gris" type="submit">Marcar como leído</button>
+          </form>
+        {% else %}
+          <p class="sub">Leído el {{ aviso.fecha_lectura|date:"d/m/Y H:i" }}</p>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="tarjeta vacio">No tienes avisos de Tesorería registrados.</p>
+    {% endfor %}
+  </section>
+
+  {% if pagina_avisos.paginator.num_pages > 1 %}
+    <nav class="paginacion" aria-label="Paginación del historial de avisos">
+      {% if pagina_avisos.has_previous %}
+        <a class="btn gris" href="?page={{ pagina_avisos.previous_page_number }}">Anterior</a>
+      {% endif %}
+      <span>Página {{ pagina_avisos.number }} de {{ pagina_avisos.paginator.num_pages }}</span>
+      {% if pagina_avisos.has_next %}
+        <a class="btn gris" href="?page={{ pagina_avisos.next_page_number }}">Siguiente</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+</main>
+{% endblock %}

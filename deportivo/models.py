@@ -1,7 +1,8 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
-from usuarios.models import Categoria, Jugador
+from usuarios.models import (Categoria, Jugador, CategoriaAlertaSalud, SubcategoriaAlertaSalud, TemporalidadAlertaSalud)
 
 # Create your models here.
 class Entrenamiento(models.Model):
@@ -60,7 +61,85 @@ class PerfilEntrenador(models.Model):
         verbose_name_plural = 'Perfiles de Entrenadores'
 
     def __str__(self):
-        return f"Entrenador: {self.usuario.username}"
+        return f"Entrenador: {self.usuario.get_full_name() or self.usuario.rut}"
+
+class AsignacionCuerpoTecnico(models.Model):
+    """Función que cumple una persona del cuerpo técnico en una categoría."""
+
+    class Funcion(models.TextChoices):
+        ENTRENADOR_PRINCIPAL = "ENTRENADOR_PRINCIPAL", "Entrenador principal"
+        ASISTENTE = "ASISTENTE", "Asistente"
+        GENERAL = "GENERAL", "Entrenador general"
+        SIN_DEFINIR = "SIN_DEFINIR", "Función por definir"
+
+    perfil = models.ForeignKey(
+        PerfilEntrenador,
+        on_delete=models.PROTECT,
+        related_name="asignaciones",
+    )
+    categoria = models.ForeignKey(
+        Categoria,
+        on_delete=models.PROTECT,
+        related_name="asignaciones_cuerpo_tecnico",
+    )
+    funcion = models.CharField(
+        max_length=24,
+        choices=Funcion.choices,
+        default=Funcion.SIN_DEFINIR,
+    )
+    activa = models.BooleanField(default=True)
+    fecha_asignacion = models.DateTimeField(auto_now_add=True)
+    fecha_retiro = models.DateTimeField(null=True, blank=True)
+    asignada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="asignaciones_cuerpo_tecnico_creadas",
+    )
+
+    class Meta:
+        verbose_name = "asignación del cuerpo técnico"
+        verbose_name_plural = "asignaciones del cuerpo técnico"
+        ordering = ["categoria__orden", "categoria__nombre", "-fecha_asignacion"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["perfil", "categoria"],
+                condition=models.Q(activa=True),
+                name="asignacion_activa_unica_por_categoria",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.perfil.usuario} · {self.categoria} · {self.get_funcion_display()}"
+
+
+class InvitacionCuerpoTecnico(models.Model):
+    """Invitación de un integrante nuevo para activar su cuenta."""
+
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="invitacion_cuerpo_tecnico",
+    )
+    creada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="invitaciones_cuerpo_tecnico_creadas",
+    )
+    creada_en = models.DateTimeField(auto_now_add=True)
+    expira_en = models.DateTimeField()
+    usada_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "invitación del cuerpo técnico"
+        verbose_name_plural = "invitaciones del cuerpo técnico"
+
+    def __str__(self):
+        return f"Invitación para {self.usuario}"
+
 
 class Evento(models.Model):
     class Tipo(models.TextChoices):
@@ -171,7 +250,18 @@ class ReporteLesion(models.Model):
         related_name="reportes_lesion",
     )
     tipo = models.CharField(max_length=20, choices=Tipo.choices)
-    # Solo lo necesario para el cuerpo técnico (minimización de datos)
+    # Clasificación compartida con la ficha de salud de inscripción.
+    # Se permiten valores vacíos para conservar reportes históricos.
+    categoria_salud = models.CharField(
+        max_length=20, choices=CategoriaAlertaSalud.choices, blank=True, default="",
+    )
+    subcategoria_salud = models.CharField(
+        max_length=35, choices=SubcategoriaAlertaSalud.choices, blank=True, default="",
+    )
+    temporalidad_salud = models.CharField(
+        max_length=12, choices=TemporalidadAlertaSalud.choices, blank=True, default="",
+    )
+    # Solo precauciones para el entorno deportivo; no diagnósticos clínicos.
     descripcion = models.TextField(max_length=500)
     fecha_inicio = models.DateField()
     fecha_fin = models.DateField(null=True, blank=True, help_text="Fecha estimada de término")

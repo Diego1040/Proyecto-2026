@@ -11,6 +11,16 @@ urlpatterns = [
         views.mis_cuotas,
         name="mis_cuotas",
     ),
+    path(
+        "avisos-cobranza/<int:aviso_id>/leido/",
+        views.marcar_aviso_cobranza_leido,
+        name="marcar_aviso_cobranza_leido",
+    ),
+    path(
+        "avisos-cobranza/",
+        views.historial_avisos_cobranza,
+        name="historial_avisos_cobranza",
+    ),
 
         path(
         "pagos/<int:pago_id>/comprobante/",

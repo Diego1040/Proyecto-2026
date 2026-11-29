@@ -29,6 +29,7 @@ from .validators import (
     validar_relacion_apoderado_jugador, validar_reutilizacion_apoderado,
 )
 from .tokens import activacion_token_generator
+from .models import CategoriaAlertaSalud, SubcategoriaAlertaSalud
 
 
 ACTIVACION_REENVIO_ESPERA_SEGUNDOS = 300
@@ -659,13 +660,23 @@ def inscribir_jugador(*, datos, solicitante=None, apoderado_existente=None):
         vinculo.full_clean()
         vinculo.save()
 
-    alerta_tipo = (datos.get("alerta_tipo") or "").strip()
-
+    alerta_categoria = (datos.get("alerta_tipo") or "").strip()
+    alerta_subcategoria = (datos.get("alerta_subtipo") or "").strip()
+    alerta_temporalidad = (datos.get("alerta_temporalidad") or "").strip()
     alerta_descripcion = (datos.get("alerta_descripcion") or "").strip()
 
-    if alerta_tipo and alerta_descripcion:
-        alerta = AlertaSalud(jugador=jugador,tipo=alerta_tipo,descripcion=alerta_descripcion,)
-
+    if alerta_categoria and alerta_subcategoria and alerta_descripcion:
+        nombre_categoria = dict(CategoriaAlertaSalud.choices).get(alerta_categoria, alerta_categoria)
+        nombre_subcategoria = dict(SubcategoriaAlertaSalud.choices).get(alerta_subcategoria, alerta_subcategoria)
+        tipo_legible = f"{nombre_categoria} · {nombre_subcategoria}"
+        alerta = AlertaSalud(
+            jugador=jugador,
+            tipo=tipo_legible,
+            categoria=alerta_categoria,
+            subcategoria=alerta_subcategoria,
+            temporalidad=alerta_temporalidad,
+            descripcion=alerta_descripcion,
+        )
         alerta.full_clean()
         alerta.save()
 

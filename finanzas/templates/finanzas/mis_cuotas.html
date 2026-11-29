@@ -1,12 +1,71 @@
 {% extends "base.html" %}
 {% block titulo %}Mis cuotas — Ayllu Basket{% endblock %}
 {% block contenido %}
+<style>
+  .avisos-resumen { margin-bottom: 1.25rem; }
+  .avisos-resumen__encabezado { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+  .avisos-resumen__lista { display: grid; gap: .65rem; margin: .85rem 0; }
+  .aviso-compacto { padding: .75rem 0; border-top: 1px solid #e5e2df; }
+  .aviso-compacto:first-child { border-top: 0; }
+  .aviso-compacto__cabecera { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+  .aviso-compacto p { margin: .25rem 0; }
+  .avisos-resumen__acciones { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+</style>
 <main class="wrap pagina-operativa">
   <header class="cabecera">
     <p class="etiqueta-seccion">Estado de cuenta</p>
     <h1>Mis cuotas</h1>
     <p class="sub">Consulta vencimientos, pagos y comprobantes por jugador.</p>
   </header>
+
+  {% if avisos_cobranza_total %}
+    <section class="tarjeta pad avisos-resumen" aria-labelledby="titulo-avisos-cobranza">
+      <div class="avisos-resumen__encabezado">
+        <div>
+          <h2 id="titulo-avisos-cobranza">Avisos de Tesorería</h2>
+          <p class="sub">Los dos avisos más recientes dirigidos a esta cuenta.</p>
+        </div>
+        <span class="pill {% if avisos_cobranza_no_leidos %}esp{% else %}ok{% endif %}">
+          {{ avisos_cobranza_no_leidos }} sin leer
+        </span>
+      </div>
+
+      <div class="avisos-resumen__lista">
+        {% for aviso in avisos_cobranza %}
+          <article class="aviso-compacto">
+            <div class="aviso-compacto__cabecera">
+              <div>
+                <small>{{ aviso.fecha_aviso|date:"d/m/Y" }}</small>
+                <h3>{{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</h3>
+              </div>
+              {% if aviso.fecha_lectura %}<span class="pill ok">Leído</span>{% else %}<span class="pill esp">Nuevo</span>{% endif %}
+            </div>
+            <p><strong>Medio:</strong> {{ aviso.medio }}</p>
+            {% if aviso.detalle %}<p>{{ aviso.detalle }}</p>{% endif %}
+            {% with pendientes=aviso.jugador.cuotas_pendientes_aviso %}
+              {% if pendientes %}
+                <p class="sub">Cuotas pendientes actualmente: {{ pendientes|length }}.</p>
+              {% else %}
+                <p class="sub">Aviso histórico: actualmente no hay cuotas pendientes para este jugador.</p>
+              {% endif %}
+            {% endwith %}
+            {% if not aviso.fecha_lectura %}
+              <form method="post" action="{% url 'finanzas:marcar_aviso_cobranza_leido' aviso.id %}">
+                {% csrf_token %}<button class="btn gris" type="submit">Marcar como leído</button>
+              </form>
+            {% else %}
+              <p class="sub">Leído el {{ aviso.fecha_lectura|date:"d/m/Y H:i" }}</p>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </div>
+
+      <div class="avisos-resumen__acciones">
+        <a class="btn gris" href="{% url 'finanzas:historial_avisos_cobranza' %}">Ver historial completo ({{ avisos_cobranza_total }})</a>
+      </div>
+    </section>
+  {% endif %}
+
   <div class="lista-cuotas">
     {% for cuota in cuotas %}
       <article class="cuota tarjeta pad">

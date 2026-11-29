@@ -6,7 +6,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from .models import Apoderado, Jugador
+from .models import (Apoderado, Jugador, CategoriaAlertaSalud, SubcategoriaAlertaSalud, TemporalidadAlertaSalud, SUBCATEGORIAS_SALUD_POR_CATEGORIA)
 from .services import calcular_edad, obtener_parentesco_inicial
 from .validators import (
     ERROR_IDENTIDAD_INSCRIPCION, normalizar_rut, validar_identidad_perfil,
@@ -286,31 +286,46 @@ class InscripcionJugadorForm(InscripcionForm):
         required=True,
     )
 
+    # Se conserva alerta_tipo como nombre de campo para compatibilidad,
+    # pero ahora almacena el código de la categoría seleccionada.
     alerta_tipo = forms.CharField(
-        label="Tipo de alerta de salud",
-        max_length=100,
+        label="Categoría de salud",
         required=False,
-        help_text=(
-            "Solo informacion necesaria para seguridad/emergencias."
+        widget=forms.Select(
+            choices=[("", "Selecciona una categoría")] + list(CategoriaAlertaSalud.choices)
         ),
-        widget=forms.TextInput(
-            attrs={
-                "placeholder": (
-                    "Ej.: alergia, asma o restriccion relevante"
-                ),
-            },
+        help_text="Selecciona la categoría que mejor describa la consideración de salud.",
+    )
+
+    alerta_subtipo = forms.CharField(
+        label="Subcategoría",
+        required=False,
+        widget=forms.Select(
+            choices=[("", "Selecciona una subcategoría")] + list(SubcategoriaAlertaSalud.choices)
         ),
     )
 
-    alerta_descripcion = forms.CharField(
-        label="Descripcion de la alerta",
+    alerta_temporalidad = forms.CharField(
+        label="Temporalidad de la lesión",
         required=False,
+        widget=forms.Select(
+            choices=[("", "Selecciona la temporalidad")] + list(TemporalidadAlertaSalud.choices)
+        ),
+        help_text="Este campo se solicita para lesiones deportivas.",
+    )
+
+    alerta_descripcion = forms.CharField(
+        label="Consideración necesaria para el cuidado deportivo",
+        max_length=500,
+        required=False,
+        help_text="No incluyas diagnósticos, historia clínica ni detalles de tratamientos o terapias.",
         widget=forms.Textarea(
             attrs={
                 "rows": 3,
+                "maxlength": "500",
                 "placeholder": (
-                    "Indica solo lo necesario para actuar "
-                    "de forma segura ante una emergencia."
+                    "Indica solamente precauciones o apoyos relevantes "
+                    "para la seguridad del jugador."
                 ),
             },
         ),
@@ -402,28 +417,40 @@ class InscripcionJugadorForm(InscripcionForm):
 
         tiene_alerta_salud = cleaned.get("tiene_alerta_salud")
         alerta_tipo = (cleaned.get("alerta_tipo") or "").strip()
-
+        alerta_subtipo = (cleaned.get("alerta_subtipo") or "").strip()
+        alerta_temporalidad = (cleaned.get("alerta_temporalidad") or "").strip()
         alerta_descripcion = (cleaned.get("alerta_descripcion") or "").strip()
 
         if tiene_alerta_salud == "SI":
+            if alerta_tipo not in CategoriaAlertaSalud.values:
+                self.add_error("alerta_tipo", "Selecciona una categoría de salud válida.")
 
-            if not alerta_tipo:
-                self.add_error(
-                    "alerta_tipo",
-                    "Debe indicar el tipo de alerta de salud.",
-                )
+            subcategorias_validas = SUBCATEGORIAS_SALUD_POR_CATEGORIA.get(alerta_tipo, ())
+            if alerta_subtipo not in SubcategoriaAlertaSalud.values:
+                self.add_error("alerta_subtipo", "Selecciona una subcategoría.")
+            elif alerta_tipo in CategoriaAlertaSalud.values and alerta_subtipo not in subcategorias_validas:
+                self.add_error("alerta_subtipo", "La subcategoría no corresponde a la categoría seleccionada.")
+
+            if alerta_tipo == CategoriaAlertaSalud.LESIONES:
+                if alerta_temporalidad not in TemporalidadAlertaSalud.values:
+                    self.add_error("alerta_temporalidad", "Indica si la lesión es aguda, crónica o recurrente.")
+            else:
+                alerta_temporalidad = ""
 
             if not alerta_descripcion:
                 self.add_error(
                     "alerta_descripcion",
-                    "Debe describir la alerta de salud.",
+                    "Indica las precauciones necesarias para el cuidado deportivo.",
                 )
 
             cleaned["alerta_tipo"] = alerta_tipo
+            cleaned["alerta_subtipo"] = alerta_subtipo
+            cleaned["alerta_temporalidad"] = alerta_temporalidad
             cleaned["alerta_descripcion"] = alerta_descripcion
-
         else:
             cleaned["alerta_tipo"] = ""
+            cleaned["alerta_subtipo"] = ""
+            cleaned["alerta_temporalidad"] = ""
             cleaned["alerta_descripcion"] = ""
 
         fecha_nacimiento = cleaned.get("fecha_nacimiento")

@@ -6,7 +6,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from usuarios.models import Jugador, Usuario
+from usuarios.models import Apoderado, ApoderadoJugador, Jugador, Usuario
 from .models import AvisoCobranza, Cuota, Pago
 
 
@@ -15,22 +15,48 @@ class SeguimientoCobranzaTests(TestCase):
     def setUpTestData(cls):
         cls.tesorera = Usuario.objects.create_user(rut="12345678-5", first_name="Tesorera ficticia")
         cls.tesorera.groups.add(Group.objects.create(name="Tesorería"))
-        cls.admin = Usuario.objects.create_user(rut="22222222-2", is_staff=True)
+        cls.admin = Usuario.objects.create_user(
+            rut="22222222-2", first_name="Apoderada", last_name="Ejemplo", is_staff=True
+        )
         cls.admin.groups.add(Group.objects.get_or_create(name="Administración")[0])
+        cls.apoderado = Apoderado.objects.create(
+            usuario=cls.admin,
+            rut=cls.admin.rut,
+            nombres="Apoderada",
+            apellidos="Ejemplo",
+            telefono="999999999",
+        )
         cls.jugador, cls.otro = [
             Jugador.objects.create(
                 rut=rut, nombres=nombre, apellidos="Ejemplo", fecha_nacimiento=date(2010, 1, 1),
                 rama="VARONES", estado="ACTIVO",
             ) for rut, nombre in [("11111111-1", "Mario"), ("33333333-3", "Ema")]
         ]
+        ApoderadoJugador.objects.create(
+            apoderado=cls.apoderado,
+            jugador=cls.jugador,
+            parentesco="Madre",
+            es_principal=True,
+            puede_gestionar=True,
+            activo=True,
+        )
+        cls.otro.fecha_nacimiento = date(2000, 1, 1)
+        cls.otro_usuario = Usuario.objects.create_user(
+            rut=cls.otro.rut, first_name="Ema", last_name="Ejemplo"
+        )
+        cls.otro.usuario = cls.otro_usuario
+        cls.otro.save(update_fields=["fecha_nacimiento", "usuario"])
 
     def setUp(self):
         self.client.force_login(self.tesorera)
         self.panel = reverse("finanzas:tesoreria")
         self.url = reverse("finanzas:cobranza_jugador", query={"jugador": self.jugador.pk})
         self.datos = {
-            "fecha_aviso": timezone.localdate(), "medio": "Teléfono", "destinatario": "Familia ficticia",
-            "detalle": "Se conversó sobre las cuotas pendientes.", "clave_registro": uuid4(),
+            "fecha_aviso": timezone.localdate(),
+            "medio": "Llamada telefónica",
+            "usuario_destinatario": str(self.admin.pk),
+            "detalle": "Se conversó sobre las cuotas pendientes.",
+            "clave_registro": uuid4(),
         }
 
     def test_registro_desde_alerta_y_consulta_despues_de_regularizar(self):
@@ -45,6 +71,13 @@ class SeguimientoCobranzaTests(TestCase):
         aviso = AvisoCobranza.objects.get()
         self.assertEqual((aviso.jugador, aviso.responsable, aviso.fecha_aviso),
                          (self.jugador, self.tesorera, self.datos["fecha_aviso"]))
+        self.assertEqual(aviso.usuario_destinatario, self.admin)
+        self.assertEqual(aviso.destinatario, "Apoderada Ejemplo")
+        cliente_apoderada = Client()
+        cliente_apoderada.force_login(self.admin)
+        pagina_apoderada = cliente_apoderada.get(reverse("finanzas:mis_cuotas"))
+        self.assertContains(pagina_apoderada, "Avisos de Tesorería")
+        self.assertContains(pagina_apoderada, "Mario Ejemplo")
         self.assertEqual(Cuota.objects.filter(estado=Cuota.Estado.PENDIENTE).count(), 2)
         self.assertFalse(Pago.objects.exists())
 
@@ -57,26 +90,111 @@ class SeguimientoCobranzaTests(TestCase):
         otra_sesion = Client()
         otra_sesion.force_login(self.tesorera)
         historial = otra_sesion.get(self.url)
-        for texto in ["Tesorera ficticia", "Teléfono", "Familia ficticia", self.datos["detalle"]]:
+        for texto in ["Tesorera ficticia", "Llamada telefónica", "Apoderada Ejemplo", self.datos["detalle"]]:
             self.assertContains(historial, texto)
         ajeno = otra_sesion.get(reverse("finanzas:cobranza_jugador"), {"jugador": self.otro.pk})
         self.assertNotContains(ajeno, self.datos["detalle"])
+
+    def test_aviso_de_jugador_adulto_se_entrega_a_su_propia_cuenta(self):
+        url_adulto = reverse(
+            "finanzas:cobranza_jugador",
+            query={"jugador": self.otro.pk},
+        )
+        datos = {
+            **self.datos,
+            "clave_registro": uuid4(),
+            "usuario_destinatario": str(self.otro_usuario.pk),
+        }
+        self.assertRedirects(self.client.post(url_adulto, datos), url_adulto)
+        aviso = AvisoCobranza.objects.get(jugador=self.otro)
+        self.assertEqual(aviso.usuario_destinatario, self.otro_usuario)
+
+        cliente_adulto = Client()
+        cliente_adulto.force_login(self.otro_usuario)
+        respuesta = cliente_adulto.get(reverse("finanzas:mis_cuotas"))
+        self.assertContains(respuesta, "Avisos de Tesorería")
+        self.assertContains(respuesta, "Ema Ejemplo")
+
+        cliente_apoderada = Client()
+        cliente_apoderada.force_login(self.admin)
+        respuesta_apoderada = cliente_apoderada.get(reverse("finanzas:mis_cuotas"))
+        self.assertNotContains(respuesta_apoderada, "Ema Ejemplo")
+
+    def test_destinatario_puede_marcar_aviso_como_leido_y_terceros_no(self):
+        url = reverse(
+            "finanzas:cobranza_jugador",
+            query={"jugador": self.jugador.pk},
+        )
+        datos = {**self.datos, "clave_registro": uuid4()}
+        self.client.post(url, datos)
+        aviso = AvisoCobranza.objects.get(jugador=self.jugador)
+        url_leido = reverse(
+            "finanzas:marcar_aviso_cobranza_leido",
+            args=[aviso.pk],
+        )
+
+        cliente_apoderada = Client()
+        cliente_apoderada.force_login(self.admin)
+        self.assertRedirects(cliente_apoderada.post(url_leido), reverse("finanzas:mis_cuotas"))
+        aviso.refresh_from_db()
+        self.assertIsNotNone(aviso.fecha_lectura)
+
+        # Tesorería no puede marcar como leído un aviso dirigido a otra cuenta.
+        self.assertEqual(self.client.post(url_leido).status_code, 404)
+
+    def test_mis_cuotas_muestra_dos_avisos_y_historial_pagina_de_diez(self):
+        for indice in range(12):
+            AvisoCobranza.objects.create(
+                jugador=self.jugador,
+                responsable=self.tesorera,
+                usuario_destinatario=self.admin,
+                fecha_aviso=timezone.localdate() - timedelta(days=indice),
+                medio="Correo",
+                destinatario="Apoderada Ejemplo",
+                detalle=f"Aviso de prueba {indice}",
+            )
+
+        cliente_apoderada = Client()
+        cliente_apoderada.force_login(self.admin)
+
+        resumen = cliente_apoderada.get(reverse("finanzas:mis_cuotas"))
+        self.assertEqual(len(resumen.context["avisos_cobranza"]), 2)
+        self.assertEqual(resumen.context["avisos_cobranza_total"], 12)
+        self.assertContains(resumen, "Ver historial completo")
+
+        historial_url = reverse("finanzas:historial_avisos_cobranza")
+        primera_pagina = cliente_apoderada.get(historial_url)
+        self.assertEqual(len(primera_pagina.context["pagina_avisos"]), 10)
+        self.assertEqual(primera_pagina.context["avisos_cobranza_total"], 12)
+        segunda_pagina = cliente_apoderada.get(historial_url, {"page": 2})
+        self.assertEqual(len(segunda_pagina.context["pagina_avisos"]), 2)
+
+        aviso = primera_pagina.context["pagina_avisos"][0]
+        url_leido = reverse(
+            "finanzas:marcar_aviso_cobranza_leido",
+            args=[aviso.pk],
+        )
+        respuesta = cliente_apoderada.post(
+            url_leido,
+            {"volver_a_historial": "1", "pagina_regreso": "2"},
+        )
+        self.assertRedirects(respuesta, f"{historial_url}?page=2")
 
     def test_reintento_no_duplica_y_otra_gestion_conserva_ambas_en_orden(self):
         for _ in range(2):
             self.assertRedirects(self.client.post(self.url, self.datos), self.url)
         self.assertEqual(AvisoCobranza.objects.count(), 1)
         self.client.post(self.url, {**self.datos, "fecha_aviso": timezone.localdate() - timedelta(days=1),
-                                    "medio": "Correo", "clave_registro": uuid4()})
+                                    "medio": "Correo electrónico", "clave_registro": uuid4()})
         historial = self.client.get(self.url).context["historial"]
-        self.assertEqual([a.medio for a in historial], ["Teléfono", "Correo"])
+        self.assertEqual([a.medio for a in historial], ["Llamada telefónica", "Correo electrónico"])
 
     def test_rechaza_fecha_futura_y_datos_incompletos(self):
         respuesta = self.client.post(self.url, {
-            **self.datos, "fecha_aviso": timezone.localdate() + timedelta(days=1), "destinatario": " ",
+            **self.datos, "fecha_aviso": timezone.localdate() + timedelta(days=1), "medio": " ",
         })
         self.assertFormError(respuesta.context["form"], "fecha_aviso", "La fecha del aviso no puede ser futura.")
-        self.assertIn("destinatario", respuesta.context["form"].errors)
+        self.assertIn("medio", respuesta.context["form"].errors)
         self.assertFalse(AvisoCobranza.objects.exists())
 
     def test_consulta_y_registro_exigen_tesoreria_incluso_por_url_directa(self):

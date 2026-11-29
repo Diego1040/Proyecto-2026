@@ -20,6 +20,14 @@ class AvisoCobranza(models.Model):
     fecha_aviso = models.DateField("Fecha del aviso", default=timezone.localdate)
     medio = models.CharField("Medio de contacto", max_length=60)
     destinatario = models.CharField("Destinatario", max_length=150)
+    usuario_destinatario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="avisos_cobranza_recibidos",
+    )
+    fecha_lectura = models.DateTimeField(null=True, blank=True)
     detalle = models.CharField("Detalle (opcional)", max_length=300, blank=True)
     clave_registro = models.UUIDField(default=uuid.uuid4, editable=False)
 
@@ -330,3 +338,103 @@ class Beca(models.Model):
         self.Estado.RENOVADA,
         self.Estado.FINALIZADA,
     )
+
+
+class NotificacionFinanciera(models.Model):
+    class Tipo(models.TextChoices):
+        NUEVA_CUOTA = "NUEVA_CUOTA", "Nueva cuota"
+        AVISO_COBRANZA = "AVISO_COBRANZA", "Aviso de cobranza"
+        RECORDATORIO_PREVIO = "RECORDATORIO_PREVIO", "Recordatorio previo al vencimiento"
+        RECORDATORIO_VENCIDO = "RECORDATORIO_VENCIDO", "Recordatorio de cuota vencida"
+        MOROSIDAD = "MOROSIDAD", "Alerta de morosidad"
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente"
+        ENVIADO = "ENVIADO", "Aceptado por el servidor SMTP; entrega no confirmada"
+        NO_VERIFICADO = "NO_VERIFICADO", "Correo pendiente de verificación"
+        REINTENTOS_AGOTADOS = "REINTENTOS_AGOTADOS", "Límite de reintentos alcanzado"
+        ERROR = "ERROR", "Error de envío"
+        SIN_DESTINATARIO = "SIN_DESTINATARIO", "Sin correo registrado"
+        MODO_CONSOLA = "MODO_CONSOLA", "Modo de prueba: no enviado al destinatario"
+
+    clave_unica = models.CharField(max_length=180, unique=True)
+    tipo = models.CharField(max_length=30, choices=Tipo.choices)
+    jugador = models.ForeignKey(
+        Jugador, on_delete=models.PROTECT, related_name="notificaciones_financieras"
+    )
+    cuota = models.ForeignKey(
+        Cuota, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="notificaciones_email",
+    )
+    aviso_cobranza = models.ForeignKey(
+        AvisoCobranza, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="notificaciones_email",
+    )
+    usuario_destinatario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="notificaciones_financieras_email",
+    )
+    destinatario_email = models.EmailField(blank=True, default="")
+    asunto = models.CharField(max_length=255)
+    contenido = models.TextField()
+    estado = models.CharField(
+        max_length=20, choices=Estado.choices, default=Estado.PENDIENTE
+    )
+    intentos = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True, default="")
+    fecha_ultimo_intento = models.DateTimeField(null=True, blank=True)
+    fecha_envio = models.DateTimeField(null=True, blank=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-creado_en", "-pk"]
+        verbose_name = "notificación financiera por correo"
+        verbose_name_plural = "notificaciones financieras por correo"
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} · {self.jugador} · {self.get_estado_display()}"
+
+class CorreoFinanzasVerificado(models.Model):
+    """Dirección autorizada para notificaciones financieras, validada por el club.
+
+    El registro debe crearse desde Administración solo después de confirmar
+    por un canal independiente que la dirección pertenece al apoderado o jugador.
+    """
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="correos_finanzas_verificados",
+    )
+    correo = models.EmailField(
+        help_text="Dirección confirmada con el titular. No registrar correos de prueba o ficticios."
+    )
+    activo = models.BooleanField(default=True)
+    verificado_en = models.DateTimeField(auto_now_add=True)
+    verificado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="verificaciones_correos_finanzas_realizadas",
+    )
+
+    class Meta:
+        ordering = ["usuario__last_name", "usuario__first_name", "correo"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["usuario", "correo"],
+                name="finanzas_correo_usuario_unico",
+            )
+        ]
+        verbose_name = "correo financiero verificado"
+        verbose_name_plural = "correos financieros verificados"
+
+    def save(self, *args, **kwargs):
+        self.correo = (self.correo or "").strip().lower()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        estado = "activo" if self.activo else "inactivo"
+        return f"{self.usuario} · {self.correo} ({estado})"

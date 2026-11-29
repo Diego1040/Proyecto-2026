@@ -151,34 +151,65 @@ LOGOUT_REDIRECT_URL = 'inicio'
 
 
 # Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
+# Configuración GLOBAL de correo para Ayllu Basket (Django 6.1+).
+# Todos los envíos que usan django.core.mail sin indicar "using" utilizan
+# el mailer "default" definido aquí. Las credenciales se leen desde .env.
 
-# Si están definidas las variables de entorno AYLLU_EMAIL_USUARIO y
-# AYLLU_EMAIL_CLAVE, los correos se envían de verdad por SMTP (por defecto Gmail).
-# Si no están, Django muestra los correos en la consola donde corre runserver.
-# La clave nunca se escribe en este archivo ni se sube al repositorio.
-EMAIL_USUARIO = os.environ.get('AYLLU_EMAIL_USUARIO', '').strip()
-EMAIL_CLAVE = os.environ.get('AYLLU_EMAIL_CLAVE', '').replace(' ', '')
+_ENV_FILE = BASE_DIR / ".env"
+if _ENV_FILE.is_file():
+    for _line in _ENV_FILE.read_text(encoding="utf-8-sig").splitlines():
+        _line = _line.strip()
+        if not _line or _line.startswith("#"):
+            continue
+        if _line.startswith("export "):
+            _line = _line[7:].strip()
+        _key, _separator, _value = _line.partition("=")
+        if not _separator:
+            continue
+        _key = _key.strip()
+        _value = _value.strip()
+        if len(_value) >= 2 and _value[0] == _value[-1] and _value[0] in ("'", '\"'):
+            _value = _value[1:-1]
+        if _key:
+            os.environ.setdefault(_key, _value)
 
-if EMAIL_USUARIO and EMAIL_CLAVE:
+_EMAIL_HOST = os.environ.get("AYLLU_EMAIL_HOST", "smtp.gmail.com").strip()
+_EMAIL_PORT_RAW = os.environ.get("AYLLU_EMAIL_PUERTO", "587").strip() or "587"
+try:
+    _EMAIL_PORT = int(_EMAIL_PORT_RAW)
+except ValueError as _error:
+    raise ValueError("AYLLU_EMAIL_PUERTO debe ser un número entero.") from _error
+
+_EMAIL_USER = os.environ.get("AYLLU_EMAIL_USUARIO", "").strip()
+_EMAIL_PASSWORD = os.environ.get("AYLLU_EMAIL_CLAVE", "").strip().replace(" ", "")
+_EMAIL_USE_TLS = os.environ.get("AYLLU_EMAIL_USE_TLS", "True").strip().lower() in ("1", "true", "yes", "si", "sí", "on")
+_EMAIL_FROM_NAME = os.environ.get("AYLLU_EMAIL_FROM_NAME", "Ayllu Basket").strip() or "Ayllu Basket"
+
+if _EMAIL_USER and _EMAIL_PASSWORD:
+    # SMTP único para invitaciones, recuperación de contraseña,
+    # avisos y cualquier otro envío que utilice django.core.mail.
     MAILERS = {
-        'default': {
-            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
-            'OPTIONS': {
-                'host': os.environ.get('AYLLU_EMAIL_HOST', 'smtp.gmail.com'),
-                'port': int(os.environ.get('AYLLU_EMAIL_PUERTO', '587')),
-                'username': EMAIL_USUARIO,
-                'password': EMAIL_CLAVE,
-                'use_tls': True,
-                'timeout': 20,
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": _EMAIL_HOST,
+                "port": _EMAIL_PORT,
+                "username": _EMAIL_USER,
+                "password": _EMAIL_PASSWORD,
+                "use_tls": _EMAIL_USE_TLS,
+                "timeout": 20,
             },
         },
     }
-    DEFAULT_FROM_EMAIL = f'Ayllu Basket <{EMAIL_USUARIO}>'
+    DEFAULT_FROM_EMAIL = f"{_EMAIL_FROM_NAME} <{_EMAIL_USER}>"
 else:
+    # Mientras se completan las credenciales, conserva el modo de desarrollo.
     MAILERS = {
-        'default': {
-            'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        "default": {
+            "BACKEND": "django.core.mail.backends.console.EmailBackend",
         },
     }
-    DEFAULT_FROM_EMAIL = 'Ayllu Basket <no-responder@ayllubasket.cl>'
+    DEFAULT_FROM_EMAIL = "Ayllu Basket <no-responder@ayllubasket.cl>"
+
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+EMAIL_SUBJECT_PREFIX = "[Ayllu Basket] "
