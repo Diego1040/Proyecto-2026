@@ -59,16 +59,16 @@ class InscripcionTelefonoTest(TestCase):
         call_command("cargar_categorias", temporada=test_inscripcion.TEMPORADA, verbosity=0)
 
     def test_telefono_del_apoderado_invalido_muestra_un_solo_error_y_no_registra(self):
-        datos = self.datos_menor(rut="24360917-8")
-        datos["telefono_apoderado"] = "+5694402090"
-        respuesta = self.client.post(reverse("inscripcion"), datos)
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(
-            respuesta.context["form"].errors["telefono_apoderado"],
-            [ERROR_TELEFONO],
-        )
+        from .forms import RegistroApoderadoForm
+        datos = {
+            "rut": "12345678-5", "nombres": "Patricia",
+            "apellido_paterno": "Responsable", "apellido_materno": "Prueba",
+            "telefono": "+5694402090", "email": "responsable@example.com",
+        }
+        formulario = RegistroApoderadoForm(datos)
+        self.assertFalse(formulario.is_valid())
+        self.assertEqual(formulario.errors["telefono"], [ERROR_TELEFONO])
         self.assertFalse(SolicitudInscripcion.objects.exists())
-
 
 class TelefonoFrontendTest(SimpleTestCase):
     def test_campo_muestra_ejemplo_y_patron_en_el_navegador(self):

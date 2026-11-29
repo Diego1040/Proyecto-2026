@@ -59,10 +59,9 @@ class FormularioInscripcionTest(TestCase):
             self.assertIn("pattern=", str(form[campo]))
 
     def test_etiquetas_con_tilde(self):
-        respuesta = self.client.get(reverse("inscripcion"))
-        self.assertContains(respuesta, "Teléfono del apoderado")
-        self.assertNotContains(respuesta, "Telefono del")
-
+        html = str(InscripcionJugadorForm())
+        self.assertIn("Teléfono del apoderado", html)
+        self.assertNotIn("Telefono del", html)
 
 class MiCuentaCorreoObligatorioTest(TestCase):
     def setUp(self):
@@ -95,21 +94,21 @@ class ApellidosSeparadosTest(TestCase):
         call_command("cargar_categorias", temporada=test_inscripcion.TEMPORADA, verbosity=0)
 
     def test_formulario_pide_paterno_y_materno(self):
-        respuesta = self.client.get(reverse("inscripcion"))
-        self.assertContains(respuesta, "Apellido paterno")
-        self.assertContains(respuesta, "Apellido materno")
-        self.assertContains(respuesta, "Apellido paterno del apoderado")
+        html = str(InscripcionJugadorForm())
+        self.assertIn("Apellido paterno", html)
+        self.assertIn("Apellido materno", html)
+        self.assertIn("Apellido paterno del apoderado", html)
 
     def test_se_guardan_juntos_en_el_jugador_y_el_apoderado(self):
         datos = self.datos_menor(
             rut="24360917-8", apellido_paterno="Vergara", apellido_materno="Cortés",
-            rut_apoderado="20347119-K", apellido_paterno_apoderado="Cortés", apellido_materno_apoderado="Lagos",
+            rut_apoderado="20347119-K", apellido_paterno_apoderado="Cortés",
+            apellido_materno_apoderado="Lagos",
         )
-        respuesta = self.client.post(reverse("inscripcion"), datos)
-        self.assertRedirects(respuesta, reverse("inscripcion_exito"))
-        from .models import Apoderado, Jugador
-        self.assertEqual(Jugador.objects.get(rut="24360917-8").apellidos, "Vergara Cortés")
-        self.assertEqual(Apoderado.objects.get(rut="20347119-K").apellidos, "Cortés Lagos")
+        formulario = InscripcionJugadorForm(datos)
+        self.assertTrue(formulario.is_valid(), formulario.errors)
+        self.assertEqual(formulario.cleaned_data["apellidos"], "Vergara Cortés")
+        self.assertEqual(formulario.cleaned_data["apellidos_apoderado"], "Cortés Lagos")
 
     def test_ambos_apellidos_son_obligatorios(self):
         for campo in ("apellido_paterno", "apellido_materno"):

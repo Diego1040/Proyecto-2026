@@ -22,6 +22,11 @@ urlpatterns = [
          views_importacion_jugadores.importacion_jugadores_resultado, name="importacion_jugadores_resultado"),
     path("perfil/jugador/", views.perfil_jugador, name="perfil_jugador"),
     path("perfil/apoderado/", views.perfil_apoderado, name="perfil_apoderado"),
+    path("registro/", views.registro_publico, name="registro_publico"),
+    path("registro/apoderado/", views.registro_apoderado, name="registro_apoderado"),
+    path("registro/jugador-adulto/", views.registro_jugador_adulto, name="registro_jugador_adulto"),
+    path("registro/jugador-adulto/recibido/", TemplateView.as_view(
+        template_name="registration/registro_jugador_adulto_enviado.html"), name="registro_jugador_adulto_enviado"),
     path("activar-cuenta/", views.activar_cuenta, name="activar_cuenta"),
     path("activar-cuenta/enviada/", TemplateView.as_view(
         template_name="registration/activacion_enviada.html"), name="activacion_enviada"),

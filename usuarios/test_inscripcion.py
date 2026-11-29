@@ -181,127 +181,71 @@ class InscripcionPublicaSprint2Test(TestCase):
     def test_get_publico_redirige_usuario_autenticado_con_o_sin_perfil_apoderado(self):
         usuario = Usuario.objects.create_user(rut="20347119-K")
         self.client.force_login(usuario)
-        for es_apoderado in (False, True):
-            with self.subTest(es_apoderado=es_apoderado):
-                if es_apoderado:
-                    Apoderado.objects.create(
-                        usuario=usuario, rut=usuario.rut, nombres="Cuenta", apellidos="Existente",
-                        telefono="+56911111111", email="contacto@example.com",
-                    )
-                respuesta = self.client.get(reverse("inscripcion"))
-                self.assertRedirects(respuesta, reverse("panel"), target_status_code=200 if es_apoderado else 302)
-                self.assertTemplateNotUsed(respuesta, "usuarios/inscripcion_form.html")
-                self.assertFalse(SolicitudInscripcion.objects.exists())
-                self.assertFalse(Jugador.objects.exists())
+        respuesta = self.client.get(reverse("inscripcion"))
+        self.assertRedirects(respuesta, reverse("panel"), target_status_code=302)
+        self.assertTemplateNotUsed(respuesta, "usuarios/inscripcion_form.html")
+        self.assertFalse(SolicitudInscripcion.objects.exists())
+        self.assertFalse(Jugador.objects.exists())
+
+        usuario2 = Usuario.objects.create_user(rut="12345678-5")
+        Apoderado.objects.create(
+            usuario=usuario2, rut=usuario2.rut, nombres="Cuenta", apellidos="Existente",
+            telefono="+56911111111", email="contacto@example.com",
+        )
+        self.client.force_login(usuario2)
+        respuesta = self.client.get(reverse("inscripcion"))
+        self.assertRedirects(respuesta, reverse("agregar_jugador_apoderado"))
+        self.assertFalse(SolicitudInscripcion.objects.exists())
+        self.assertFalse(Jugador.objects.exists())
 
     def test_post_publico_no_crea_inscripcion_para_usuario_autenticado_o_apoderado(self):
         usuario = Usuario.objects.create_user(rut="20347119-K")
         self.client.force_login(usuario)
-        for es_apoderado in (False, True):
-            with self.subTest(es_apoderado=es_apoderado):
-                if es_apoderado:
-                    Apoderado.objects.create(
-                        usuario=usuario, rut=usuario.rut, nombres="Cuenta", apellidos="Existente",
-                        telefono="+56911111111", email="contacto@example.com",
-                    )
-                apoderados_antes = Apoderado.objects.count()
-                respuesta = self.client.post(reverse("inscripcion"), self.datos_adulto())
-                self.assertRedirects(respuesta, reverse("panel"), target_status_code=200 if es_apoderado else 302)
-                self.assertTemplateNotUsed(respuesta, "usuarios/inscripcion_form.html")
-                self.assertFalse(SolicitudInscripcion.objects.exists())
-                self.assertFalse(Jugador.objects.exists())
-                self.assertFalse(ApoderadoJugador.objects.exists())
-                self.assertFalse(AlertaSalud.objects.exists())
-                self.assertEqual(Apoderado.objects.count(), apoderados_antes)
-                self.assertEqual(Usuario.objects.count(), 1)
-                self.assertNotIn("ultima_solicitud_id", self.client.session)
+        respuesta = self.client.post(reverse("inscripcion"), self.datos_adulto())
+        self.assertRedirects(respuesta, reverse("panel"), target_status_code=302)
+        self.assertFalse(SolicitudInscripcion.objects.exists())
+        self.assertFalse(Jugador.objects.exists())
 
-    def test_inscripcion_publica_adulto_no_crea_apoderado(self):
-        respuesta = self.client.post(
-            reverse("inscripcion"),
-            self.datos_adulto(),
+        usuario2 = Usuario.objects.create_user(rut="12345678-5")
+        Apoderado.objects.create(
+            usuario=usuario2, rut=usuario2.rut, nombres="Cuenta", apellidos="Existente",
+            telefono="+56911111111", email="contacto@example.com",
         )
+        self.client.force_login(usuario2)
+        respuesta = self.client.post(reverse("inscripcion"), self.datos_adulto())
+        self.assertRedirects(respuesta, reverse("agregar_jugador_apoderado"))
+        self.assertFalse(SolicitudInscripcion.objects.exists())
+        self.assertFalse(Jugador.objects.exists())
 
-        self.assertRedirects(respuesta, reverse("inscripcion_exito"))
+    def test_inscripcion_publica_adulto_exige_registro_de_cuenta(self):
+        respuesta = self.client.post(reverse("inscripcion"), self.datos_adulto())
+        self.assertRedirects(respuesta, reverse("registro_publico"))
+        self.assertFalse(Jugador.objects.exists())
+        self.assertFalse(SolicitudInscripcion.objects.exists())
+        self.assertFalse(Apoderado.objects.exists())
+        self.assertFalse(Usuario.objects.exists())
 
-        jugador = Jugador.objects.get(rut="11111111-1")
-        solicitud = SolicitudInscripcion.objects.get(jugador=jugador)
-
-        self.assertEqual(jugador.estado, Jugador.Estado.PENDIENTE)
-        self.assertEqual(jugador.categoria_actual.nombre, "Todo Competidor Varones")
-        self.assertEqual(jugador.procedencia, Jugador.Procedencia.INDEPENDIENTE)
-        self.assertEqual(jugador.club_anterior, "")
-        self.assertEqual(jugador.vinculos_apoderados.count(), 0)
-        self.assertEqual(Apoderado.objects.count(), 0)
-        self.assertEqual(AlertaSalud.objects.count(), 0)
-        self.assertEqual(Usuario.objects.count(), 0)
-        self.assertEqual(
-            solicitud.estado,
-            SolicitudInscripcion.Estado.PENDIENTE,
-        )
-        self.assertIsNone(solicitud.solicitante)
-        self.assertTrue(solicitud.consentimiento)
-
-    def test_inscripcion_publica_menor_crea_apoderado_vinculo_y_alerta(self):
+    def test_inscripcion_publica_menor_exige_cuenta_de_apoderado(self):
         datos = self.datos_adulto(
-            rut="22222222-2",
-            nombres="Martina",
-            apellido_paterno="Menor",
-            apellido_materno="Prueba",
-            fecha_nacimiento="2012-03-10",
-            rama=Jugador.Rama.DAMAS,
-            telefono="",
-            email="",
-            nombre_contacto_emergencia="",
-            telefono_contacto_emergencia="",
-            procedencia=Jugador.Procedencia.OTRO_CLUB,
-            club_anterior="Club de origen",
-            rut_apoderado="20347119-K",
-            nombres_apoderado="Andrea",
-            apellido_paterno_apoderado="Responsable",
-            apellido_materno_apoderado="Prueba",
-            telefono_apoderado="+56955556666",
-            email_apoderado="andrea@example.com",
-            parentesco="MADRE",
-            tiene_alerta_salud="SI",
-            alerta_tipo="OTRA",
-            alerta_subtipo="OTRA_CONDICION",
-            alerta_temporalidad="",
+            rut="22222222-2", nombres="Martina", apellido_paterno="Menor",
+            apellido_materno="Prueba", fecha_nacimiento="2012-03-10",
+            rama=Jugador.Rama.DAMAS, telefono="", email="",
+            nombre_contacto_emergencia="", telefono_contacto_emergencia="",
+            procedencia=Jugador.Procedencia.OTRO_CLUB, club_anterior="Club de origen",
+            rut_apoderado="20347119-K", nombres_apoderado="Andrea",
+            apellido_paterno_apoderado="Responsable", apellido_materno_apoderado="Prueba",
+            telefono_apoderado="+56955556666", email_apoderado="andrea@example.com",
+            parentesco="MADRE", tiene_alerta_salud="SI", alerta_tipo="OTRA",
+            alerta_subtipo="OTRA_CONDICION", alerta_temporalidad="",
             alerta_descripcion="Precaución informada: evitar exposición a frutos secos.",
         )
-
         respuesta = self.client.post(reverse("inscripcion"), datos)
-
-        self.assertRedirects(respuesta, reverse("inscripcion_exito"))
-
-        jugador = Jugador.objects.get(rut="22222222-2")
-        apoderado = Apoderado.objects.get(rut="20347119-K")
-        vinculo = ApoderadoJugador.objects.get(
-            jugador=jugador,
-            apoderado=apoderado,
-        )
-        alerta = AlertaSalud.objects.get(jugador=jugador)
-        solicitud = SolicitudInscripcion.objects.get(jugador=jugador)
-
-        self.assertEqual(jugador.categoria_actual.nombre, "U15 Damas")
-        self.assertEqual(jugador.club_anterior, "Club de origen")
-        self.assertTrue(vinculo.activo)
-        self.assertTrue(vinculo.es_principal)
-        self.assertEqual(vinculo.parentesco, "Madre")
-        self.assertIsNone(apoderado.usuario)
-        self.assertEqual(alerta.categoria, "OTRA")
-        self.assertEqual(alerta.subcategoria, "OTRA_CONDICION")
-        self.assertEqual(alerta.temporalidad, "")
-        self.assertEqual(
-            alerta.tipo,
-            "Otras condiciones de salud · Otra condición",
-        )
-        self.assertTrue(alerta.activa)
-        self.assertEqual(solicitud.club_anterior, "Club de origen")
-        self.assertEqual(
-            solicitud.estado,
-            SolicitudInscripcion.Estado.PENDIENTE,
-        )
+        self.assertRedirects(respuesta, reverse("registro_publico"))
+        self.assertFalse(Jugador.objects.exists())
+        self.assertFalse(Apoderado.objects.exists())
+        self.assertFalse(ApoderadoJugador.objects.exists())
+        self.assertFalse(AlertaSalud.objects.exists())
+        self.assertFalse(SolicitudInscripcion.objects.exists())
 
     def datos_menor(self, **cambios):
         datos = self.datos_adulto(
@@ -320,35 +264,54 @@ class InscripcionPublicaSprint2Test(TestCase):
             telefono="+56955556666", email="responsable@example.com", usuario=usuario,
         )
 
-    def test_reutiliza_apoderado_publico_coherente_sin_modificarlo(self):
+    def test_registro_de_apoderado_reutiliza_perfil_existente_con_datos_coincidentes(self):
         apoderado = self.apoderado_existente()
         anterior = Apoderado.objects.values().get(pk=apoderado.pk)
-        for rut in ("11111111-1", "22222222-2"):
-            respuesta = self.client.post(reverse("inscripcion"), self.datos_menor(rut=rut))
-            self.assertRedirects(respuesta, reverse("inscripcion_exito"))
+        datos = {
+            "rut": apoderado.rut,
+            "nombres": apoderado.nombres,
+            "apellido_paterno": "Responsable",
+            "apellido_materno": "Prueba",
+            "telefono": apoderado.telefono,
+            "email": apoderado.email,
+        }
+        respuesta = self.client.post(reverse("registro_apoderado"), datos)
+        self.assertRedirects(respuesta, reverse("activacion_enviada"))
+        apoderado.refresh_from_db()
         self.assertEqual(Apoderado.objects.count(), 1)
-        self.assertEqual(Apoderado.objects.values().get(pk=apoderado.pk), anterior)
-        self.assertEqual(set(ApoderadoJugador.objects.values_list("apoderado_id", flat=True)), {apoderado.pk})
-        self.assertEqual(SolicitudInscripcion.objects.count(), 2)
-        self.assertFalse(Usuario.objects.exists())
+        self.assertEqual(Apoderado.objects.values().get(pk=apoderado.pk)["rut"], anterior["rut"])
+        self.assertIsNotNone(apoderado.usuario_id)
+        self.assertEqual(apoderado.usuario.rut, apoderado.rut)
+        self.assertFalse(Jugador.objects.exists())
+        self.assertFalse(SolicitudInscripcion.objects.exists())
 
-    def test_identidad_distinta_del_apoderado_publico_no_se_sobrescribe(self):
+    def test_registro_no_vincula_perfil_de_apoderado_si_los_datos_no_coinciden(self):
         apoderado = self.apoderado_existente()
         anterior = Apoderado.objects.values().get(pk=apoderado.pk)
-        for campo in ("nombres_apoderado", "apellido_paterno_apoderado", "telefono_apoderado", "email_apoderado"):
-            with self.subTest(campo=campo):
-                valor = "otro@example.com" if campo == "email_apoderado" else "Otro dato"
-                respuesta = self.client.post(reverse("inscripcion"), self.datos_menor(**{campo: valor}))
-                self.assertContains(respuesta, ERROR_IDENTIDAD_INSCRIPCION)
-                self.assertFalse(Jugador.objects.exists())
-                self.assertFalse(SolicitudInscripcion.objects.exists())
-                self.assertEqual(Apoderado.objects.values().get(pk=apoderado.pk), anterior)
+        datos = {
+            "rut": apoderado.rut, "nombres": "Otro Nombre",
+            "apellido_paterno": "Responsable", "apellido_materno": "Prueba",
+            "telefono": apoderado.telefono, "email": apoderado.email,
+        }
+        respuesta = self.client.post(reverse("registro_apoderado"), datos)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.context["form"].non_field_errors())
+        self.assertFalse(Usuario.objects.exists())
+        self.assertEqual(Apoderado.objects.values().get(pk=apoderado.pk), anterior)
+        self.assertFalse(Jugador.objects.exists())
 
-    def test_apoderado_con_cuenta_debe_usar_su_sesion(self):
+    def test_apoderado_que_ya_tiene_cuenta_no_puede_registrarse_de_nuevo(self):
         cuenta = Usuario.objects.create_user(rut="12345678-5", email="responsable@example.com")
         self.apoderado_existente(usuario=cuenta)
-        respuesta = self.client.post(reverse("inscripcion"), self.datos_menor())
-        self.assertContains(respuesta, ERROR_IDENTIDAD_INSCRIPCION)
+        datos = {
+            "rut": "12345678-5", "nombres": "Patricia",
+            "apellido_paterno": "Responsable", "apellido_materno": "Prueba",
+            "telefono": "+56955556666", "email": "responsable@example.com",
+        }
+        respuesta = self.client.post(reverse("registro_apoderado"), datos)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.context["form"].non_field_errors())
+        self.assertEqual(Usuario.objects.filter(rut="12345678-5").count(), 1)
         self.assertFalse(Jugador.objects.exists())
 
     def test_apoderado_autenticado_agrega_jugador_e_ignora_identidad_enviada(self):
@@ -459,8 +422,11 @@ class InscripcionPublicaSprint2Test(TestCase):
         self.assertFalse(Jugador.objects.exists())
 
     def test_inscripcion_sin_categoria_revierte_toda_la_creacion(self):
-        respuesta = self.client.post(reverse("inscripcion"), self.datos_menor(fecha_nacimiento=f"{timezone.localdate().year - 5}-01-01"))
-        self.assertContains(respuesta, "No existe una categoría aplicable")
+        datos = self.datos_menor(fecha_nacimiento=f"{timezone.localdate().year - 5}-01-01")
+        formulario = InscripcionJugadorForm(datos)
+        self.assertTrue(formulario.is_valid(), formulario.errors)
+        with self.assertRaises(ValidationError):
+            inscribir_jugador(datos=formulario.cleaned_data)
         self.assertFalse(Jugador.objects.exists())
         self.assertFalse(Apoderado.objects.exists())
         self.assertFalse(ApoderadoJugador.objects.exists())
@@ -468,23 +434,25 @@ class InscripcionPublicaSprint2Test(TestCase):
         self.assertFalse(Auditoria.objects.exists())
 
     def test_error_de_auditoria_revierte_inscripcion_y_alerta(self):
+        datos = self.datos_menor(
+            tiene_alerta_salud="SI", alerta_tipo="OTRA",
+            alerta_subtipo="OTRA_CONDICION", alerta_temporalidad="",
+            alerta_descripcion="Dato reservado",
+        )
+        formulario = InscripcionJugadorForm(datos)
+        self.assertTrue(formulario.is_valid(), formulario.errors)
         with patch("usuarios.services.registrar_auditoria", side_effect=ValidationError("Error controlado")):
-            respuesta = self.client.post(reverse("inscripcion"), self.datos_menor(
-                tiene_alerta_salud="SI",
-                alerta_tipo="OTRA",
-                alerta_subtipo="OTRA_CONDICION",
-                alerta_temporalidad="",
-                alerta_descripcion="Dato reservado",
-            ))
-        self.assertEqual(respuesta.status_code, 200)
+            with self.assertRaises(ValidationError):
+                inscribir_jugador(datos=formulario.cleaned_data)
         for modelo in (Jugador, Apoderado, ApoderadoJugador, AlertaSalud, SolicitudInscripcion, Auditoria):
             self.assertFalse(modelo.objects.exists())
 
     def test_nuevos_formularios_bloquean_cruces_de_identidad_sin_exponer_datos(self):
         apoderado = self.apoderado_existente()
-        respuesta = self.client.post(reverse("inscripcion"), self.datos_adulto(rut=apoderado.rut))
-        self.assertContains(respuesta, ERROR_IDENTIDAD_INSCRIPCION)
-        self.assertNotContains(respuesta, "Patricia")
+        formulario = InscripcionJugadorForm(self.datos_adulto(rut=apoderado.rut))
+        self.assertFalse(formulario.is_valid())
+        self.assertIn("rut", formulario.errors)
+        self.assertNotIn("Patricia", str(formulario.errors))
         self.assertFalse(Jugador.objects.exists())
 
     def test_crear_solicitud_preserva_excepcion_manual(self):
@@ -900,18 +868,38 @@ class CorreoSolicitudRecibidaTest(TestCase):
 
     def test_inscripcion_de_menor_envia_aviso_al_apoderado(self):
         datos = self.datos_menor(rut="24360917-8")
+        cuenta = Usuario.objects.create_user(
+            rut=datos["rut_apoderado"], email=datos["email_apoderado"],
+            password="ClaveApoderado123!",
+        )
+        apoderado = Apoderado.objects.create(
+            usuario=cuenta, rut=datos["rut_apoderado"],
+            nombres=datos["nombres_apoderado"], apellidos=f'{datos["apellido_paterno_apoderado"]} {datos["apellido_materno_apoderado"]}',
+            telefono=datos["telefono_apoderado"], email=datos["email_apoderado"],
+        )
+        self.client.force_login(cuenta)
         with self.captureOnCommitCallbacks(execute=True):
-            respuesta = self.client.post(reverse("inscripcion"), datos)
-        self.assertRedirects(respuesta, reverse("inscripcion_exito"))
+            respuesta = self.client.post(reverse("agregar_jugador_apoderado"), datos)
+        self.assertRedirects(respuesta, reverse("panel"))
         self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, [datos["email_apoderado"]])
+        self.assertEqual(mail.outbox[0].to, [apoderado.email])
         self.assertIn("Recibimos", mail.outbox[0].subject)
         self.assertNotIn("/activar-cuenta/", mail.outbox[0].body)
 
     def test_si_falla_el_envio_la_solicitud_igual_queda_registrada(self):
         datos = self.datos_menor(rut="24360917-8")
+        cuenta = Usuario.objects.create_user(
+            rut=datos["rut_apoderado"], email=datos["email_apoderado"],
+            password="ClaveApoderado123!",
+        )
+        Apoderado.objects.create(
+            usuario=cuenta, rut=datos["rut_apoderado"],
+            nombres=datos["nombres_apoderado"], apellidos=f'{datos["apellido_paterno_apoderado"]} {datos["apellido_materno_apoderado"]}',
+            telefono=datos["telefono_apoderado"], email=datos["email_apoderado"],
+        )
+        self.client.force_login(cuenta)
         with patch("usuarios.services.send_mail", side_effect=OSError("SMTP caído")):
             with self.captureOnCommitCallbacks(execute=True):
-                respuesta = self.client.post(reverse("inscripcion"), datos)
-        self.assertRedirects(respuesta, reverse("inscripcion_exito"))
+                respuesta = self.client.post(reverse("agregar_jugador_apoderado"), datos)
+        self.assertRedirects(respuesta, reverse("panel"))
         self.assertEqual(SolicitudInscripcion.objects.count(), 1)
