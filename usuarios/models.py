@@ -851,11 +851,81 @@ class HistorialCategoria(models.Model):
         if errores:
             raise ValidationError(errores)
 
+
+class CategoriaAlertaSalud(models.TextChoices):
+    LESIONES = "LESIONES", "Lesiones deportivas"
+    RESPIRATORIA = "RESPIRATORIA", "Enfermedades respiratorias"
+    CARDIOVASCULAR = "CARDIOVASCULAR", "Salud cardiovascular"
+    SALUD_MENTAL = "SALUD_MENTAL", "Salud mental y bienestar psicológico"
+    QUIRURGICA = "QUIRURGICA", "Antecedentes quirúrgicos"
+    OTRA = "OTRA", "Otras condiciones de salud"
+
+
+class SubcategoriaAlertaSalud(models.TextChoices):
+    MUSCULAR = "MUSCULAR", "Muscular"
+    ARTICULAR_LIGAMENTOSA = "ARTICULAR_LIGAMENTOSA", "Articular y ligamentosa"
+    TENDINOSA = "TENDINOSA", "Tendinosa"
+    OSEA = "OSEA", "Ósea"
+    OTRA_LESION = "OTRA_LESION", "Otra lesión deportiva"
+    ASMA = "ASMA", "Asma"
+    OTRA_RESPIRATORIA = "OTRA_RESPIRATORIA", "Otra condición respiratoria"
+    CONDICION_CARDIOVASCULAR = "CONDICION_CARDIOVASCULAR", "Condición cardiovascular relevante"
+    BIENESTAR_EMOCIONAL = "BIENESTAR_EMOCIONAL", "Consideración de bienestar emocional"
+    ANTECEDENTE_QUIRURGICO = "ANTECEDENTE_QUIRURGICO", "Antecedente quirúrgico"
+    RECUPERACION_POSTOPERATORIA = "RECUPERACION_POSTOPERATORIA", "Recuperación postoperatoria"
+    OTRA_CONDICION = "OTRA_CONDICION", "Otra condición"
+
+
+class TemporalidadAlertaSalud(models.TextChoices):
+    AGUDA = "AGUDA", "Aguda"
+    CRONICA = "CRONICA", "Crónica"
+    RECURRENTE = "RECURRENTE", "Recurrente"
+
+
+SUBCATEGORIAS_SALUD_POR_CATEGORIA = {
+    CategoriaAlertaSalud.LESIONES: (
+        SubcategoriaAlertaSalud.MUSCULAR,
+        SubcategoriaAlertaSalud.ARTICULAR_LIGAMENTOSA,
+        SubcategoriaAlertaSalud.TENDINOSA,
+        SubcategoriaAlertaSalud.OSEA,
+        SubcategoriaAlertaSalud.OTRA_LESION,
+    ),
+    CategoriaAlertaSalud.RESPIRATORIA: (
+        SubcategoriaAlertaSalud.ASMA,
+        SubcategoriaAlertaSalud.OTRA_RESPIRATORIA,
+    ),
+    CategoriaAlertaSalud.CARDIOVASCULAR: (
+        SubcategoriaAlertaSalud.CONDICION_CARDIOVASCULAR,
+    ),
+    CategoriaAlertaSalud.SALUD_MENTAL: (
+        SubcategoriaAlertaSalud.BIENESTAR_EMOCIONAL,
+    ),
+    CategoriaAlertaSalud.QUIRURGICA: (
+        SubcategoriaAlertaSalud.ANTECEDENTE_QUIRURGICO,
+        SubcategoriaAlertaSalud.RECUPERACION_POSTOPERATORIA,
+    ),
+    CategoriaAlertaSalud.OTRA: (
+        SubcategoriaAlertaSalud.OTRA_CONDICION,
+    ),
+}
+
+
 class AlertaSalud(models.Model):
     jugador = models.ForeignKey(
         Jugador,
         on_delete=models.CASCADE,
         related_name="alertas_salud",
+    )
+
+    # Se conservan tipo y descripcion para compatibilidad con registros históricos.
+    categoria = models.CharField(
+        max_length=20, choices=CategoriaAlertaSalud.choices, blank=True, default="",
+    )
+    subcategoria = models.CharField(
+        max_length=35, choices=SubcategoriaAlertaSalud.choices, blank=True, default="",
+    )
+    temporalidad = models.CharField(
+        max_length=12, choices=TemporalidadAlertaSalud.choices, blank=True, default="",
     )
 
     tipo = models.CharField(

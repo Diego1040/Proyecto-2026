@@ -20,6 +20,14 @@ class AvisoCobranza(models.Model):
     fecha_aviso = models.DateField("Fecha del aviso", default=timezone.localdate)
     medio = models.CharField("Medio de contacto", max_length=60)
     destinatario = models.CharField("Destinatario", max_length=150)
+    usuario_destinatario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="avisos_cobranza_recibidos",
+    )
+    fecha_lectura = models.DateTimeField(null=True, blank=True)
     detalle = models.CharField("Detalle (opcional)", max_length=300, blank=True)
     clave_registro = models.UUIDField(default=uuid.uuid4, editable=False)
 

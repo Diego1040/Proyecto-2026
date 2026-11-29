@@ -18,6 +18,7 @@
 
         {% if perms.usuarios.view_usuario %}
         {% include "componentes/acceso.html" with destino="gestion_usuarios" titulo="Gestionar usuarios y cuentas" descripcion="Consultar, buscar y revisar los perfiles de los usuarios." %}
+        {% include "componentes/acceso.html" with destino="deportivo:cuerpo_tecnico" titulo="Gestionar cuerpo técnico" descripcion="Crear integrantes, asignar categorías y administrar sus funciones." %}
         {% endif %}
         {% include "componentes/acceso.html" with destino="solicitudes_administracion" titulo="Solicitudes de inscripción" descripcion="Revisar fichas y resolver solicitudes." %}
         {% include "componentes/acceso.html" with destino="categorias_jugadores" titulo="Categorías y excepciones" descripcion="Consultar asignaciones y registrar cambios." %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block titulo %}Activar cuenta del cuerpo técnico — Ayllu Basket{% endblock %}
+{% block contenido %}
+<section class="acceso"><div class="wrap">
+  {% if validlink %}
+    <h1>Activa tu cuenta del cuerpo técnico</h1>
+    <p class="ayuda">Crea una contraseña para ingresar a Ayllu Basket. Debe tener al menos 8 caracteres e incluir mayúscula, minúscula, número y símbolo. No puede ser una contraseña común ni parecerse a tu RUT o nombre.</p>
+    <form method="post" novalidate>{% csrf_token %}
+      {% for field in form %}<div class="campo">{{ field.label_tag }}{{ field }}{% for error in field.errors %}<span class="yerro">{{ error }}</span>{% endfor %}</div>{% endfor %}
+      {% for error in form.non_field_errors %}<p class="aviso error">{{ error }}</p>{% endfor %}
+      <button type="submit" class="boton">Activar cuenta</button>
+    </form>
+  {% else %}
+    <h1>Invitación no disponible</h1>
+    <p>El enlace es inválido, venció o ya fue utilizado. Contacta a Administración para solicitar una nueva invitación.</p>
+  {% endif %}
+</div></section>
+{% endblock %}

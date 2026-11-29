@@ -19,19 +19,20 @@ from django.db import transaction
 from usuarios.models import Categoria, ReglaCategoria
 
 # AGREGO A U7 Y U9
-# (nombre, rama, orden, edad_min, edad_max)
+# (nombre, rama, orden, edad_min, edad_max, activa)
+# Todo Competidor Damas se conserva por historial, pero queda inactiva.
 CATEGORIAS = [
-    ("U7 Mixto",               Categoria.Rama.MIXTO,    1,  6,    7),
-    ("U9 Mixto",               Categoria.Rama.MIXTO,    2,  8,    9),
-    ("U11 Mixto",              Categoria.Rama.MIXTO,    3, 10,   11),
-    ("U13 Damas",              Categoria.Rama.DAMAS,    4, 12,   13),
-    ("U13 Varones",            Categoria.Rama.VARONES,  5, 12,   13),
-    ("U15 Damas",              Categoria.Rama.DAMAS,    6, 14,   15),
-    ("U15 Varones",            Categoria.Rama.VARONES,  7, 14,   15),
-    ("U17 Damas",              Categoria.Rama.DAMAS,    8, 16,   17),
-    ("U17 Varones",            Categoria.Rama.VARONES,  9, 16,   17),
-    ("Todo Competidor Damas",  Categoria.Rama.DAMAS,    10, 18, None),
-    ("Todo Competidor Varones", Categoria.Rama.VARONES, 11, 18, None),
+    ("U7 Mixto",                Categoria.Rama.MIXTO,    1,  6,    7, True),
+    ("U9 Mixto",                Categoria.Rama.MIXTO,    2,  8,    9, True),
+    ("U11 Mixto",               Categoria.Rama.MIXTO,    3, 10,   11, True),
+    ("U13 Damas",               Categoria.Rama.DAMAS,    4, 12,   13, True),
+    ("U13 Varones",             Categoria.Rama.VARONES,  5, 12,   13, True),
+    ("U15 Damas",               Categoria.Rama.DAMAS,    6, 14,   15, True),
+    ("U15 Varones",             Categoria.Rama.VARONES,  7, 14,   15, True),
+    ("U17 Damas",               Categoria.Rama.DAMAS,    8, 16,   17, True),
+    ("U17 Varones",             Categoria.Rama.VARONES,  9, 16,   17, True),
+    ("Todo Competidor Varones", Categoria.Rama.VARONES, 10, 18, None, True),
+    ("Todo Competidor Damas",   Categoria.Rama.DAMAS,   11, 18, None, False),
 ]
 
 
@@ -55,13 +56,13 @@ class Command(BaseCommand):
         creadas = 0
         actualizadas = 0
 
-        for nombre, rama, orden, edad_min, edad_max in CATEGORIAS:
+        for nombre, rama, orden, edad_min, edad_max, categoria_activa in CATEGORIAS:
             categoria, nueva = Categoria.objects.update_or_create(
                 nombre=nombre,
                 defaults={
                     "rama": rama,
                     "orden": orden,
-                    "activa": True,
+                    "activa": categoria_activa,
                 },
             )
 
@@ -71,7 +72,7 @@ class Command(BaseCommand):
                 defaults={
                     "edad_min": edad_min,
                     "edad_max": edad_max,
-                    "activa": True,
+                    "activa": categoria_activa,
                 },
             )
 

@@ -141,9 +141,12 @@ class AsignacionCategoriaTest(TestCase):
         with self.assertRaises(ValidationError):
             self.categoria_de(date(2026, 12, 1), Categoria.Rama.DAMAS)
 
-    # >>> NUEVO (HU-05) - Miguel: las 11 categorias -------------------
-    def test_existen_11_categorias_activas(self):
-        self.assertEqual(Categoria.objects.filter(activa=True).count(), 11)
+    # Las 11 categorías se conservan registradas; 10 permanecen activas.
+    def test_existen_11_categorias_registradas_y_10_activas(self):
+        self.assertEqual(Categoria.objects.count(), 11)
+        self.assertEqual(Categoria.objects.filter(activa=True).count(), 10)
+        categoria_damas = Categoria.objects.get(nombre="Todo Competidor Damas")
+        self.assertFalse(categoria_damas.activa)
 
     def test_seis_y_siete_anios_caen_en_u7_mixto(self):
         # 2026 - 2020 = 6 y 2026 - 2019 = 7

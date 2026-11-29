@@ -1,7 +1,5 @@
 {% extends "base.html" %}
- 
-{% block titulo %}Lesiones y restricciones — Ayllu Basket{% endblock %}
- 
+{% block titulo %}Alertas de salud y restricciones — Ayllu Basket{% endblock %}
 {% block extra_css %}
 <style>
 .form-lesion select,.form-lesion textarea{width:100%;background:var(--blanco);border:1px solid var(--linea);border-radius:4px;padding:10px;font:inherit}
@@ -10,31 +8,26 @@
 .reporte{padding:16px;border-top:1px solid var(--linea)}
 .reporte:first-child{border-top:0}
 .reporte h3{margin:6px 0 4px;font-size:1.05rem}
-.reporte p{margin:2px 0;font-size:.92rem;color:var(--gris)}
+.reporte p{margin:4px 0;font-size:.92rem;color:var(--gris)}
 .reporte .desc{color:inherit}
 .reporte .pill{display:inline-block;margin:0 6px 4px 0}
 </style>
 {% endblock %}
- 
 {% block contenido %}
 <section class="seccion">
   <div class="wrap">
     <div class="cab">
       <div>
-        <p class="etiqueta-seccion">Lesiones</p>
-        <h1>Lesiones y restricciones</h1>
-        <p class="texto-secundario">Informa al cuerpo técnico una lesión, licencia o restricción temporal. El reporte queda pendiente hasta que el entrenador lo revise.</p>
+        <p class="etiqueta-seccion">Salud y seguridad deportiva</p>
+        <h1>Alertas de salud y restricciones</h1>
+        <p class="texto-secundario">Informa una condición relevante o una restricción deportiva. El reporte queda pendiente hasta que el cuerpo técnico lo revise.</p>
       </div>
     </div>
- 
+
     <form method="post" class="tarjeta formulario-ayllu form-lesion" style="padding:20px;margin-top:20px">
       {% csrf_token %}
       <h2 style="margin-top:0">Nuevo reporte</h2>
-      {% if errores %}
-        <div class="aviso" role="alert">
-          <ul>{% for error in errores %}<li>{{ error }}</li>{% endfor %}</ul>
-        </div>
-      {% endif %}
+      {% if errores %}<div class="aviso" role="alert"><ul>{% for error in errores %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
       <div class="rejilla-form">
         <div class="campo">
           <label for="jugador_id">Jugador</label>
@@ -43,7 +36,7 @@
           </select>
         </div>
         <div class="campo">
-          <label for="tipo">Tipo</label>
+          <label for="tipo">Tipo de reporte</label>
           <select id="tipo" name="tipo" required>
             {% for valor, etiqueta in tipos %}<option value="{{ valor }}"{% if valor == datos.tipo %} selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
           </select>
@@ -57,14 +50,47 @@
           <input id="fecha_fin" type="date" name="fecha_fin" value="{{ datos.fecha_fin }}">
         </div>
       </div>
+
+      <h3>Clasificación de salud</h3>
+      <div class="rejilla-form">
+        <div class="campo">
+          <label for="categoria_salud">Categoría</label>
+          <select id="categoria_salud" name="categoria_salud" required>
+            <option value="">Selecciona una categoría</option>
+            {% for valor, etiqueta in categorias_salud %}
+              <option value="{{ valor }}"{% if valor == datos.categoria_salud %} selected{% endif %}>{{ etiqueta }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="campo">
+          <label for="subcategoria_salud">Subcategoría</label>
+          <select id="subcategoria_salud" name="subcategoria_salud" required>
+            <option value="">Selecciona una subcategoría</option>
+            {% for valor, etiqueta in subcategorias_salud %}
+              <option value="{{ valor }}"{% if valor == datos.subcategoria_salud %} selected{% endif %}>{{ etiqueta }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="campo" id="bloque-temporalidad-reporte">
+          <label for="temporalidad_salud">Temporalidad de la lesión</label>
+          <select id="temporalidad_salud" name="temporalidad_salud">
+            <option value="">Selecciona la temporalidad</option>
+            {% for valor, etiqueta in temporalidades_salud %}
+              <option value="{{ valor }}"{% if valor == datos.temporalidad_salud %} selected{% endif %}>{{ etiqueta }}</option>
+            {% endfor %}
+          </select>
+          <span class="ayuda">Se solicita cuando la categoría es Lesiones deportivas.</span>
+        </div>
+      </div>
+
       <div class="campo">
-        <label for="descripcion">Descripción breve</label>
-        <textarea id="descripcion" name="descripcion" maxlength="500" required placeholder="Ej: esguince de tobillo derecho, reposo deportivo por 2 semanas.">{{ datos.descripcion }}</textarea>
-        <span class="ayuda">Escribe solo lo necesario para el cuerpo técnico. No adjuntes diagnósticos completos.</span>
+        <label for="descripcion">Precauciones o consideraciones para la actividad deportiva</label>
+        <textarea id="descripcion" name="descripcion" maxlength="500" required placeholder="Ej.: evitar saltos de alto impacto durante el período indicado.">{{ datos.descripcion }}</textarea>
+        <span class="ayuda">Máximo 500 caracteres. No incluyas diagnósticos, historia clínica ni detalles de tratamientos o terapias. Registra solo lo que el cuerpo técnico necesita para cuidar al jugador.</span>
       </div>
       <button class="boton" type="submit">Enviar reporte</button>
     </form>
- 
+
     <h2 style="margin-top:32px">Mis reportes</h2>
     <div class="tarjeta reportes">
       {% for r in reportes %}
@@ -72,6 +98,9 @@
           <span class="pill {{ r.estado|lower }}">{{ r.get_estado_display }}</span>
           <span class="pill cat">{{ r.get_tipo_display }}</span>
           <h3>{{ r.jugador.nombres }} {{ r.jugador.apellidos }}</h3>
+          {% if r.categoria_salud %}
+            <p><b>{{ r.get_categoria_salud_display }}</b> · {{ r.get_subcategoria_salud_display }}{% if r.temporalidad_salud %} · {{ r.get_temporalidad_salud_display }}{% endif %}</p>
+          {% endif %}
           <p>Desde {{ r.fecha_inicio|date:"d/m/Y" }}{% if r.fecha_fin %} hasta {{ r.fecha_fin|date:"d/m/Y" }}{% endif %}</p>
           <p class="desc">{{ r.descripcion|linebreaksbr }}</p>
           {% if r.comentario_revision %}<p><b>Comentario del entrenador:</b> {{ r.comentario_revision }}</p>{% endif %}
@@ -80,12 +109,43 @@
         <p style="padding:20px;margin:0">Todavía no has enviado reportes.</p>
       {% endfor %}
     </div>
- 
-    <p style="margin-top:20px">
-    <a class="boton" href="{% url 'panel' %}">
-        ← Volver a mi panel
-    </a>
-</p>
+    <p style="margin-top:20px"><a class="boton" href="{% url 'panel' %}">← Volver a mi panel</a></p>
   </div>
 </section>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  const categoria = document.getElementById("categoria_salud");
+  const subcategoria = document.getElementById("subcategoria_salud");
+  const bloqueTemporalidad = document.getElementById("bloque-temporalidad-reporte");
+  const temporalidad = document.getElementById("temporalidad_salud");
+  const disponiblesPorCategoria = {
+    LESIONES: ["MUSCULAR", "ARTICULAR_LIGAMENTOSA", "TENDINOSA", "OSEA", "OTRA_LESION"],
+    RESPIRATORIA: ["ASMA", "OTRA_RESPIRATORIA"],
+    CARDIOVASCULAR: ["CONDICION_CARDIOVASCULAR"],
+    SALUD_MENTAL: ["BIENESTAR_EMOCIONAL"],
+    QUIRURGICA: ["ANTECEDENTE_QUIRURGICO", "RECUPERACION_POSTOPERATORIA"],
+    OTRA: ["OTRA_CONDICION"]
+  };
+
+  function actualizar() {
+    const disponibles = disponiblesPorCategoria[categoria.value] || [];
+    Array.from(subcategoria.options).forEach(function (opcion) {
+      const permitida = !opcion.value || disponibles.includes(opcion.value);
+      opcion.hidden = !permitida;
+      opcion.disabled = !permitida;
+    });
+    if (subcategoria.value && !disponibles.includes(subcategoria.value)) subcategoria.value = "";
+
+    const esLesion = categoria.value === "LESIONES";
+    bloqueTemporalidad.hidden = !esLesion;
+    temporalidad.disabled = !esLesion;
+    if (!esLesion) temporalidad.value = "";
+  }
+
+  categoria.addEventListener("change", actualizar);
+  actualizar();
+})();
+</script>
 {% endblock %}

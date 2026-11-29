@@ -19,7 +19,7 @@ class AvisoCobranzaForm(forms.ModelForm):
 
     class Meta:
         model = AvisoCobranza
-        fields = ["fecha_aviso", "medio", "destinatario", "detalle"]
+        fields = ["fecha_aviso", "medio", "detalle"]
         widgets = {
             "fecha_aviso": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
             "medio": forms.TextInput(attrs={"placeholder": "Por ejemplo, llamada telefónica"}),
