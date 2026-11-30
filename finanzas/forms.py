@@ -2,6 +2,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 from django import forms
+from django.conf import settings
 from django.utils import timezone
 
 from usuarios.models import ApoderadoJugador, Jugador, Usuario
@@ -89,6 +90,8 @@ class AvisoCobranzaForm(forms.ModelForm):
             raise forms.ValidationError("La fecha del aviso no puede ser de hace más de un año.")
         return fecha
 
+MONTO_MAXIMO_CUOTA = getattr(settings, "AYLLU_MONTO_MAXIMO_CUOTA", 500000)
+
 
 class CuotaForm(forms.ModelForm):
     jugador = forms.ModelChoiceField(
@@ -139,6 +142,27 @@ class CuotaForm(forms.ModelForm):
             "nombres",
         )
 
+    def clean_monto(self):
+        monto = self.cleaned_data["monto"]
+        if monto > MONTO_MAXIMO_CUOTA:
+            raise forms.ValidationError(f"El monto no puede superar ${MONTO_MAXIMO_CUOTA:,.0f}.".replace(",", "."))
+        return monto
+
+    def clean_periodo(self):
+        periodo = self.cleaned_data["periodo"]
+        hoy = timezone.localdate()
+        if periodo > hoy + timedelta(days=365):
+            raise forms.ValidationError("El período puede ser como máximo dentro de un año.")
+        return periodo
+
+    def clean(self):
+        cleaned_data = super().clean()
+        periodo = cleaned_data.get("periodo")
+        vencimiento = cleaned_data.get("fecha_vencimiento")
+        if periodo and vencimiento and vencimiento > sumar_meses(periodo, 3):
+            self.add_error("fecha_vencimiento", "El vencimiento debe quedar dentro de los 3 meses siguientes al período.")
+        return cleaned_data
+    
 
 class PagoManualForm(forms.Form):
     medio_pago = forms.ChoiceField(
