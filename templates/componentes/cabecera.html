@@ -24,6 +24,7 @@
           {% if grupo.name == "Administración" %}
             {% include "componentes/enlace_menu.html" with destino="solicitudes_administracion" texto="Solicitudes" %}
             {% include "componentes/enlace_menu.html" with destino="categorias_jugadores" texto="Categorías" %}
+            {% include "componentes/enlace_menu.html" with destino="deportivo:cuerpo_tecnico" texto="Cuerpo técnico" %}
           {% endif %}
         {% endfor %}
         {# Un único menú deportivo para una cuenta con ambos grupos. #}

@@ -50,6 +50,7 @@ from .services import (
     puede_revisar_lesiones,            #HU-08
     reportes_para_revisar,             #HU-08
     revisar_reporte_lesion,            #HU-08
+    puede_validar_lesiones,            #HU-08
 )
 from usuarios.services import registrar_auditoria  # HU-06
 
@@ -649,5 +650,6 @@ def revisar_lesiones(request):
         "revisados": reportes.exclude(estado=ReporteLesion.Estado.PENDIENTE).order_by("-revisado_en")[:30],
         "rol": _rol(usuario),
         "seccion": "lesiones",
+        "puede_validar": puede_validar_lesiones(usuario),
     })
 # HU-08 FINAL
