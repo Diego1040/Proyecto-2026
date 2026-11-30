@@ -251,23 +251,22 @@ class PlanificacionTest(TestCase):
         self.assertFalse(Evento.objects.exists())
 
     def test_planifica_con_fecha_hora_objetivo_y_responsable(self):
-        # Administración planifica para otros y elige el responsable
-        self.client.force_login(self.secretaria)
-        self.client.post(reverse("deportivo:entrenamientos"), self.datos(responsable_id=self.ayudante.pk))
+        self.client.force_login(self.entrenador)
+        self.client.post(reverse("deportivo:entrenamientos"), self.datos())
         e = Entrenamiento.objects.get()
         self.assertEqual(e.hora_inicio.strftime("%H:%M"), "18:30")
         self.assertEqual(e.objetivo, "Defensa en zona")
-        self.assertEqual(e.responsable, self.ayudante)
+        self.assertEqual(e.responsable, self.entrenador)
 
-    def test_objetivo_hora_y_responsable_son_obligatorios(self):
-        self.client.force_login(self.secretaria)
-        for campo in ["objetivo", "hora_inicio", "responsable_id"]:
+    def test_objetivo_y_hora_son_obligatorios(self):
+        self.client.force_login(self.entrenador)
+        for campo in ["objetivo", "hora_inicio"]:
             self.client.post(reverse("deportivo:entrenamientos"), self.datos(**{campo: ""}))
         self.assertFalse(Entrenamiento.objects.exists())
 
-    def test_responsable_debe_ser_de_la_categoria(self):
-        self.client.force_login(self.secretaria)
-        self.client.post(reverse("deportivo:entrenamientos"), self.datos(responsable_id=self.otro_entrenador.pk))
+    def test_entrenador_solo_planifica_en_sus_categorias(self):
+        self.client.force_login(self.entrenador)
+        self.client.post(reverse("deportivo:entrenamientos"), self.datos(categoria_id=self.u13.pk))
         self.assertFalse(Entrenamiento.objects.exists())
 
     # --- Responsable automático (observación del docente) ---
@@ -285,10 +284,8 @@ class PlanificacionTest(TestCase):
     def test_entrenador_no_ve_la_lista_de_responsables(self):
         self.client.force_login(self.entrenador)
         respuesta = self.client.get(reverse("deportivo:entrenamientos"))
+        self.assertContains(respuesta, "Planificar entrenamiento")
         self.assertNotContains(respuesta, 'name="responsable_id"')
-        self.client.force_login(self.secretaria)
-        respuesta = self.client.get(reverse("deportivo:entrenamientos"))
-        self.assertContains(respuesta, 'name="responsable_id"')
 
     def test_entrenador_al_editar_no_cambia_el_responsable(self):
         e = self.crear()

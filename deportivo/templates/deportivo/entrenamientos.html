@@ -18,17 +18,21 @@
 
   <div class="cabecera">
     <h1>Entrenamientos</h1>
+    {% if puede_crear %}
     <p class="sub">Planifica la semana y pasa lista desde el celular el día del entrenamiento.</p>
+    {% else %}
+    <p class="sub">Consulta los entrenamientos y su asistencia.</p>
+    {% endif %}
   </div>
-
-  {% if categorias %}
+  
+  {% if puede_crear and categorias_propias %}
     <details class="desplegable"><summary>Planificar entrenamiento</summary>
     <form method="post" class="tarjeta pad" style="display:grid;gap:14px">
       {% csrf_token %}
       <div class="fila">
         <label class="campo">Categoría
           <select name="categoria_id" required>
-            {% for categoria in categorias %}
+            {% for categoria in categorias_propias %}
               <option value="{{ categoria.pk }}">{{ categoria }}</option>
             {% endfor %}
           </select>
@@ -71,9 +75,13 @@
       <div><button type="submit" class="btn">Planificar</button></div>
     </form>
     </details>
-  {% else %}
+  {% elif puede_crear %}
     <div class="aviso">
       Todavía no tienes categorías asignadas. Pídele a Administración que te las asigne.
+    </div>
+  {% else %}
+    <div class="aviso">
+      La planificación la hace el entrenador de cada categoría.
     </div>
   {% endif %}
 

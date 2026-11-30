@@ -32,3 +32,12 @@ def categorias_visibles(usuario):
         return usuario.perfil_entrenador.categorias.filter(activa=True)
 
     return Categoria.objects.none()
+
+def puede_crear_deportivo(usuario):
+    return es_entrenador(usuario) and hasattr(usuario, 'perfil_entrenador')
+
+
+def categorias_propias(usuario):
+    if puede_crear_deportivo(usuario):
+        return usuario.perfil_entrenador.categorias.filter(activa=True)
+    return Categoria.objects.none()
