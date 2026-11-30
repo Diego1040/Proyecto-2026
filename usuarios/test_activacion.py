@@ -324,7 +324,7 @@ class ActivacionCuentasTest(TestCase):
             respuesta = self.client.post(reverse("activar_cuenta"), {
                 "rut": cuenta.rut, "email": cuenta.email,
             }, follow=True)
-        self.assertContains(respuesta, "Si los datos corresponden")
+        self.assertContains(respuesta, "Si los datos son correctos")
         self.assertEqual(len(mail.outbox), cantidad)
         self.assertContains(self.client.post(paso.url, {
             "new_password1": "ClaveNuevaMuySegura123!", "new_password2": "ClaveNuevaMuySegura123!",
