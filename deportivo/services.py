@@ -31,8 +31,13 @@ def es_entrenamiento_antiguo(entrenamiento, ahora=None):
     fin_del_dia = timezone.make_aware(datetime.combine(entrenamiento.fecha, time.max))
     return ahora > fin_del_dia + timedelta(hours=PLAZO_EDICION_HORAS)
 
+def es_entrenamiento_futuro(entrenamiento, hoy=None):
+    return entrenamiento.fecha > (hoy or timezone.localdate())
+
 def puede_modificar(usuario, entrenamiento):
     """El entrenador edita dentro del plazo; Administracion siempre puede."""
+    if es_entrenamiento_futuro(entrenamiento):
+        return False
     if es_administracion(usuario):
         return True
     return not es_entrenamiento_antiguo(entrenamiento)
@@ -99,6 +104,10 @@ def registrar_asistencia(*, entrenamiento, usuario, estados, motivo=""):
     
     estados: diccionario {jugador_id: estado}
     """
+    if es_entrenamiento_futuro(entrenamiento):
+        raise ValidationError(
+            f"Todavía no se puede pasar lista: el entrenamiento es el {entrenamiento.fecha:%d/%m/%Y}."
+        )
     if not puede_modificar(usuario, entrenamiento):
         raise ValidationError(f"Pasaron mas de {PLAZO_EDICION_HORAS} horas desde el entrenamiento, Solo los administradores pueden modificar.")
 
