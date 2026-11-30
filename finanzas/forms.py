@@ -2,6 +2,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 from django import forms
+from django.conf import settings
 from django.utils import timezone
 
 from usuarios.models import ApoderadoJugador, Jugador, Usuario
@@ -85,7 +86,11 @@ class AvisoCobranzaForm(forms.ModelForm):
         fecha = self.cleaned_data["fecha_aviso"]
         if fecha > timezone.localdate():
             raise forms.ValidationError("La fecha del aviso no puede ser futura.")
+        if fecha < timezone.localdate() - timedelta(days=365):
+            raise forms.ValidationError("La fecha del aviso no puede ser de hace más de un año.")
         return fecha
+
+MONTO_MAXIMO_CUOTA = getattr(settings, "AYLLU_MONTO_MAXIMO_CUOTA", 500000)
 
 
 class CuotaForm(forms.ModelForm):
@@ -137,6 +142,27 @@ class CuotaForm(forms.ModelForm):
             "nombres",
         )
 
+    def clean_monto(self):
+        monto = self.cleaned_data["monto"]
+        if monto > MONTO_MAXIMO_CUOTA:
+            raise forms.ValidationError(f"El monto no puede superar ${MONTO_MAXIMO_CUOTA:,.0f}.".replace(",", "."))
+        return monto
+
+    def clean_periodo(self):
+        periodo = self.cleaned_data["periodo"]
+        hoy = timezone.localdate()
+        if periodo > hoy + timedelta(days=365):
+            raise forms.ValidationError("El período puede ser como máximo dentro de un año.")
+        return periodo
+
+    def clean(self):
+        cleaned_data = super().clean()
+        periodo = cleaned_data.get("periodo")
+        vencimiento = cleaned_data.get("fecha_vencimiento")
+        if periodo and vencimiento and vencimiento > sumar_meses(periodo, 3):
+            self.add_error("fecha_vencimiento", "El vencimiento debe quedar dentro de los 3 meses siguientes al período.")
+        return cleaned_data
+    
 
 class PagoManualForm(forms.Form):
     medio_pago = forms.ChoiceField(
@@ -213,6 +239,15 @@ class BecaForm(forms.ModelForm):
 
         jugador = cleaned_data.get("jugador")
         fecha_inicio = cleaned_data.get("fecha_inicio")
+
+        if fecha_inicio:
+            hoy = timezone.localdate()
+            if fecha_inicio < hoy - timedelta(days=365):
+                self.add_error("fecha_inicio", "La beca no puede comenzar hace más de un año.")
+                return cleaned_data
+            if fecha_inicio > hoy + timedelta(days=365):
+                self.add_error("fecha_inicio", "La beca puede comenzar como máximo dentro de un año.")
+                return cleaned_data
 
         if not jugador or not fecha_inicio:
             return cleaned_data
