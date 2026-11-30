@@ -240,6 +240,15 @@ class BecaForm(forms.ModelForm):
         jugador = cleaned_data.get("jugador")
         fecha_inicio = cleaned_data.get("fecha_inicio")
 
+        if fecha_inicio:
+            hoy = timezone.localdate()
+            if fecha_inicio < hoy - timedelta(days=365):
+                self.add_error("fecha_inicio", "La beca no puede comenzar hace más de un año.")
+                return cleaned_data
+            if fecha_inicio > hoy + timedelta(days=365):
+                self.add_error("fecha_inicio", "La beca puede comenzar como máximo dentro de un año.")
+                return cleaned_data
+
         if not jugador or not fecha_inicio:
             return cleaned_data
 
