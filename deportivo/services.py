@@ -669,7 +669,9 @@ def jugadores_que_puede_reportar(usuario):
  
 def puede_revisar_lesiones(usuario):
     return es_administracion(usuario) or es_entrenador(usuario)
- 
+
+def puede_validar_lesiones(usuario):
+    return es_entrenador(usuario) 
  
 def reportes_para_revisar(usuario):
     """Reportes de los jugadores de las categorías del entrenador (Administración: todas)."""
@@ -798,7 +800,7 @@ def revisar_reporte_lesion(*, usuario, reporte, decision, comentario=""):
     Validación humana del cuerpo técnico.
     No modifica la asistencia ni justifica ausencias automáticamente.
     """
-    if not puede_revisar_lesiones(usuario) or not reportes_para_revisar(usuario).filter(pk=reporte.pk).exists():
+    if not puede_validar_lesiones(usuario) or not reportes_para_revisar(usuario).filter(pk=reporte.pk).exists():
         raise ValidationError("No tienes permiso para revisar este reporte.")
     if reporte.estado != ReporteLesion.Estado.PENDIENTE:
         raise ValidationError("Este reporte ya fue revisado.")
