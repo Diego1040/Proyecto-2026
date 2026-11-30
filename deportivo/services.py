@@ -534,17 +534,33 @@ def partidos_para_nomina(categorias):
     )
 
 
+LARGO_MAXIMO_TITULO = 150
+LARGO_MAXIMO_LUGAR = 200
+LARGO_MAXIMO_OBSERVACIONES = 500
+
+
 @transaction.atomic
 def crear_nomina(*, usuario, categoria, titulo, fecha, lugar="", evento=None, jugador_ids=(), observaciones=""):
     """Valida y guarda la nómina con sus jugadores. Lanza ValidationError con la lista de errores."""
     errores = []
+    hoy = timezone.localdate()
 
     if categoria is None:
         errores.append("Selecciona una categoría válida.")
     if not titulo:
         errores.append("Escribe el partido o rival de la nómina.")
+    elif len(titulo) > LARGO_MAXIMO_TITULO:
+        errores.append(f"El partido o rival puede tener como máximo {LARGO_MAXIMO_TITULO} caracteres.")
+    if len(lugar) > LARGO_MAXIMO_LUGAR:
+        errores.append(f"El lugar puede tener como máximo {LARGO_MAXIMO_LUGAR} caracteres.")
+    if len(observaciones) > LARGO_MAXIMO_OBSERVACIONES:
+        errores.append(f"Las observaciones pueden tener como máximo {LARGO_MAXIMO_OBSERVACIONES} caracteres.")
     if not fecha:
         errores.append("Indica la fecha del partido.")
+    elif fecha < hoy:
+        errores.append("No se puede generar una nómina para un partido que ya pasó.")
+    elif fecha > hoy + timedelta(days=365):
+        errores.append("La fecha del partido puede ser como máximo dentro de un año.")
     if evento is not None and categoria is not None and evento.categoria_id != categoria.pk:
         errores.append("El partido elegido no es de esa categoría.")
 
