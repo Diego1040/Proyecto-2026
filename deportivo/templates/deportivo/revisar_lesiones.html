@@ -32,6 +32,7 @@
         <p style="margin-top:6px"><b>{{ r.jugador.nombres }} {{ r.jugador.apellidos }}</b></p>
         <small>{{ r.jugador.categoria_actual }} · desde {{ r.fecha_inicio|date:"d/m/Y" }}{% if r.fecha_fin %} hasta {{ r.fecha_fin|date:"d/m/Y" }}{% endif %} · reportado por {{ r.reportado_por.get_full_name|default:r.reportado_por.rut }} el {{ r.reportado_en|date:"d/m/Y" }}</small>
         <p class="desc">{{ r.descripcion|linebreaksbr }}</p>
+        {% if puede_validar %}
         <form method="post" class="decidir">
           {% csrf_token %}
           <input type="hidden" name="reporte_id" value="{{ r.pk }}">
@@ -39,6 +40,7 @@
           <button class="btn chico" name="decision" value="VALIDADO" type="submit">Validar</button>
           <button class="btn rojo chico" name="decision" value="RECHAZADO" type="submit">Rechazar</button>
         </form>
+        {% endif %}
       </div>
     {% empty %}
       <p class="vacio">No hay reportes pendientes.</p>
