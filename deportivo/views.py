@@ -57,6 +57,11 @@ from usuarios.services import registrar_auditoria  # HU-06
 # Create your views here.
 ERROR_SOLO_ENTRENADOR = "Solo el entrenador de la categoría puede {}."
 
+def _id(valor):
+    valor = str(valor or "").strip()
+    return int(valor) if valor.isdigit() else None
+
+
 def _sin_permiso(request):
     messages.error(request, "No tiene permiso para ver registrar asistencia.")
     return redirect("panel")
@@ -374,7 +379,7 @@ def calendario(request):
 
     # CONSULTAR (con filtro por categoría)
     mis_categorias = categorias_del_usuario(usuario)
-    filtro = mis_categorias.filter(pk=request.GET.get("categoria") or None).first()
+    filtro = mis_categorias.filter(pk=_id(request.GET.get("categoria"))).first()
 
     hoy = timezone.localdate()
     entradas = entradas_calendario(usuario, categoria=filtro, desde=hoy, puede_publicar=publicar)
@@ -439,7 +444,7 @@ def nominas(request):
 def _leer_filtros_nominas(get, categorias):
     #HU-20
     return {
-        "categoria": categorias.filter(pk=get.get("categoria") or None).first(),
+        "categoria": categorias.filter(pk=_id(get.get("categoria"))).first(),
         "desde": _leer_fecha(get.get("desde")),
         "hasta": _leer_fecha(get.get("hasta")),
         "texto": get.get("q", "").strip(),
@@ -498,8 +503,8 @@ def nueva_nomina(request):
 
     # Partido del calendario (opcional) y categoría elegida
     datos = request.POST if request.method == "POST" else request.GET
-    evento = partidos.filter(pk=datos.get("evento") or None).first()
-    categoria = evento.categoria if evento else categorias.filter(pk=datos.get("categoria") or None).first()
+    evento = partidos.filter(pk=_id(datos.get("evento"))).first()
+    categoria = evento.categoria if evento else categorias.filter(pk=_id(datos.get("categoria"))).first()
 
     if request.method == "POST":
         try:
