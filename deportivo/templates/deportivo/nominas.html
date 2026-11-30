@@ -25,7 +25,9 @@
       <h1>Nóminas</h1>
       <p class="sub">Historial de nóminas de partido. Busca, revisa y exporta las anteriores.</p>
     </div>
+    {% if puede_crear %}
     <a class="btn" href="{% url 'deportivo:nueva_nomina' %}">Nueva nómina</a>
+    {% endif %}
   </div>
  
 {# NUEVO (HU-20): filtros del historial #}
