@@ -85,6 +85,8 @@ class AvisoCobranzaForm(forms.ModelForm):
         fecha = self.cleaned_data["fecha_aviso"]
         if fecha > timezone.localdate():
             raise forms.ValidationError("La fecha del aviso no puede ser futura.")
+        if fecha < timezone.localdate() - timedelta(days=365):
+            raise forms.ValidationError("La fecha del aviso no puede ser de hace más de un año.")
         return fecha
 
 
