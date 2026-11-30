@@ -445,14 +445,20 @@ def validar_evento(*, usuario, tipo, titulo, categoria, categoria_pedida, fecha,
         errores.append("Selecciona un tipo de evento válido.")
     if not titulo:
         errores.append("El título es obligatorio.")
+    elif len(titulo) > 150:
+        errores.append("El título puede tener como máximo 150 caracteres.")
     if not fecha:
         errores.append("La fecha es obligatoria.")
     elif fecha < timezone.localdate():
         errores.append("No se pueden publicar eventos en fechas pasadas.")
+    elif fecha > timezone.localdate() + timedelta(days=365):
+        errores.append("El evento puede publicarse como máximo con un año de anticipación.")
     if not hora:
         errores.append("La hora es obligatoria.")
     if not lugar:
         errores.append("El lugar es obligatorio.")
+    elif len(lugar) > 200:
+        errores.append("El lugar puede tener como máximo 200 caracteres.")
 
     # Pidió una categoría pero no es una de las suyas
     if categoria_pedida and categoria is None:
