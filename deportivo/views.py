@@ -432,6 +432,7 @@ def nominas(request):
         "rol": _rol(usuario),
         "seccion": "nominas",
         "puede_crear": puede_crear_deportivo(usuario),
+        "fechas_invertidas": bool(filtros["desde"] and filtros["hasta"] and filtros["desde"] > filtros["hasta"]),
     })
 
 def _leer_filtros_nominas(get, categorias):
