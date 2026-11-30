@@ -31,8 +31,13 @@ def es_entrenamiento_antiguo(entrenamiento, ahora=None):
     fin_del_dia = timezone.make_aware(datetime.combine(entrenamiento.fecha, time.max))
     return ahora > fin_del_dia + timedelta(hours=PLAZO_EDICION_HORAS)
 
+def es_entrenamiento_futuro(entrenamiento, hoy=None):
+    return entrenamiento.fecha > (hoy or timezone.localdate())
+
 def puede_modificar(usuario, entrenamiento):
     """El entrenador edita dentro del plazo; Administracion siempre puede."""
+    if es_entrenamiento_futuro(entrenamiento):
+        return False
     if es_administracion(usuario):
         return True
     return not es_entrenamiento_antiguo(entrenamiento)
@@ -99,6 +104,10 @@ def registrar_asistencia(*, entrenamiento, usuario, estados, motivo=""):
     
     estados: diccionario {jugador_id: estado}
     """
+    if es_entrenamiento_futuro(entrenamiento):
+        raise ValidationError(
+            f"Todavía no se puede pasar lista: el entrenamiento es el {entrenamiento.fecha:%d/%m/%Y}."
+        )
     if not puede_modificar(usuario, entrenamiento):
         raise ValidationError(f"Pasaron mas de {PLAZO_EDICION_HORAS} horas desde el entrenamiento, Solo los administradores pueden modificar.")
 
@@ -436,14 +445,20 @@ def validar_evento(*, usuario, tipo, titulo, categoria, categoria_pedida, fecha,
         errores.append("Selecciona un tipo de evento válido.")
     if not titulo:
         errores.append("El título es obligatorio.")
+    elif len(titulo) > 150:
+        errores.append("El título puede tener como máximo 150 caracteres.")
     if not fecha:
         errores.append("La fecha es obligatoria.")
     elif fecha < timezone.localdate():
         errores.append("No se pueden publicar eventos en fechas pasadas.")
+    elif fecha > timezone.localdate() + timedelta(days=365):
+        errores.append("El evento puede publicarse como máximo con un año de anticipación.")
     if not hora:
         errores.append("La hora es obligatoria.")
     if not lugar:
         errores.append("El lugar es obligatorio.")
+    elif len(lugar) > 200:
+        errores.append("El lugar puede tener como máximo 200 caracteres.")
 
     # Pidió una categoría pero no es una de las suyas
     if categoria_pedida and categoria is None:
@@ -525,17 +540,33 @@ def partidos_para_nomina(categorias):
     )
 
 
+LARGO_MAXIMO_TITULO = 150
+LARGO_MAXIMO_LUGAR = 200
+LARGO_MAXIMO_OBSERVACIONES = 500
+
+
 @transaction.atomic
 def crear_nomina(*, usuario, categoria, titulo, fecha, lugar="", evento=None, jugador_ids=(), observaciones=""):
     """Valida y guarda la nómina con sus jugadores. Lanza ValidationError con la lista de errores."""
     errores = []
+    hoy = timezone.localdate()
 
     if categoria is None:
         errores.append("Selecciona una categoría válida.")
     if not titulo:
         errores.append("Escribe el partido o rival de la nómina.")
+    elif len(titulo) > LARGO_MAXIMO_TITULO:
+        errores.append(f"El partido o rival puede tener como máximo {LARGO_MAXIMO_TITULO} caracteres.")
+    if len(lugar) > LARGO_MAXIMO_LUGAR:
+        errores.append(f"El lugar puede tener como máximo {LARGO_MAXIMO_LUGAR} caracteres.")
+    if len(observaciones) > LARGO_MAXIMO_OBSERVACIONES:
+        errores.append(f"Las observaciones pueden tener como máximo {LARGO_MAXIMO_OBSERVACIONES} caracteres.")
     if not fecha:
         errores.append("Indica la fecha del partido.")
+    elif fecha < hoy:
+        errores.append("No se puede generar una nómina para un partido que ya pasó.")
+    elif fecha > hoy + timedelta(days=365):
+        errores.append("La fecha del partido puede ser como máximo dentro de un año.")
     if evento is not None and categoria is not None and evento.categoria_id != categoria.pk:
         errores.append("El partido elegido no es de esa categoría.")
 
@@ -671,10 +702,17 @@ def crear_reporte_lesion(
         errores.append("Indica las precauciones necesarias para el cuidado deportivo.")
     elif len(descripcion) > 500:
         errores.append("La descripción no puede superar los 500 caracteres.")
+    hoy = timezone.localdate()
     if not fecha_inicio:
         errores.append("Indica desde qué fecha aplica.")
+    elif fecha_inicio < hoy - timedelta(days=365):
+        errores.append("La fecha de inicio no puede ser de hace más de un año.")
+    elif fecha_inicio > hoy + timedelta(days=30):
+        errores.append("La fecha de inicio no puede ser de más de 30 días en adelante.")
     elif fecha_fin and fecha_fin < fecha_inicio:
         errores.append("La fecha de término no puede ser anterior a la de inicio.")
+    elif fecha_fin and fecha_fin > fecha_inicio + timedelta(days=365):
+        errores.append("La fecha de término no puede ser más de un año después del inicio.")
 
     if categoria_salud not in CategoriaAlertaSalud.values:
         errores.append("Selecciona una categoría de salud válida.")

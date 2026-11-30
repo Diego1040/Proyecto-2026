@@ -54,6 +54,10 @@
       <a class="btn gris chico" href="{% url 'deportivo:nominas' %}">Limpiar</a>
     </div>
   </form>
+
+  {% if fechas_invertidas %}
+    <div class="aviso">La fecha "Desde" es posterior a "Hasta". Revisa el rango para ver resultados.</div>
+  {% endif %}
  
   <div class="resumen">
     <p class="sub">{{ nominas|length }} nómina{{ nominas|length|pluralize }}</p>

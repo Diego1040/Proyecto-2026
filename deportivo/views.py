@@ -38,6 +38,7 @@ from .services import (
     es_entrenamiento_antiguo,
     historial_planificacion,           #HU-06
     datos_de_cuidado,
+    es_entrenamiento_futuro,
     jugadores_del_entrenamiento,
     puede_editar_planificacion,        #HU-06
     puede_modificar,
@@ -197,6 +198,7 @@ def tomar_asistencia(request, pk):
             "filas": filas,
             "estados": Asistencia.Estado.choices,
             "antiguo": es_entrenamiento_antiguo(entrenamiento),
+            "futuro": es_entrenamiento_futuro(entrenamiento),
             "puede_modificar": puede_modificar(usuario, entrenamiento),
             "plazo_horas": PLAZO_EDICION_HORAS,
             "rol": "Administración" if es_administracion(usuario) else "Entrenador",
@@ -430,6 +432,7 @@ def nominas(request):
         "rol": _rol(usuario),
         "seccion": "nominas",
         "puede_crear": puede_crear_deportivo(usuario),
+        "fechas_invertidas": bool(filtros["desde"] and filtros["hasta"] and filtros["desde"] > filtros["hasta"]),
     })
 
 def _leer_filtros_nominas(get, categorias):
