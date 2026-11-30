@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block titulo %}Inscripción de jugador adulto — Ayllu Basket{% endblock %}
+
+{% block contenido %}
+<section class="seccion formulario-inscripcion">
+  <div class="wrap wrap-formulario">
+
+    <div class="cab-formulario">
+      <p class="etiqueta-seccion">Registro de jugador adulto</p>
+      <h1>Inscripción de jugador adulto</h1>
+      <p class="bajada">
+        Esta opción es para personas de 18 años o más.
+        Tu solicitud será revisada por administración.
+        Una vez aprobada, recibirás un correo para activar tu cuenta.
+      </p>
+    </div>
+
+    {% if form.non_field_errors %}
+      <div class="aviso error">
+        {% for error in form.non_field_errors %}
+          <p>{{ error }}</p>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="post" novalidate class="tarjeta formulario-ayllu">
+      {% csrf_token %}
+
+      <!-- DATOS PERSONALES -->
+      <fieldset>
+        <legend>Datos personales</legend>
+
+        <div class="rejilla-form">
+
+          {% for campo in form %}
+            {% if campo.name == "nombres" or campo.name == "apellido_paterno" or campo.name == "apellido_materno" or campo.name == "rut" or campo.name == "fecha_nacimiento" %}
+              <div class="campo">
+                {{ campo.label_tag }}
+                {{ campo }}
+
+                {% if campo.help_text %}
+                  <span class="ayuda">{{ campo.help_text }}</span>
+                {% endif %}
+
+                {% for error in campo.errors %}
+                  <span class="yerro">{{ error }}</span>
+                {% endfor %}
+              </div>
+            {% endif %}
+          {% endfor %}
+
+        </div>
+      </fieldset>
+
+      <!-- CONTACTO -->
+      <fieldset>
+        <legend>Contacto y emergencia</legend>
+
+        <div class="rejilla-form">
+
+          {% for campo in form %}
+            {% if campo.name == "telefono" or campo.name == "email" or campo.name == "nombre_contacto_emergencia" or campo.name == "telefono_contacto_emergencia" %}
+              <div class="campo">
+                {{ campo.label_tag }}
+                {{ campo }}
+
+                {% if campo.help_text %}
+                  <span class="ayuda">{{ campo.help_text }}</span>
+                {% endif %}
+
+                {% for error in campo.errors %}
+                  <span class="yerro">{{ error }}</span>
+                {% endfor %}
+              </div>
+            {% endif %}
+          {% endfor %}
+
+        </div>
+      </fieldset>
+
+      <!-- INFORMACIÓN DEPORTIVA -->
+      <fieldset>
+        <legend>Información deportiva</legend>
+
+        <div class="rejilla-form">
+
+          {% for campo in form %}
+            {% if campo.name == "rama" or campo.name == "procedencia" or campo.name == "club_anterior" or campo.name == "peso_kg" or campo.name == "talla_cm" %}
+              <div class="campo">
+                {{ campo.label_tag }}
+                {{ campo }}
+
+                {% if campo.help_text %}
+                  <span class="ayuda">{{ campo.help_text }}</span>
+                {% endif %}
+
+                {% for error in campo.errors %}
+                  <span class="yerro">{{ error }}</span>
+                {% endfor %}
+              </div>
+            {% endif %}
+          {% endfor %}
+
+        </div>
+      </fieldset>
+
+      <!-- SALUD -->
+      <fieldset>
+        <legend>Seguridad y salud</legend>
+
+        {% for campo in form %}
+          {% if campo.name == "tiene_alerta_salud" %}
+            <div class="campo">
+              {{ campo.label_tag }}
+              <div class="opciones-radio">
+                {{ campo }}
+              </div>
+              {% for error in campo.errors %}
+                <span class="yerro">{{ error }}</span>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+
+        <div class="rejilla-form">
+          {% for campo in form %}
+            {% if campo.name == "alerta_tipo" or campo.name == "alerta_subtipo" or campo.name == "alerta_temporalidad" %}
+              <div class="campo">
+                {{ campo.label_tag }}
+                {{ campo }}
+
+                {% if campo.help_text %}
+                  <span class="ayuda">{{ campo.help_text }}</span>
+                {% endif %}
+
+                {% for error in campo.errors %}
+                  <span class="yerro">{{ error }}</span>
+                {% endfor %}
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+
+        {% for campo in form %}
+          {% if campo.name == "alerta_descripcion" or campo.name == "observaciones" %}
+            <div class="campo" style="margin-top:12px;">
+              {{ campo.label_tag }}
+              {{ campo }}
+
+              {% if campo.help_text %}
+                <span class="ayuda">{{ campo.help_text }}</span>
+              {% endif %}
+
+              {% for error in campo.errors %}
+                <span class="yerro">{{ error }}</span>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+
+      </fieldset>
+
+      <!-- CONSENTIMIENTO AL FINAL -->
+      <div class="campo campo_consentimiento consentimiento">
+        <label>
+          {{ form.consentimiento }}
+          <span>{{ form.consentimiento.label }}</span>
+        </label>
+
+        {% for error in form.consentimiento.errors %}
+          <span class="yerro">{{ error }}</span>
+        {% endfor %}
+      </div>
+
+      <!-- ACCIONES -->
+      <div class="acciones-form">
+        <button type="submit" class="boton">
+          Enviar solicitud de inscripción
+        </button>
+
+        <a class="enlace" href="{% url 'registro_publico' %}">
+          ← Volver a las opciones
+        </a>
+      </div>
+
+    </form>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/rut.js' %}" defer></script>
+{% endblock %}r

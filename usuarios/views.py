@@ -13,7 +13,7 @@ from deportivo.services import resumen_asistencia_mes  # NUEVO (HU-07)
 from institucional.permisos import puede_acceder as puede_acceder_institucional
 from .forms import (
     ContactoApoderadoForm, InscripcionJugadorForm, RechazoSolicitudForm,
-    SolicitudActivacionForm, TelefonoJugadorForm,
+    RegistroApoderadoForm, RegistroJugadorAdultoForm, SolicitudActivacionForm, TelefonoJugadorForm,
 )
 from .services import (
     inscribir_jugador,
@@ -27,6 +27,8 @@ from .services import (
     cuenta_puede_activarse,
     cuenta_puede_recuperarse,
     solicitar_activacion,
+    registrar_cuenta_apoderado,
+    registrar_solicitud_jugador_adulto,
 )
 from .models import (
     AlertaSalud,
@@ -286,37 +288,20 @@ def _agregar_error_validacion(form, exc):
 
 
 def inscripcion_publica(request):
-    if request.user.is_authenticated:
-        return redirect("panel")
+    """La inscripción de jugadores solo puede comenzar desde un flujo autenticado."""
+    if not request.user.is_authenticated:
+        return redirect("registro_publico")
 
-    if request.method == "POST":
-        form = InscripcionJugadorForm(request.POST)
+    if hasattr(request.user, "apoderado"):
+        return redirect("agregar_jugador_apoderado")
+    if hasattr(request.user, "jugador"):
+        return redirect("perfil_jugador")
 
-        if form.is_valid():
-            try:
-                solicitud = inscribir_jugador(
-                    datos=form.cleaned_data,
-                )
-            except (ValidationError, IntegrityError) as exc:
-                _agregar_error_validacion(form, exc)
-            else:
-                request.session["ultima_solicitud_id"] = solicitud.pk
-
-                messages.success(request,"La solicitud fue enviada correctamente.",)
-
-                return redirect("inscripcion_exito")
-    else:
-        form = InscripcionJugadorForm()
-
-    return render(
+    messages.info(
         request,
-        "usuarios/inscripcion_form.html",
-        {
-            "form": form,
-            "modo_apoderado": False,
-        },
+        "Para inscribir un jugador, primero debes completar el registro correspondiente a tu cuenta.",
     )
-
+    return redirect("panel")
 
 def inscripcion_exito(request):
     solicitud_id = request.session.pop("ultima_solicitud_id",None,)
@@ -539,6 +524,63 @@ def solicitud_rechazar(request, pk):
     return redirect(
         "solicitud_detalle",
         pk=pk,
+    )
+
+
+def registro_publico(request):
+    """Página de entrada para elegir el tipo de registro público."""
+    if request.user.is_authenticated:
+        return redirect("panel")
+    return render(request, "registration/registro_publico.html")
+
+
+def registro_jugador_adulto(request):
+    """Inscripción y creación de cuenta para un jugador adulto."""
+    if request.user.is_authenticated:
+        return redirect("panel")
+
+    if request.method == "POST":
+        form = RegistroJugadorAdultoForm(request.POST)
+        if form.is_valid():
+            try:
+                registrar_solicitud_jugador_adulto(datos=form.cleaned_data)
+            except (ValidationError, IntegrityError) as exc:
+                _agregar_error_validacion(form, exc)
+            else:
+                return redirect("registro_jugador_adulto_enviado")
+    else:
+        form = RegistroJugadorAdultoForm()
+
+    return render(
+        request,
+        "registration/registro_jugador_adulto.html",
+        {"form": form},
+    )
+
+
+def registro_apoderado(request):
+    if request.user.is_authenticated:
+        return redirect("panel")
+
+    if request.method == "POST":
+        form = RegistroApoderadoForm(request.POST)
+        if form.is_valid():
+            try:
+                registrar_cuenta_apoderado(
+                    datos=form.cleaned_data,
+                    request=request,
+                )
+            except (ValidationError, IntegrityError) as exc:
+                _agregar_error_validacion(form, exc)
+            else:
+                return redirect("activacion_enviada")
+    else:
+        form = RegistroApoderadoForm()
+
+    return render(
+        request,
+        "registration/registro_apoderado.html",
+        {"form": form},
     )
 
 

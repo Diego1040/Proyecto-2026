@@ -747,3 +747,93 @@ class SolicitudActivacionForm(forms.Form):
         rut = normalizar_rut(self.cleaned_data["rut"])
         validar_rut(rut)
         return rut
+
+
+
+class RegistroJugadorAdultoForm(InscripcionJugadorForm):
+    """Inscripción pública reservada a jugadores que ya cumplieron 18 años."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for campo in (
+            "rut_apoderado",
+            "nombres_apoderado",
+            "apellido_paterno_apoderado",
+            "apellido_materno_apoderado",
+            "telefono_apoderado",
+            "email_apoderado",
+            "parentesco",
+        ):
+            self.fields.pop(campo, None)
+        for campo in (
+            "telefono",
+            "email",
+            "nombre_contacto_emergencia",
+            "telefono_contacto_emergencia",
+        ):
+            self.fields[campo].required = True
+
+    def clean_fecha_nacimiento(self):
+        fecha = super().clean_fecha_nacimiento()
+        if calcular_edad(fecha, timezone.localdate()) < 18:
+            raise ValidationError(
+                "Esta opción es solo para personas que tengan 18 años o más. "
+                "Los menores deben inscribirse desde la cuenta de su apoderado."
+            )
+        return fecha
+
+
+class RegistroApoderadoForm(forms.Form):
+    """Registro independiente de una cuenta de apoderado."""
+
+    rut = forms.CharField(
+        label="RUT", max_length=12,
+        widget=forms.TextInput(attrs=ATRIBUTOS_RUT),
+    )
+    nombres = forms.CharField(
+        label="Nombres", max_length=100,
+        widget=forms.TextInput(attrs=ATRIBUTOS_NOMBRE),
+    )
+    apellido_paterno = forms.CharField(
+        label="Apellido paterno", max_length=50,
+        widget=forms.TextInput(attrs=ATRIBUTOS_NOMBRE),
+    )
+    apellido_materno = forms.CharField(
+        label="Apellido materno", max_length=50,
+        widget=forms.TextInput(attrs=ATRIBUTOS_NOMBRE),
+    )
+    telefono = forms.CharField(
+        label="Teléfono", max_length=20,
+        widget=forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
+    )
+    email = forms.EmailField(
+        label="Correo electrónico",
+        widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+    )
+
+    def clean_rut(self):
+        rut = normalizar_rut(self.cleaned_data["rut"])
+        validar_rut(rut)
+        return rut
+
+    def clean_nombres(self):
+        return validar_nombre_persona(self.cleaned_data.get("nombres"))
+
+    def clean_apellido_paterno(self):
+        return validar_nombre_persona(self.cleaned_data.get("apellido_paterno"))
+
+    def clean_apellido_materno(self):
+        return validar_nombre_persona(self.cleaned_data.get("apellido_materno"))
+
+    def clean_telefono(self):
+        telefono = validar_telefono(self.cleaned_data.get("telefono"))
+        if not telefono:
+            raise ValidationError("Indica un teléfono de contacto.")
+        return telefono
+
+    def clean(self):
+        cleaned = super().clean()
+        cleaned["apellidos"] = unir_apellidos(
+            cleaned.get("apellido_paterno"), cleaned.get("apellido_materno")
+        )
+        return cleaned

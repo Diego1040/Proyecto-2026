@@ -602,7 +602,7 @@ def _preparar_cuenta(titular):
 
 
 @transaction.atomic
-def inscribir_jugador(*, datos, solicitante=None, apoderado_existente=None):
+def inscribir_jugador(*, datos, solicitante=None, apoderado_existente=None, usuario_jugador=None):
     edad = calcular_edad(datos["fecha_nacimiento"])
     if apoderado_existente is not None and (
         solicitante is None or not solicitante.is_authenticated or not solicitante.is_active
@@ -610,7 +610,18 @@ def inscribir_jugador(*, datos, solicitante=None, apoderado_existente=None):
     ):
         raise ValidationError(ERROR_IDENTIDAD_INSCRIPCION)
 
+    if usuario_jugador is not None:
+        if edad < 18:
+            raise ValidationError("Solo una persona mayor de edad puede asociar su propia cuenta como jugador.")
+        if normalizar_rut(usuario_jugador.rut) != normalizar_rut(datos["rut"]):
+            raise ValidationError(ERROR_IDENTIDAD_INSCRIPCION)
+        if (usuario_jugador.email or "").strip().casefold() != (datos.get("email") or "").strip().casefold():
+            raise ValidationError("El correo de la cuenta debe coincidir con el correo del jugador.")
+        if usuario_jugador.is_active or usuario_jugador.has_usable_password():
+            raise ValidationError("La cuenta ya está activa. Inicia sesión para continuar.")
+
     jugador = Jugador(
+        usuario=usuario_jugador,
         rut=datos["rut"],
         nombres=datos["nombres"].strip(),
         apellidos=datos["apellidos"].strip(),
@@ -704,16 +715,121 @@ def inscribir_jugador(*, datos, solicitante=None, apoderado_existente=None):
     return solicitud
 
 
+@transaction.atomic
+def registrar_cuenta_apoderado(*, datos, request=None):
+    """Crea una cuenta propia y la vincula a un perfil de apoderado verificable."""
+    rut = normalizar_rut(datos["rut"])
+    correo = _validar_correo(datos["email"], "Indica un correo electrónico válido.")
+    nombres = datos["nombres"].strip()
+    apellidos = datos["apellidos"].strip()
+    telefono = datos["telefono"].strip()
+
+    if Usuario.objects.select_for_update().filter(rut=rut).exists():
+        raise ValidationError(
+            "Ya existe una cuenta asociada a ese RUT. Inicia sesión o utiliza «Activar mi cuenta / reenviar enlace»."
+        )
+
+    apoderado = Apoderado.objects.select_for_update().filter(rut=rut).first()
+    if apoderado is not None:
+        datos_perfil = {
+            "nombres_apoderado": nombres,
+            "apellidos_apoderado": apellidos,
+            "telefono_apoderado": telefono,
+            "email_apoderado": correo,
+        }
+        try:
+            validar_reutilizacion_apoderado(apoderado, datos_perfil)
+        except ValidationError as exc:
+            raise ValidationError(
+                "No fue posible comprobar tus datos con el registro existente del club. "
+                "Revisa la información o solicita ayuda a Administración."
+            ) from exc
+
+    cuenta = Usuario.objects.create_user(
+        rut=rut,
+        email=correo,
+        first_name=nombres,
+        last_name=apellidos,
+        is_active=False,
+    )
+
+    if apoderado is None:
+        apoderado = Apoderado(
+            usuario=cuenta,
+            rut=rut,
+            nombres=nombres,
+            apellidos=apellidos,
+            telefono=telefono,
+            email=correo,
+        )
+    else:
+        apoderado.usuario = cuenta
+
+    apoderado.full_clean()
+    apoderado.save()
+
+    transaction.on_commit(
+        lambda: enviar_enlace_activacion(
+            cuenta.pk, request=request, limitar_reenvio=True,
+        ),
+        robust=True,
+    )
+    return cuenta
+
+
+
+
+@transaction.atomic
+def registrar_solicitud_jugador_adulto(*, datos):
+    """Crea una cuenta pendiente y una solicitud para un jugador de 18 años o más."""
+    edad = calcular_edad(datos["fecha_nacimiento"], timezone.localdate())
+    if edad < 18:
+        raise ValidationError(
+            "Esta inscripción es solo para personas que tengan 18 años o más."
+        )
+
+    rut = normalizar_rut(datos["rut"])
+    correo = _validar_correo(datos.get("email"), "Indica un correo electrónico válido.")
+
+    if Usuario.objects.select_for_update().filter(rut=rut).exists():
+        raise ValidationError(
+            "Ya existe una cuenta con ese RUT. Inicia sesión o recupera el acceso a tu cuenta."
+        )
+    if Apoderado.objects.select_for_update().filter(rut=rut).exists():
+        raise ValidationError(
+            "Ese RUT ya está registrado como apoderado. Inicia sesión con esa cuenta o solicita ayuda a Administración."
+        )
+
+    cuenta = Usuario.objects.create_user(
+        rut=rut,
+        email=correo,
+        first_name=datos["nombres"].strip(),
+        last_name=datos["apellidos"].strip(),
+        is_active=False,
+    )
+    return inscribir_jugador(
+        datos=datos,
+        solicitante=cuenta,
+        usuario_jugador=cuenta,
+    )
+
+
 def cuenta_puede_activarse(cuenta):
-    return bool(
+    if not (
         cuenta
         and not cuenta.is_active
         and cuenta.activado_en is None
         and not cuenta.has_usable_password()
-        and cuenta.solicitudes_autorizadoras.filter(
-            estado=SolicitudInscripcion.Estado.APROBADA,
-        ).exists()
-    )
+    ):
+        return False
+
+    tiene_inscripcion_aprobada = cuenta.solicitudes_autorizadoras.filter(
+        estado=SolicitudInscripcion.Estado.APROBADA,
+    ).exists()
+    tiene_perfil_apoderado = Apoderado.objects.filter(
+        usuario_id=cuenta.pk, email__iexact=cuenta.email,
+    ).exists()
+    return tiene_inscripcion_aprobada or tiene_perfil_apoderado
 
 
 def cuenta_puede_recuperarse(cuenta):

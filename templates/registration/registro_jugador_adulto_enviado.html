@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titulo %}Solicitud recibida — Ayllu Basket{% endblock %}
+{% block contenido %}
+<section class="acceso"><div class="wrap">
+  <h1>Solicitud recibida</h1>
+  <p class="bajada">La inscripción quedó pendiente de revisión por Administración. Cuando sea aprobada, recibirás un correo con el enlace para verificar tu dirección, crear tu contraseña y activar tu cuenta.</p>
+  <a class="boton" href="{% url 'inicio' %}">Volver al inicio</a>
+</div></section>
+{% endblock %}

@@ -40,17 +40,17 @@ class ParentescoFormularioTest(TestCase):
         call_command("cargar_categorias", temporada=test_inscripcion.TEMPORADA, verbosity=0)
 
     def test_el_campo_es_una_lista_desplegable(self):
-        respuesta = self.client.get(reverse("inscripcion"))
-        self.assertContains(respuesta, '<select name="parentesco"')
+        html = str(InscripcionJugadorForm()["parentesco"])
+        self.assertIn("<select", html)
         for opcion in PARENTESCOS:
-            self.assertContains(respuesta, f'<option value="{opcion}">')
+            self.assertIn(f'<option value="{opcion}">', html)
 
     def test_parentesco_inventado_no_registra_la_inscripcion(self):
         datos = self.datos_menor(rut="24360917-8")
         datos["parentesco"] = "vecino del pasaje"
-        respuesta = self.client.post(reverse("inscripcion"), datos)
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(respuesta.context["form"].errors["parentesco"], [ERROR_PARENTESCO])
+        formulario = InscripcionJugadorForm(datos)
+        self.assertFalse(formulario.is_valid())
+        self.assertEqual(formulario.errors["parentesco"], [ERROR_PARENTESCO])
         self.assertFalse(SolicitudInscripcion.objects.exists())
 
     def test_parentesco_valido_se_guarda_tal_cual_la_lista(self):

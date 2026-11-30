@@ -1,6 +1,6 @@
-Tu inscripción en Ayllu Basket fue aprobada.
+Se ha solicitado activar tu cuenta de Ayllu Basket.
 
-Para crear tu contraseña y activar tu cuenta, abre este enlace:
+Para verificar tu correo, crear tu contraseña y activar la cuenta, abre este enlace:
 {{ enlace }}
 
-Si no solicitaste esta inscripción, ignora este mensaje.
+Si no solicitaste esta cuenta, ignora este mensaje.
