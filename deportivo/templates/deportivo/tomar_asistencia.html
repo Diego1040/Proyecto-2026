@@ -35,6 +35,12 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
     <p class="sub">{{ entrenamiento.categoria }} · {{ entrenamiento.fecha|date:"d/m/Y" }} · {{ entrenamiento.duracion }} min</p>
   </div>
 
+  {% if futuro %}
+    <div class="aviso">
+      Este entrenamiento todavía no ocurre. Podrás pasar lista desde el {{ entrenamiento.fecha|date:"d/m/Y" }}.
+    </div>
+  {% endif %}
+
   {% if antiguo %}
     <div class="aviso">
       {% if puede_modificar %}
