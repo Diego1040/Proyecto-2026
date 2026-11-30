@@ -241,6 +241,8 @@ def validar_planificacion(*, categoria, nombre, fecha, hora_inicio, duracion, ob
         errores.append("Indica una fecha válida para el entrenamiento.")
     elif fecha < hoy and not permitir_pasado:
         errores.append("No se puede planificar un entrenamiento en una fecha pasada.")
+    elif fecha < hoy - timedelta(days=365):
+        errores.append("No se puede dejar un entrenamiento con fecha de hace más de un año.")
     elif fecha > hoy + timedelta(days=DIAS_MAXIMOS_PLANIFICACION):
         errores.append("La fecha está demasiado lejos. Planifica como máximo con un año de anticipación.")
 
