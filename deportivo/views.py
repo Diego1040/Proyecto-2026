@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 from .models import Asistencia, Entrenamiento, Evento, Nomina, ReporteLesion
 from usuarios.models import CategoriaAlertaSalud, SubcategoriaAlertaSalud, TemporalidadAlertaSalud
 from .nomina_pdf import generar_pdf_nomina
-from .permisos import categorias_visibles, es_administracion, es_entrenador
+from .permisos import categorias_propias, categorias_visibles, es_administracion, es_entrenador, puede_crear_deportivo
 from .services import (
     MAX_JUGADORES_NOMINA,
     minimo_jugadores_nomina,
@@ -53,6 +53,8 @@ from .services import (
 from usuarios.services import registrar_auditoria  # HU-06
 
 # Create your views here.
+ERROR_SOLO_ENTRENADOR = "Solo el entrenador de la categoría puede {}."
+
 def _sin_permiso(request):
     messages.error(request, "No tiene permiso para ver registrar asistencia.")
     return redirect("panel")
@@ -68,10 +70,13 @@ def entrenamientos(request):
     categorias = categorias_visibles(usuario)
 
     # CREAR ENTRENAMIENTO
-
     if request.method == "POST":
+        if not puede_crear_deportivo(usuario):
+            messages.error(request, ERROR_SOLO_ENTRENADOR.format("planificar entrenamientos"))
+            return redirect("deportivo:entrenamientos")
+
         categoria_id = request.POST.get("categoria_id", "")
-        categoria = categorias.filter(pk=categoria_id).first() if categoria_id.isdigit() else None
+        categoria = categorias_propias(usuario).filter(pk=categoria_id).first() if categoria_id.isdigit() else None
 
         #HU-06
         datos = _leer_planificacion(request.POST, usuario)
@@ -138,7 +143,7 @@ def entrenamientos(request):
         .order_by("first_name", "last_name", "rut")
     )
 
-    return render(request, "deportivo/entrenamientos.html", {"filas": filas, "proximos": proximos, "responsables": responsables, "categorias": categorias, "hoy": hoy, "rol": "Administración" if es_administracion(usuario) else "Entrenador", "elige_responsable": es_administracion(usuario), **_reglas_planificacion()})
+    return render(request, "deportivo/entrenamientos.html", {"filas": filas, "proximos": proximos, "responsables": responsables, "categorias": categorias, "hoy": hoy, "rol": "Administración" if es_administracion(usuario) else "Entrenador", "elige_responsable": es_administracion(usuario), "puede_crear": puede_crear_deportivo(usuario), "categorias_propias": categorias_propias(usuario), **_reglas_planificacion()})
 
 @login_required
 def tomar_asistencia(request, pk):
@@ -424,6 +429,7 @@ def nominas(request):
         "query": request.GET.urlencode(),
         "rol": _rol(usuario),
         "seccion": "nominas",
+        "puede_crear": puede_crear_deportivo(usuario),
     })
 
 def _leer_filtros_nominas(get, categorias):
@@ -479,8 +485,11 @@ def nueva_nomina(request):
     usuario = request.user
     if not (es_entrenador(usuario) or es_administracion(usuario)):
         return _sin_permiso(request)
+    if not puede_crear_deportivo(usuario):
+        messages.error(request, ERROR_SOLO_ENTRENADOR.format("generar nóminas"))
+        return redirect("deportivo:nominas")
 
-    categorias = categorias_visibles(usuario)
+    categorias = categorias_propias(usuario)
     partidos = partidos_para_nomina(categorias)
 
     # Partido del calendario (opcional) y categoría elegida
