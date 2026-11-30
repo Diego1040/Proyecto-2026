@@ -680,10 +680,17 @@ def crear_reporte_lesion(
         errores.append("Indica las precauciones necesarias para el cuidado deportivo.")
     elif len(descripcion) > 500:
         errores.append("La descripción no puede superar los 500 caracteres.")
+    hoy = timezone.localdate()
     if not fecha_inicio:
         errores.append("Indica desde qué fecha aplica.")
+    elif fecha_inicio < hoy - timedelta(days=365):
+        errores.append("La fecha de inicio no puede ser de hace más de un año.")
+    elif fecha_inicio > hoy + timedelta(days=30):
+        errores.append("La fecha de inicio no puede ser de más de 30 días en adelante.")
     elif fecha_fin and fecha_fin < fecha_inicio:
         errores.append("La fecha de término no puede ser anterior a la de inicio.")
+    elif fecha_fin and fecha_fin > fecha_inicio + timedelta(days=365):
+        errores.append("La fecha de término no puede ser más de un año después del inicio.")
 
     if categoria_salud not in CategoriaAlertaSalud.values:
         errores.append("Selecciona una categoría de salud válida.")
