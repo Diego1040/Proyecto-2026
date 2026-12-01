@@ -166,6 +166,20 @@ class HU11WebpayTests(TestCase):
         self.assertEqual(self.cuota.estado, Cuota.Estado.PAGADA)
         self.assertEqual(pago.codigo_respuesta, 0)
 
+    @patch("finanzas.views.obtener_transaccion_webpay")
+    def test_retorno_guarda_tipo_de_tarjeta_y_cuotas(self, obtener_transaccion):
+        pago = self.crear_pago()
+        respuesta = self.respuesta_webpay(pago)
+        respuesta.update(payment_type_code="VC", installments_number=3)
+        obtener_transaccion.return_value.commit.return_value = respuesta
+        self.client.post(reverse("finanzas:retorno_webpay"), {"token_ws": pago.token_ws})
+        pago.refresh_from_db()
+        self.assertEqual(pago.tipo_pago_tarjeta, "VC")
+        self.assertEqual(pago.cuotas_tarjeta, 3)
+        self.assertEqual(pago.detalle_tarjeta, "Crédito en cuotas · 3 cuotas")
+        recibo = self.client.get(reverse("finanzas:comprobante_pago", args=[pago.pk]))
+        self.assertContains(recibo, "Crédito en cuotas · 3 cuotas")
+
     # PRUEBA 3: un pago rechazado deja la cuota pendiente.
 
     @patch("finanzas.views.obtener_transaccion_webpay")

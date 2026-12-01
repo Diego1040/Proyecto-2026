@@ -749,6 +749,17 @@ def reanudar_pago(request, cuota_id):
     )
 
 
+def _guardar_detalle_tarjeta(pago, respuesta):
+    tipo = respuesta.get("payment_type_code") or ""
+    if tipo in Pago.TipoPagoTarjeta.values:
+        pago.tipo_pago_tarjeta = tipo
+    try:
+        cuotas = int(respuesta.get("installments_number") or 0)
+    except (TypeError, ValueError):
+        cuotas = 0
+    pago.cuotas_tarjeta = cuotas if 0 < cuotas <= 48 else None
+
+
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 def retorno_webpay(request):
@@ -978,6 +989,7 @@ def retorno_webpay(request):
             pago_actual.codigo_autorizacion = (
                 respuesta.get("authorization_code", "") or ""
             )
+            _guardar_detalle_tarjeta(pago_actual, respuesta)
             pago_actual.fecha_transaccion = fecha
             pago_actual.save()
 
@@ -993,6 +1005,7 @@ def retorno_webpay(request):
             pago_actual.codigo_autorizacion = (
                 respuesta.get("authorization_code", "") or ""
             )
+            _guardar_detalle_tarjeta(pago_actual, respuesta)
             pago_actual.fecha_transaccion = fecha
             pago_actual.save()
 
