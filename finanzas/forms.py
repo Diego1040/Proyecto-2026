@@ -181,10 +181,18 @@ class PagoManualForm(forms.Form):
         required=False,
         widget=forms.TextInput(
             attrs={
-                "placeholder": "Número de comprobante (opcional)"
+                "placeholder": "Número de comprobante (obligatorio en transferencias)"
             }
         ),
     )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        referencia = (cleaned_data.get("referencia") or "").strip()
+        cleaned_data["referencia"] = referencia
+        if cleaned_data.get("medio_pago") == "TRANSFERENCIA" and not referencia:
+            self.add_error("referencia", "Indica el número de la transferencia.")
+        return cleaned_data
 
 
 class BecaForm(forms.ModelForm):
