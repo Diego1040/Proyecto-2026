@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block titulo %}Categorías — Ayllu Basket{% endblock %}
 {% block extra_css %}<style>
-.buscador{display:flex;gap:8px;margin-bottom:16px}
-.buscador input{flex:1;background:var(--blanco);border:1px solid var(--linea);border-radius:5px;padding:10px 12px;font:inherit}
+.buscador{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.buscador select{width:auto;flex:0 1 190px}
+.buscador input{flex:1 1 220px;background:var(--blanco);border:1px solid var(--linea);border-radius:5px;padding:10px 12px;font:inherit}
 .fila-j{border-top:1px solid var(--linea);padding:16px}
 .fila-j:first-child{border-top:0}
 .fila-j .nom{font-weight:600}
@@ -28,7 +29,21 @@ h2{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:1.3rem;text-tra
 
   <form method="get" class="buscador">
     <input type="search" name="q" aria-label="Buscar por nombre, apellido o RUT" value="{{ busqueda }}" placeholder="Buscar por nombre, apellido o RUT">
-    <button type="submit" class="btn gris chico">Buscar</button>
+    <select name="categoria" aria-label="Filtrar por categoría">
+      <option value="">Todas las categorías</option>
+      {% for c in categorias_filtro %}<option data-filtro value="{{ c.pk }}"{% if filtro_categoria == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.nombre }}</option>{% endfor %}
+    </select>
+    <select name="rama" aria-label="Filtrar por rama">
+      <option value="">Todas las ramas</option>
+      {% for valor, nombre in ramas_filtro %}<option value="{{ valor }}"{% if filtro_rama == valor %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+    </select>
+    <select name="tipo" aria-label="Filtrar por tipo de categoría">
+      <option value="">Todas</option>
+      <option value="excepcion"{% if filtro_tipo == "excepcion" %} selected{% endif %}>Con excepción manual</option>
+      <option value="edad"{% if filtro_tipo == "edad" %} selected{% endif %}>Por edad</option>
+    </select>
+    <button type="submit" class="btn gris chico">Filtrar</button>
+    {% if hay_filtros %}<a href="{% url 'categorias_jugadores' %}" class="btn gris chico">Limpiar</a>{% endif %}
   </form>
 
   <div class="tarjeta">
@@ -84,7 +99,7 @@ h2{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:1.3rem;text-tra
       </div>
       {% endwith %}
     {% empty %}
-      <p class="vacio">{% if busqueda %}No hay jugadores que coincidan con "{{ busqueda }}".{% else %}No hay jugadores registrados.{% endif %}</p>
+      <p class="vacio">{% if hay_filtros %}No hay jugadores que coincidan con la búsqueda o los filtros.{% else %}No hay jugadores registrados.{% endif %}</p>
     {% endfor %}
   </div>
 
