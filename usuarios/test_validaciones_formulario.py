@@ -68,7 +68,7 @@ class MiCuentaCorreoObligatorioTest(TestCase):
         self.usuario = get_user_model().objects.create_user(rut="12345678-5", password="Ayllu.Demo2026")
 
     def datos(self, **cambios):
-        datos = {"first_name": "Felipe", "apellido_paterno": "Castillo", "apellido_materno": "Araya", "email": "felipe@example.com", "telefono": ""}
+        datos = {"first_name": "Felipe", "apellido_paterno": "Castillo", "apellido_materno": "Araya", "email": "felipe@example.com", "telefono": "912345678"}
         datos.update(cambios)
         return datos
 
@@ -76,6 +76,13 @@ class MiCuentaCorreoObligatorioTest(TestCase):
         form = MiCuentaForm(self.datos(email=""), instance=self.usuario)
         self.assertFalse(form.is_valid())
         self.assertIn("recuperar tu contraseña", form.errors["email"][0])
+
+    def test_telefono_es_obligatorio(self):
+        for telefono in ("", "   "):
+            with self.subTest(telefono=telefono):
+                form = MiCuentaForm(self.datos(telefono=telefono), instance=self.usuario)
+                self.assertFalse(form.is_valid())
+                self.assertIn("telefono", form.errors)
 
     def test_nombre_con_numeros_no_se_acepta(self):
         form = MiCuentaForm(self.datos(first_name="Felipe2"), instance=self.usuario)

@@ -64,6 +64,8 @@ class MiCuentaForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["email"].required = True
         self.fields["email"].error_messages["required"] = ERROR_CORREO_OBLIGATORIO
+        self.fields["telefono"].required = True
+        self.fields["telefono"].error_messages["required"] = "Ingresa tu teléfono personal."
         if not self.is_bound and self.instance.pk:
             paterno, materno = separar_apellidos(self.instance.last_name)
             self.initial.setdefault("apellido_paterno", paterno)
