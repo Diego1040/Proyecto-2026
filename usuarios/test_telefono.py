@@ -34,7 +34,7 @@ class ValidarTelefonoTest(SimpleTestCase):
                     validar_telefono(valor)
 
 
-class FormulariosTelefonoTest(SimpleTestCase):
+class FormulariosTelefonoTest(TestCase):
     def test_contacto_del_apoderado_rechaza_telefono_invalido(self):
         form = ContactoApoderadoForm(data={"telefono": "123", "email": "apoderado@example.com"})
         self.assertFalse(form.is_valid())
@@ -45,7 +45,7 @@ class FormulariosTelefonoTest(SimpleTestCase):
         self.assertNotIn("telefono", form.errors)
 
     def test_mis_datos_personales_rechaza_telefono_invalido(self):
-        form = MiCuentaForm(data={"first_name": "Ana", "last_name": "Rojas", "email": "ana@example.com", "telefono": "123"})
+        form = MiCuentaForm(data={"first_name": "Ana", "apellido_paterno": "Rojas", "apellido_materno": "Soto", "email": "ana@example.com", "telefono": "123"})
         self.assertFalse(form.is_valid())
         self.assertIn("telefono", form.errors)
 

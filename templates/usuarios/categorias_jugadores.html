@@ -68,7 +68,7 @@ h2{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:1.3rem;text-tra
           <label class="campo">Nueva categoría
             <select name="categoria_id" required>
               {% for categoria in fila.destinos %}
-                <option value="{{ categoria.pk }}">{{ categoria }}</option>
+                <option value="{{ categoria.pk }}">{{ categoria }}{% if categoria == fila.calculada %} (volver a su categoría por edad){% endif %}</option>
               {% endfor %}
             </select>
           </label>

@@ -68,7 +68,7 @@ class MiCuentaCorreoObligatorioTest(TestCase):
         self.usuario = get_user_model().objects.create_user(rut="12345678-5", password="Ayllu.Demo2026")
 
     def datos(self, **cambios):
-        datos = {"first_name": "Felipe", "last_name": "Castillo", "email": "felipe@example.com", "telefono": ""}
+        datos = {"first_name": "Felipe", "apellido_paterno": "Castillo", "apellido_materno": "Araya", "email": "felipe@example.com", "telefono": ""}
         datos.update(cambios)
         return datos
 
@@ -84,6 +84,25 @@ class MiCuentaCorreoObligatorioTest(TestCase):
     def test_datos_validos_se_guardan(self):
         form = MiCuentaForm(self.datos(), instance=self.usuario)
         self.assertTrue(form.is_valid(), form.errors)
+
+    def test_correo_de_otra_cuenta_no_se_acepta(self):
+        get_user_model().objects.create_user(rut="11111111-1", email="ocupado@example.com")
+        form = MiCuentaForm(self.datos(email="OCUPADO@example.com"), instance=self.usuario)
+        self.assertFalse(form.is_valid())
+        self.assertIn("otra cuenta", form.errors["email"][0])
+
+    def test_apellidos_separados_se_guardan_juntos(self):
+        form = MiCuentaForm(self.datos(), instance=self.usuario)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.usuario.refresh_from_db()
+        self.assertEqual(self.usuario.last_name, "Castillo Araya")
+
+    def test_apellidos_guardados_se_muestran_separados(self):
+        self.usuario.last_name = "De la Fuente López"
+        form = MiCuentaForm(instance=self.usuario)
+        self.assertEqual(form.initial["apellido_paterno"], "De la Fuente")
+        self.assertEqual(form.initial["apellido_materno"], "López")
 
 class ApellidosSeparadosTest(TestCase):
     datos_adulto = test_inscripcion.InscripcionPublicaSprint2Test.datos_adulto
