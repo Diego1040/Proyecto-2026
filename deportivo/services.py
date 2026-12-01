@@ -49,8 +49,18 @@ def jugadores_del_entrenamiento(entrenamiento):
 def datos_de_cuidado(jugadores):
     jugadores = list(jugadores)
     ids = [j.pk for j in jugadores]
+    vencidas = {
+        (r.jugador_id, r.get_tipo_display(), _descripcion_alerta_lesion(r))
+        for r in ReporteLesion.objects.filter(
+            jugador_id__in=ids,
+            estado=ReporteLesion.Estado.VALIDADO,
+            fecha_fin__lt=timezone.localdate(),
+        )
+    }
     alertas = {}
     for alerta in AlertaSalud.objects.filter(jugador_id__in=ids, activa=True).order_by("created_at"):
+        if (alerta.jugador_id, alerta.tipo, alerta.descripcion) in vencidas:
+            continue
         if alerta.subcategoria:
             titulo = alerta.get_subcategoria_display()
         elif alerta.categoria:
@@ -763,6 +773,20 @@ def crear_reporte_lesion(
 
 
 
+def _descripcion_alerta_lesion(reporte):
+    fecha_fin = (
+        reporte.fecha_fin.strftime("%d/%m/%Y")
+        if reporte.fecha_fin
+        else "Sin fecha de término"
+    )
+    return (
+        f"{reporte.descripcion}\n"
+        f"Tipo de reporte: {reporte.get_tipo_display()}\n"
+        f"Vigencia: {reporte.fecha_inicio.strftime('%d/%m/%Y')} "
+        f"hasta {fecha_fin}"
+    )
+
+
 def _sincronizar_alerta_salud_lesion(reporte):
     """
     Crea o reactiva la alerta de salud de un reporte validado.
@@ -770,23 +794,10 @@ def _sincronizar_alerta_salud_lesion(reporte):
     if reporte.estado != ReporteLesion.Estado.VALIDADO:
         return None
 
-    fecha_fin = (
-        reporte.fecha_fin.strftime("%d/%m/%Y")
-        if reporte.fecha_fin
-        else "Sin fecha de término"
-    )
-
-    descripcion_alerta = (
-        f"{reporte.descripcion}\n"
-        f"Tipo de reporte: {reporte.get_tipo_display()}\n"
-        f"Vigencia: {reporte.fecha_inicio.strftime('%d/%m/%Y')} "
-        f"hasta {fecha_fin}"
-    )
-
     return AlertaSalud.objects.update_or_create(
         jugador=reporte.jugador,
         tipo=reporte.get_tipo_display(),
-        descripcion=descripcion_alerta,
+        descripcion=_descripcion_alerta_lesion(reporte),
         defaults={
             "activa": True,
             "categoria": reporte.categoria_salud,
