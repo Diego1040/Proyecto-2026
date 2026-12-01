@@ -709,14 +709,15 @@ def perfil_apoderado(request):
             correo_anterior = usuario.email
             apoderado = contacto_form.save(commit=False)
             apoderado.save(update_fields=["telefono", "email", "updated_at"])
-            usuario.email = apoderado.email
-            usuario.save(update_fields=["email"])
-            if (
-                jugador is not None and correo_anterior
-                and jugador.email.casefold() == correo_anterior.casefold()
-            ):
-                jugador.email = usuario.email
-                jugador.save(update_fields=["email"])
+            if "email" in contacto_form.changed_data:
+                usuario.email = apoderado.email
+                usuario.save(update_fields=["email"])
+                if (
+                    jugador is not None and correo_anterior
+                    and jugador.email.casefold() == correo_anterior.casefold()
+                ):
+                    jugador.email = usuario.email
+                    jugador.save(update_fields=["email"])
         messages.success(request, "Tus datos de contacto fueron actualizados correctamente.")
         return redirect("panel" if request.resolver_match.url_name == "panel" else "perfil_apoderado")
 

@@ -166,6 +166,22 @@ class HU11WebpayTests(TestCase):
         self.assertEqual(self.cuota.estado, Cuota.Estado.PAGADA)
         self.assertEqual(pago.codigo_respuesta, 0)
 
+    @patch("finanzas.views.obtener_transaccion_webpay")
+    def test_retorno_guarda_tipo_de_tarjeta_y_cuotas(self, obtener_transaccion):
+        pago = self.crear_pago()
+        respuesta = self.respuesta_webpay(pago)
+        respuesta.update(payment_type_code="VC", installments_number=3)
+        obtener_transaccion.return_value.commit.return_value = respuesta
+        self.client.post(reverse("finanzas:retorno_webpay"), {"token_ws": pago.token_ws})
+        pago.refresh_from_db()
+        self.assertEqual(pago.tipo_pago_tarjeta, "VC")
+        self.assertEqual(pago.cuotas_tarjeta, 3)
+        self.assertEqual(pago.detalle_tarjeta, "Crédito en cuotas · 3 cuotas")
+        recibo = self.client.get(reverse("finanzas:comprobante_pago", args=[pago.pk]))
+        self.assertContains(recibo, "Crédito en cuotas · 3 cuotas")
+        pago.tipo_pago_tarjeta = "SI"
+        self.assertEqual(pago.detalle_tarjeta, "3 cuotas sin interés")
+
     # PRUEBA 3: un pago rechazado deja la cuota pendiente.
 
     @patch("finanzas.views.obtener_transaccion_webpay")
@@ -754,3 +770,43 @@ class AvisosCobranzaSeleccionTests(TestCase):
         self.assertIn(self.apoderado_secundario["usuario"].pk, ids_disponibles)
         self.assertNotIn(apoderado_no_autorizado["usuario"].pk, ids_disponibles)
         self.assertNotIn(apoderado_inactivo["usuario"].pk, ids_disponibles)
+
+
+class FiltrosMisCuotasTest(TestCase):
+    def setUp(self):
+        from usuarios.models import Apoderado, ApoderadoJugador, Jugador
+        from django.contrib.auth import get_user_model
+        self.cuenta = get_user_model().objects.create_user(rut="12345678-5", password="Clave.Prueba2026")
+        apoderado = Apoderado.objects.create(
+            usuario=self.cuenta, rut="12345678-5", nombres="Valentina", apellidos="Morales Díaz",
+            telefono="+56911111111", email="valentina@example.com",
+        )
+        self.tomas = Jugador.objects.create(
+            rut="23100001-1", nombres="Tomás", apellidos="Morales", fecha_nacimiento=date(2012, 1, 1), rama="VARONES",
+        )
+        self.sofia = Jugador.objects.create(
+            rut="23100002-K", nombres="Sofía", apellidos="Morales", fecha_nacimiento=date(2014, 1, 1), rama="DAMAS",
+        )
+        for jugador in (self.tomas, self.sofia):
+            ApoderadoJugador.objects.create(apoderado=apoderado, jugador=jugador, parentesco="Madre",
+                                            es_principal=True, puede_gestionar=True)
+        Cuota.objects.create(jugador=self.tomas, concepto="Cuota", periodo=date(2026, 10, 1), monto=15000,
+                             fecha_vencimiento=date(2026, 10, 10))
+        Cuota.objects.create(jugador=self.tomas, concepto="Cuota", periodo=date(2026, 11, 1), monto=15000,
+                             fecha_vencimiento=date(2026, 11, 10), estado=Cuota.Estado.PAGADA)
+        Cuota.objects.create(jugador=self.sofia, concepto="Cuota", periodo=date(2026, 11, 1), monto=15000,
+                             fecha_vencimiento=date(2026, 11, 10))
+        self.client.force_login(self.cuenta)
+        self.url = reverse("finanzas:mis_cuotas")
+
+    def test_filtra_por_jugador_y_estado(self):
+        self.assertEqual(len(self.client.get(self.url).context["cuotas"]), 3)
+        self.assertEqual(len(self.client.get(self.url, {"jugador": self.sofia.pk}).context["cuotas"]), 1)
+        self.assertEqual(len(self.client.get(self.url, {"estado": "PENDIENTE"}).context["cuotas"]), 2)
+        filtradas = self.client.get(self.url, {"jugador": self.tomas.pk, "estado": "PAGADA"}).context["cuotas"]
+        self.assertEqual([c.jugador_id for c in filtradas], [self.tomas.pk])
+
+    def test_filtros_invalidos_se_ignoran(self):
+        respuesta = self.client.get(self.url, {"jugador": "xyz", "estado": "HACKEADO"})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(len(respuesta.context["cuotas"]), 3)

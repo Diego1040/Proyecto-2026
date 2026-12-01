@@ -388,6 +388,18 @@ class InscripcionPublicaSprint2Test(TestCase):
         self.assertEqual(mail.outbox[0].to, ["nuevo@example.com"])
         self.assertNotIn("/activar-cuenta/", mail.outbox[0].body)
 
+    def test_cambiar_solo_telefono_no_toca_correo_de_acceso(self):
+        cuenta = Usuario.objects.create_user(rut="12345678-5", email="acceso@example.com")
+        apoderado = self.apoderado_existente(usuario=cuenta)
+        self.client.force_login(cuenta)
+        self.client.post(reverse("panel"), {
+            "accion": "contacto", "telefono": "+56977778888", "email": apoderado.email,
+        })
+        cuenta.refresh_from_db()
+        apoderado.refresh_from_db()
+        self.assertEqual(apoderado.telefono, "+56 9 7777 8888")
+        self.assertEqual(cuenta.email, "acceso@example.com")
+
     def test_error_al_guardar_cuenta_revierte_contacto_del_apoderado(self):
         cuenta = Usuario.objects.create_user(rut="12345678-5", email="responsable@example.com")
         apoderado = self.apoderado_existente(usuario=cuenta)
