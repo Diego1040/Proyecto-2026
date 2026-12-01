@@ -15,7 +15,7 @@ from .permisos import (
     puede_consultar_sanciones, puede_corregir_sanciones,
     puede_registrar_sanciones, puede_resolver_sanciones,
 )
-from .validators import validar_pdf
+from .validators import validar_fecha_registro, validar_pdf
 
 
 def exigir(condicion):
@@ -268,6 +268,7 @@ def registrar_sancion(*, usuario, jugador, fecha, motivo):
     exigir(puede_registrar_sanciones(usuario))
     sancion = Sancion(jugador=jugador, fecha=fecha, motivo=motivo.strip(), creada_por=usuario, actualizada_por=usuario)
     sancion.full_clean()
+    validar_fecha_registro(sancion.fecha, "fecha")
     sancion.save()
     _evento_privado(sancion, usuario, "REGISTRADA")
     return sancion
@@ -288,6 +289,8 @@ def _guardar_sancion(sancion, usuario, accion, antes, justificacion=""):
     sancion.actualizada_por = usuario
     sancion.actualizada_en = timezone.now()
     sancion.full_clean()
+    if accion == "CORREGIDA":
+        validar_fecha_registro(sancion.fecha, "fecha")
     campos = ("jugador_id", "fecha", "motivo", "resolucion", "estado", "resuelta_por_id", "resuelta_en", "revision", "actualizada_por_id", "actualizada_en")
     # La comparación de revisión también evita escrituras obsoletas en SQLite,
     # donde select_for_update no proporciona un bloqueo de fila.
