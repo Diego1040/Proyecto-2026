@@ -68,6 +68,13 @@
                 </div>
             {% endif %}
 
+            {% if pago.detalle_tarjeta %}
+                <div class="fila">
+                    <span class="etiqueta">Tipo de pago</span>
+                    <strong class="valor">{{ pago.detalle_tarjeta }}</strong>
+                </div>
+            {% endif %}
+
             {% if pago.codigo_autorizacion %}
                 <div class="fila">
                     <span class="etiqueta">Código de autorización</span>

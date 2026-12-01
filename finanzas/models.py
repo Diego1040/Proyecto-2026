@@ -243,6 +243,27 @@ class Pago(models.Model):
         blank=True,
     )
 
+    class TipoPagoTarjeta(models.TextChoices):
+        VD = "VD", "Débito"
+        VP = "VP", "Prepago"
+        VN = "VN", "Crédito sin cuotas"
+        VC = "VC", "Crédito en cuotas"
+        SI = "SI", "3 cuotas sin interés"
+        S2 = "S2", "2 cuotas sin interés"
+        NC = "NC", "Cuotas sin interés"
+
+    tipo_pago_tarjeta = models.CharField(
+        max_length=2,
+        choices=TipoPagoTarjeta.choices,
+        blank=True,
+        default="",
+    )
+
+    cuotas_tarjeta = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+    )
+
     fecha_transaccion = models.DateTimeField(
         null=True,
         blank=True,
@@ -260,6 +281,15 @@ class Pago(models.Model):
                 name="finanzas_un_pago_confirmado_por_cuota",
             ),
         ]
+
+    @property
+    def detalle_tarjeta(self):
+        if not self.tipo_pago_tarjeta:
+            return ""
+        detalle = self.get_tipo_pago_tarjeta_display()
+        if self.tipo_pago_tarjeta in ("VC", "NC") and self.cuotas_tarjeta and self.cuotas_tarjeta > 1:
+            detalle += f" · {self.cuotas_tarjeta} cuotas"
+        return detalle
 
     def __str__(self):
         return (
