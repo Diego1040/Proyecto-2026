@@ -462,6 +462,7 @@ def descargar_comprobante_pdf(request, pago_id):
                     pago.cuota.get_estado_display(),
                 ),
                 ("Referencia", pago.referencia),
+                ("Tipo de pago", pago.detalle_tarjeta),
                 ("Código de autorización", pago.codigo_autorizacion),
             ]
         ),

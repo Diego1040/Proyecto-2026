@@ -179,6 +179,8 @@ class HU11WebpayTests(TestCase):
         self.assertEqual(pago.detalle_tarjeta, "Crédito en cuotas · 3 cuotas")
         recibo = self.client.get(reverse("finanzas:comprobante_pago", args=[pago.pk]))
         self.assertContains(recibo, "Crédito en cuotas · 3 cuotas")
+        pago.tipo_pago_tarjeta = "SI"
+        self.assertEqual(pago.detalle_tarjeta, "3 cuotas sin interés")
 
     # PRUEBA 3: un pago rechazado deja la cuota pendiente.
 

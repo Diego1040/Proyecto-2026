@@ -113,6 +113,7 @@
                 <dt>Monto pagado</dt><dd>${{ pago.monto|floatformat:0 }}</dd>
                 <dt>Medio de pago</dt><dd>{{ pago.get_medio_pago_display }}</dd>
                 {% if pago.referencia %}<dt>Referencia del comprobante</dt><dd>{{ pago.referencia }}</dd>{% endif %}
+                {% if pago.detalle_tarjeta %}<dt>Tipo de pago</dt><dd>{{ pago.detalle_tarjeta }}</dd>{% endif %}
                 {% if pago.codigo_autorizacion %}<dt>Código de autorización</dt><dd>{{ pago.codigo_autorizacion }}</dd>{% endif %}
               </dl>
               <a class="btn gris" href="{% url 'finanzas:comprobante_pago' pago.id %}">Ver comprobante</a>

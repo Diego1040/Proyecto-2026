@@ -287,7 +287,7 @@ class Pago(models.Model):
         if not self.tipo_pago_tarjeta:
             return ""
         detalle = self.get_tipo_pago_tarjeta_display()
-        if self.cuotas_tarjeta and self.cuotas_tarjeta > 1:
+        if self.tipo_pago_tarjeta in ("VC", "NC") and self.cuotas_tarjeta and self.cuotas_tarjeta > 1:
             detalle += f" · {self.cuotas_tarjeta} cuotas"
         return detalle
 
