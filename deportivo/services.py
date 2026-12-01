@@ -43,8 +43,15 @@ def puede_modificar(usuario, entrenamiento):
     return not es_entrenamiento_antiguo(entrenamiento)
 
 def jugadores_del_entrenamiento(entrenamiento):
-    """Devuelve los jugadores que pueden asistir a un entrenamiento."""
-    return (Jugador.objects.filter(categoria_actual=entrenamiento.categoria, estado=Jugador.Estado.ACTIVO).order_by('nombres', 'apellidos'))
+    """Jugadores activos de la categoría y los que ya tienen asistencia en la sesión."""
+    return (
+        Jugador.objects.filter(
+            Q(categoria_actual=entrenamiento.categoria, estado=Jugador.Estado.ACTIVO)
+            | Q(asistencias__entrenamiento=entrenamiento)
+        )
+        .distinct()
+        .order_by("nombres", "apellidos")
+    )
 
 def datos_de_cuidado(jugadores):
     jugadores = list(jugadores)
