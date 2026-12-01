@@ -18,7 +18,7 @@ from .forms import (
 from .services import (
     inscribir_jugador,
     aprobar_solicitud_inscripcion,
-    cambiar_categoria_manual, destinos_excepcion_categoria, reglas_excepcion_categoria,
+    cambiar_categoria_manual, destinos_excepcion_categoria, reglas_excepcion_categoria, tiene_excepcion_manual,
     marcar_solicitud_en_revision,
     obtener_categoria_automatica,
     rechazar_solicitud_inscripcion,
@@ -167,10 +167,11 @@ def categorias_jugadores(request):
         try:
             cambiar_categoria_manual(jugador, nueva_categoria, usuario, motivo)
 
+            tipo = "excepción manual" if tiene_excepcion_manual(jugador) else "vuelve a su categoría por edad"
             messages.success(
                 request,
                 f"{jugador.nombres} {jugador.apellidos} quedó en "
-                f"{nueva_categoria} (excepción manual)."
+                f"{nueva_categoria} ({tipo})."
             )
 
         except ValidationError as error:

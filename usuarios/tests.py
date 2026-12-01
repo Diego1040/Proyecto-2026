@@ -201,7 +201,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 
 from .models import Apoderado, HistorialCategoria, Jugador
-from .services import asignar_categoria_automatica
+from .services import (asignar_categoria_automatica, cambiar_categoria_manual, destinos_excepcion_categoria,
+                       reglas_excepcion_categoria, tiene_excepcion_manual)
 
 
 class ExcepcionCategoriaTest(TestCase):
@@ -235,6 +236,16 @@ class ExcepcionCategoriaTest(TestCase):
         asignar_categoria_automatica(self.jugador)
         self.u17 = Categoria.objects.get(nombre="U17 Varones")
         self.url = reverse("categorias_jugadores")
+
+    def test_puede_volver_a_su_categoria_por_edad(self):
+        u15 = self.jugador.categoria_actual
+        cambiar_categoria_manual(self.jugador, self.u17, self.secretaria, "Sube por rendimiento")
+        self.assertIn(u15, destinos_excepcion_categoria(self.jugador, reglas_excepcion_categoria()))
+        cambiar_categoria_manual(self.jugador, u15, self.secretaria, "Vuelve a su categoría")
+        self.jugador.refresh_from_db()
+        self.assertEqual(self.jugador.categoria_actual, u15)
+        self.assertFalse(tiene_excepcion_manual(self.jugador))
+        self.assertNotIn(u15, destinos_excepcion_categoria(self.jugador, reglas_excepcion_categoria()))
 
     def test_administracion_ve_la_pantalla(self):
         self.client.force_login(self.secretaria)

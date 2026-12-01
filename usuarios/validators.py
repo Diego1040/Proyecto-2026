@@ -258,4 +258,13 @@ def validar_nombre_persona(valor, *, longitud_maxima=50):
         return valor
     if not re.fullmatch(CARACTERES_NOMBRE + rf"{{2,{longitud_maxima}}}", valor):
         raise ValidationError(f"Usa solo letras, espacios, guion o apóstrofe (entre 2 y {longitud_maxima} caracteres).")
+    if len(re.findall(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]", valor)) < 2:
+        raise ValidationError("El nombre debe tener al menos dos letras.")
+    for palabra in re.split(r"[ \-]+", valor):
+        if palabra and not re.search(r"[AEIOUYÁÉÍÓÚÜaeiouyáéíóúü]", palabra):
+            raise ValidationError("Escribe un nombre real: cada palabra debe tener al menos una vocal.")
+    if re.search(r"[b-df-hj-np-tv-xzñ]{5,}", valor.lower()):
+        raise ValidationError("Escribe un nombre real: tiene demasiadas consonantes seguidas.")
+    if re.search(r"(.)\1\1", valor.lower()):
+        raise ValidationError("Escribe un nombre real: no repitas la misma letra tres veces seguidas.")
     return valor

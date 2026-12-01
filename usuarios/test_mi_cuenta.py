@@ -33,7 +33,8 @@ class MiCuentaTests(TestCase):
         self.client.force_login(self.usuario)
         respuesta = self.client.post(self.url, {
             "first_name": "Nombre Nuevo",
-            "last_name": "Apellido Nuevo",
+            "apellido_paterno": "Apellido",
+            "apellido_materno": "Nuevo",
             "email": "nuevo@example.com",
             "telefono": "+56 9 1234 5678",
         })

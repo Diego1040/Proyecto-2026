@@ -43,14 +43,31 @@ def puede_modificar(usuario, entrenamiento):
     return not es_entrenamiento_antiguo(entrenamiento)
 
 def jugadores_del_entrenamiento(entrenamiento):
-    """Devuelve los jugadores que pueden asistir a un entrenamiento."""
-    return (Jugador.objects.filter(categoria_actual=entrenamiento.categoria, estado=Jugador.Estado.ACTIVO).order_by('nombres', 'apellidos'))
+    """Jugadores activos de la categoría y los que ya tienen asistencia en la sesión."""
+    return (
+        Jugador.objects.filter(
+            Q(categoria_actual=entrenamiento.categoria, estado=Jugador.Estado.ACTIVO)
+            | Q(asistencias__entrenamiento=entrenamiento)
+        )
+        .distinct()
+        .order_by("nombres", "apellidos")
+    )
 
 def datos_de_cuidado(jugadores):
     jugadores = list(jugadores)
     ids = [j.pk for j in jugadores]
+    vencidas = {
+        (r.jugador_id, r.get_tipo_display(), _descripcion_alerta_lesion(r))
+        for r in ReporteLesion.objects.filter(
+            jugador_id__in=ids,
+            estado=ReporteLesion.Estado.VALIDADO,
+            fecha_fin__lt=timezone.localdate(),
+        )
+    }
     alertas = {}
     for alerta in AlertaSalud.objects.filter(jugador_id__in=ids, activa=True).order_by("created_at"):
+        if (alerta.jugador_id, alerta.tipo, alerta.descripcion) in vencidas:
+            continue
         if alerta.subcategoria:
             titulo = alerta.get_subcategoria_display()
         elif alerta.categoria:
@@ -522,7 +539,7 @@ def candidatos_nomina(categoria):
         {
             "jugador": j,
             "asistencia": asistencia_reciente(j),
-            "restriccion": restricciones.get(j.pk),
+            "restricciones": restricciones.get(j.pk, []),
             "bloqueado_morosidad": j.pk in morosos_ids,
         }
         for j in jugadores
@@ -763,6 +780,20 @@ def crear_reporte_lesion(
 
 
 
+def _descripcion_alerta_lesion(reporte):
+    fecha_fin = (
+        reporte.fecha_fin.strftime("%d/%m/%Y")
+        if reporte.fecha_fin
+        else "Sin fecha de término"
+    )
+    return (
+        f"{reporte.descripcion}\n"
+        f"Tipo de reporte: {reporte.get_tipo_display()}\n"
+        f"Vigencia: {reporte.fecha_inicio.strftime('%d/%m/%Y')} "
+        f"hasta {fecha_fin}"
+    )
+
+
 def _sincronizar_alerta_salud_lesion(reporte):
     """
     Crea o reactiva la alerta de salud de un reporte validado.
@@ -770,23 +801,10 @@ def _sincronizar_alerta_salud_lesion(reporte):
     if reporte.estado != ReporteLesion.Estado.VALIDADO:
         return None
 
-    fecha_fin = (
-        reporte.fecha_fin.strftime("%d/%m/%Y")
-        if reporte.fecha_fin
-        else "Sin fecha de término"
-    )
-
-    descripcion_alerta = (
-        f"{reporte.descripcion}\n"
-        f"Tipo de reporte: {reporte.get_tipo_display()}\n"
-        f"Vigencia: {reporte.fecha_inicio.strftime('%d/%m/%Y')} "
-        f"hasta {fecha_fin}"
-    )
-
     return AlertaSalud.objects.update_or_create(
         jugador=reporte.jugador,
         tipo=reporte.get_tipo_display(),
-        descripcion=descripcion_alerta,
+        descripcion=_descripcion_alerta_lesion(reporte),
         defaults={
             "activa": True,
             "categoria": reporte.categoria_salud,
@@ -831,7 +849,7 @@ def revisar_reporte_lesion(*, usuario, reporte, decision, comentario=""):
  
  
 def restricciones_vigentes(jugadores, hoy=None):
-    """{jugador_id: reporte} con las lesiones VALIDADAS que siguen vigentes hoy."""
+    """{jugador_id: [reportes]} con las lesiones VALIDADAS que siguen vigentes hoy."""
     if hoy is None:
         hoy = timezone.localdate()
  
@@ -845,5 +863,8 @@ def restricciones_vigentes(jugadores, hoy=None):
         .filter(Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=hoy))
         .order_by("fecha_inicio")
     )
-    return {r.jugador_id: r for r in vigentes}
+    por_jugador = {}
+    for reporte in vigentes:
+        por_jugador.setdefault(reporte.jugador_id, []).append(reporte)
+    return por_jugador
 # HU-08 FIN
