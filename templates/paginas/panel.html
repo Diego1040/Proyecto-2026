@@ -37,6 +37,9 @@
     {% if es_administracion %}
       <section class="grupo-tareas">
         <h2>Gestión de jugadores</h2>
+        {% if perms.usuarios.view_periodoinactividad or perms.usuarios.change_periodoinactividad %}
+          {% include "componentes/acceso.html" with destino="gestion_inactividad" titulo="Gestión de inactividad" descripcion="Registrar recesos, reincorporaciones y consultar el historial." %}
+        {% endif %}
 
         {% if perms.usuarios.view_usuario %}
         {% include "componentes/acceso.html" with destino="gestion_usuarios" titulo="Gestionar usuarios y cuentas" descripcion="Consultar, buscar y revisar los perfiles de los usuarios." %}

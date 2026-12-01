@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block titulo %}Inactividad de {{ jugador.nombres }} {{ jugador.apellidos }} — Ayllu Basket{% endblock %}
+{% block contenido %}
+<main class="tablero wrap">
+  <a class="enlace-area" href="{% url 'gestion_inactividad' %}">Volver a gestión de inactividad</a>
+  <h1>{{ jugador.nombres }} {{ jugador.apellidos }}</h1>
+  <p>{{ jugador.rut }} · {{ jugador.get_estado_display }}</p>
+  <div class="grupos-tareas">
+    {% if puede_operar %}
+    <section class="grupo-tareas">
+      <h2>{% if abierto %}Registrar reincorporación{% else %}Registrar inactividad{% endif %}</h2>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="{{ accion }}">
+        <input type="hidden" name="periodo" value="{{ abierto.pk|default:'' }}">
+        {{ form.non_field_errors }}
+        {% for campo in form %}
+          <div class="campo">{{ campo.label_tag }} {{ campo }} {{ campo.errors }}</div>
+        {% endfor %}
+        <button class="boton" type="submit">{% if abierto %}Guardar reincorporación{% else %}Guardar período{% endif %}</button>
+      </form>
+    </section>
+    {% endif %}
+    <section class="grupo-tareas">
+      <h2>Historial de períodos</h2>
+      {% for periodo in periodos %}
+        <article>
+          <h3>{{ periodo.get_motivo_display }} · {{ periodo.fecha_inicio|date:"d/m/Y" }}</h3>
+          <p>Registrado por {{ periodo.registrado_por|default:"Sin registro" }}</p>
+          {% if periodo.observaciones %}<p>{{ periodo.observaciones|linebreaksbr }}</p>{% endif %}
+          {% if periodo.fecha_reactivacion %}
+            <p>Reincorporación el {{ periodo.fecha_reactivacion|date:"d/m/Y" }} · {{ periodo.reactivado_por|default:"Sin registro" }}</p>
+          {% else %}<p>Período abierto</p>{% endif %}
+        </article>
+      {% empty %}<p>Sin períodos registrados.</p>{% endfor %}
+    </section>
+  </div>
+</main>
+{% endblock %}
