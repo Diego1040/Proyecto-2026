@@ -109,15 +109,15 @@
         <span class="pill no">No habilitado para nómina</span>
       {% endif %}
 
-      {% if c.restriccion %}
+      {% for restriccion in c.restricciones %}
         <br>
-        <span class="pill esp">
-          {{ c.restriccion.get_tipo_display }}
-          {% if c.restriccion.fecha_fin %}
-            hasta {{ c.restriccion.fecha_fin|date:"d/m" }}
+        <span class="pill esp" title="{{ restriccion.descripcion }}">
+          {{ restriccion.get_tipo_display }}: {{ restriccion.descripcion|truncatechars:40 }}
+          {% if restriccion.fecha_fin %}
+            hasta {{ restriccion.fecha_fin|date:"d/m" }}
           {% endif %}
         </span>
-      {% endif %}
+      {% endfor %}
     </span>
 
     {% if c.asistencia is None %}

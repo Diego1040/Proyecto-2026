@@ -522,7 +522,7 @@ def candidatos_nomina(categoria):
         {
             "jugador": j,
             "asistencia": asistencia_reciente(j),
-            "restriccion": restricciones.get(j.pk),
+            "restricciones": restricciones.get(j.pk, []),
             "bloqueado_morosidad": j.pk in morosos_ids,
         }
         for j in jugadores
@@ -831,7 +831,7 @@ def revisar_reporte_lesion(*, usuario, reporte, decision, comentario=""):
  
  
 def restricciones_vigentes(jugadores, hoy=None):
-    """{jugador_id: reporte} con las lesiones VALIDADAS que siguen vigentes hoy."""
+    """{jugador_id: [reportes]} con las lesiones VALIDADAS que siguen vigentes hoy."""
     if hoy is None:
         hoy = timezone.localdate()
  
@@ -845,5 +845,8 @@ def restricciones_vigentes(jugadores, hoy=None):
         .filter(Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=hoy))
         .order_by("fecha_inicio")
     )
-    return {r.jugador_id: r for r in vigentes}
+    por_jugador = {}
+    for reporte in vigentes:
+        por_jugador.setdefault(reporte.jugador_id, []).append(reporte)
+    return por_jugador
 # HU-08 FIN
