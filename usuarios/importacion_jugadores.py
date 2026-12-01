@@ -19,8 +19,8 @@ from openpyxl.utils.datetime import CALENDAR_WINDOWS_1900, from_excel
 from openpyxl.utils.exceptions import InvalidFileException
 
 from .models import Apoderado, Jugador, Usuario
-from .services import asignar_categoria_automatica, obtener_categoria_automatica
-from .validators import normalizar_rut, validar_rut
+from .services import asignar_categoria_automatica, calcular_edad, obtener_categoria_automatica
+from .validators import EDAD_MAXIMA_JUGADOR, EDAD_MINIMA_JUGADOR, normalizar_rut, validar_nombre_persona, validar_rut
 
 
 ENCABEZADOS = (
@@ -226,7 +226,7 @@ def _indice_existentes(modelo):
     return indice
 
 
-def _normalizar_fila(resultado, valores, politica, epoch, fecha_referencia):
+def _normalizar_fila(resultado, valores, politica, epoch, fecha_edad):
     datos = resultado.normalizados
     for columna, campo in (("NOMBRES", "nombres"), ("APELLIDOS", "apellidos")):
         valor = valores[columna]
@@ -237,7 +237,10 @@ def _normalizar_fila(resultado, valores, politica, epoch, fecha_referencia):
             resultado.agregar(campo.upper() + "_INVALIDO", f"{columna} debe ser texto.", "REVISION")
         else:
             try:
-                Jugador._meta.get_field(campo).clean(datos[campo], None)
+                limite = Jugador._meta.get_field(campo).max_length if campo == "apellidos" else 50
+                datos[campo] = validar_nombre_persona(datos[campo], longitud_maxima=limite)
+                if not any(letra.isalpha() for letra in datos[campo]):
+                    raise ValidationError("Debe incluir al menos una letra.")
             except ValidationError as error:
                 resultado.agregar(campo.upper() + "_INVALIDO", f"{columna}: {'; '.join(error.messages)}", "REVISION")
 
@@ -247,8 +250,13 @@ def _normalizar_fila(resultado, valores, politica, epoch, fecha_referencia):
     else:
         try:
             nacimiento = normalizar_fecha_excel(valores["F.N"], epoch)
-            if nacimiento > fecha_referencia:
-                raise ValueError("La fecha de nacimiento no puede estar en el futuro.")
+            if nacimiento > fecha_edad:
+                raise ValueError("La fecha de nacimiento es futura o posterior a la temporada seleccionada.")
+            edad = calcular_edad(nacimiento, fecha_edad)
+            if not EDAD_MINIMA_JUGADOR <= edad <= EDAD_MAXIMA_JUGADOR:
+                raise ValueError(
+                    f"La edad en la temporada debe estar entre {EDAD_MINIMA_JUGADOR} y {EDAD_MAXIMA_JUGADOR} años."
+                )
             datos["fecha_nacimiento"] = nacimiento
         except (ValueError, TypeError, OverflowError) as error:
             resultado.agregar("FECHA_INVALIDA", str(error), "REVISION")
@@ -437,6 +445,7 @@ def validar_archivo_jugadores(archivo, *, temporada, politica=None, fecha_refere
         raise ErrorArchivoJugadores("Indique una temporada válida entre 1 y 9999.")
     politica = politica or PoliticaImportacion()
     fecha_referencia = fecha_referencia or timezone.localdate()
+    fecha_edad = min(fecha_referencia, date(temporada, 12, 31))
     encabezados, epoch, leidas = _leer_xlsx(archivo)
     indices = {modelo.__name__: _indice_existentes(modelo) for modelo in (Jugador, Apoderado, Usuario)}
     resultados, ruts = [], defaultdict(list)
@@ -454,7 +463,7 @@ def validar_archivo_jugadores(archivo, *, temporada, politica=None, fecha_refere
                 continue
             valores[columna] = None
             resultado.agregar("CELDA_NO_LITERAL", f"{columna} contiene fórmula o error Excel; no se evalúa.", "REVISION")
-        _normalizar_fila(resultado, valores, politica, epoch, fecha_referencia)
+        _normalizar_fila(resultado, valores, politica, epoch, fecha_edad)
         categoria = _calcular_categoria(resultado, valores, temporada, fecha_referencia)
         _preparar_contacto(resultado, categoria)
         _comparar_existentes(resultado, indices, categoria)

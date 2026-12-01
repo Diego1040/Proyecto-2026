@@ -184,6 +184,45 @@ class ImportacionJugadoresWebTest(TestCase):
         with (carpeta / "entrada.xlsx").open("rb") as archivo:
             self.assertEqual(temporales.huella_archivo(archivo), proceso["hash"])
 
+    def test_celdas_invalidas_se_escapan_y_solo_se_importa_la_fila_valida(self):
+        etiqueta = "<script>demo</script>"
+        self.subir([
+            fila_base(NOMBRES=" María José ", APELLIDOS="D'Ávila Ríos-Díaz"),
+            fila_base(RUT="22222222-2", NOMBRES=etiqueta, APELLIDOS="Demo!"),
+            fila_base(RUT="33333333-3", **{"F.N": "1000-01-01", "CAT.": "T/C"}),
+            fila_base(RUT="44444444-4", **{"F.N": "3000-01-01"}),
+        ])
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, "&lt;script&gt;demo&lt;/script&gt;")
+        self.assertNotContains(respuesta, etiqueta)
+        self.assertEqual(self.proceso()["resumen"]["revisión"], 3)
+        libro = load_workbook(BytesIO(self.descargar()), read_only=True)
+        self.addCleanup(libro.close)
+        revision = {fila[0]: fila for fila in list(libro["Revision"].values)[1:]}
+        self.assertEqual(set(revision), {3, 4, 5})
+        self.assertEqual(revision[3][2:4], (etiqueta, "Demo!"))
+        with (temporales.directorio(self.proceso()["id"]) / "entrada.xlsx").open("rb") as entrada:
+            original = load_workbook(entrada, read_only=True)
+            self.assertEqual(original.active["B2"].value, " María José ")
+            original.close()
+        for campo in ("NOMBRES", "APELLIDOS"):
+            self.assertIn(f"{campo}: Usa solo letras", revision[3][-1])
+        self.assertIn("edad en la temporada", revision[4][-1])
+        self.assertIn("fecha de nacimiento es futura", revision[5][-1])
+        self.confirmar()
+        jugador = Jugador.objects.get()
+        self.assertEqual((jugador.nombres, jugador.apellidos), ("María José", "D'Ávila Ríos-Díaz"))
+
+    def test_edad_maxima_se_evalua_en_la_temporada_historica(self):
+        call_command("cargar_categorias", temporada=2015, verbosity=0)
+        self.subir([
+            fila_base(**{"F.N": date(1955, 1, 1), "CAT.": "T/C"}),
+            fila_base(RUT="22222222-2", **{"F.N": date(1954, 12, 31), "CAT.": "T/C"}),
+        ], temporada=2015)
+        self.assertEqual(self.proceso()["resumen"]["revisión"], 1)
+        self.confirmar()
+        self.assertEqual(Jugador.objects.get().fecha_nacimiento, date(1955, 1, 1))
+
     def test_vista_previa_y_reporte_reutilizan_errores_y_pendientes_del_motor(self):
         self.subir([
             fila_base(CONTACTO="=1+1"), fila_base(RUT=None),
