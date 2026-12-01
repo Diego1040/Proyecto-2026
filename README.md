@@ -49,10 +49,13 @@ python manage.py migrate
 python manage.py cargar_categorias          # 11 categorías de la temporada
 python manage.py configurar_tesoreria       # grupo y permisos de Tesorería
 python manage.py configurar_institucional   # grupos Secretaría y Comité de Disciplina
+python manage.py configurar_inactividad     # permisos de Gestión de inactividad para Administración
 python manage.py createsuperuser            # se inicia sesión con RUT (ej. 11111111-1)
 ```
 
 Los roles (Administración, Tesorería, Entrenador, Secretaría, Comité de Disciplina) se asignan como grupos desde `/admin/`.
+
+En una instalación existente, ejecuta `python manage.py configurar_inactividad` después de migrar y de tener creado el grupo Administración. El comando se puede repetir y concede consulta, alta y reincorporación en **Mi panel → Gestión de inactividad**.
 
 ## Uso
 

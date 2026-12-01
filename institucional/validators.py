@@ -1,11 +1,27 @@
 import hashlib
+from datetime import date
 from io import BytesIO
 from pathlib import PurePath
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
+
+from ayllubasket.fechas import INICIO_CLUB
+
+
+# La normativa puede proceder de un archivo anterior a la fundación del club.
+FECHA_MINIMA_DOCUMENTO = date(1800, 1, 1)
+
+
+def validar_fecha_registro(fecha, campo, minima=INICIO_CLUB, maxima=None):
+    if not isinstance(fecha, date):
+        return  # DateField informa los valores ausentes o con formato inválido.
+    maxima = maxima or timezone.localdate()
+    if not minima <= fecha <= maxima:
+        raise ValidationError({campo: f"Indica una fecha entre {minima:%d/%m/%Y} y {maxima:%d/%m/%Y}."})
 
 
 def validar_pdf(archivo):

@@ -9,6 +9,7 @@ from unittest.mock import patch
 from django.apps import apps
 from django.core import mail
 from django.core.exceptions import ValidationError
+from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
@@ -339,9 +340,10 @@ class ImportacionJugadoresTest(TestCase):
 
     def test_validar_no_modifica_conteos_datos_historial_excepciones_ni_asignaciones(self):
         actor = Usuario.objects.create_user(rut="22222222-2")
+        actor.groups.add(Group.objects.get_or_create(name="Administración")[0])
         jugador = self.crear_jugador(categoria_actual=None)
         asignar_categoria_automatica(jugador, temporada=2026)
-        cambiar_categoria_manual(jugador, Categoria.objects.get(nombre="U15 Varones"), actor, "Excepción autorizada existente")
+        cambiar_categoria_manual(jugador, Categoria.objects.get(nombre="Todo Competidor Varones"), actor, "Excepción autorizada existente")
         apoderado = Apoderado.objects.create(rut="33333333-3", nombres="Tutor", apellidos="Existente", telefono="+56987654321")
         ApoderadoJugador.objects.create(apoderado=apoderado, jugador=jugador, parentesco="Tutor", es_principal=True)
         SolicitudInscripcion.objects.create(jugador=jugador, procedencia="INDEPENDIENTE", consentimiento=True)
@@ -373,7 +375,7 @@ class ImportacionJugadoresTest(TestCase):
         self.assertEqual(primera, segunda)
         self.assertIn("EXCEPCION_MANUAL", str(antes["usuarios.HistorialCategoria"]["datos"]))
         jugador.refresh_from_db()
-        self.assertEqual(jugador.categoria_actual.nombre, "U15 Varones")
+        self.assertEqual(jugador.categoria_actual.nombre, "Todo Competidor Varones")
 
     def importar(self, filas):
         return importar_archivo_jugadores(libro_xlsx(filas), temporada=2026, fecha_referencia=REFERENCIA)

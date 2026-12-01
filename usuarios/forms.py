@@ -3,7 +3,6 @@ from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from .models import Usuario
 
 from django import forms
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from datetime import timedelta
@@ -11,6 +10,7 @@ from datetime import timedelta
 from .models import (Apoderado, Jugador, CategoriaAlertaSalud, SubcategoriaAlertaSalud, TemporalidadAlertaSalud, SUBCATEGORIAS_SALUD_POR_CATEGORIA)
 from .services import calcular_edad, obtener_parentesco_inicial
 from .validators import (
+    EDAD_MAXIMA_JUGADOR, EDAD_MINIMA_JUGADOR,
     ERROR_IDENTIDAD_INSCRIPCION, normalizar_rut, validar_identidad_perfil,
     validar_relacion_apoderado_jugador, validar_reutilizacion_apoderado, validar_rut,
     ATRIBUTOS_TELEFONO,
@@ -68,10 +68,6 @@ ATRIBUTOS_RUT = {
     "autocomplete": "off",
     "maxlength": "12",
 }
-
-EDAD_MINIMA_JUGADOR = getattr(settings, "AYLLU_EDAD_MINIMA_JUGADOR", 4)
-EDAD_MAXIMA_JUGADOR = getattr(settings, "AYLLU_EDAD_MAXIMA_JUGADOR", 60)
-
 
 def restar_anios(fecha, anios):
     try:

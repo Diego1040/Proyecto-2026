@@ -2,6 +2,7 @@ from django.urls import path
 from django.views.generic import TemplateView
 
 from . import views, views_importacion_jugadores
+from . import views_inactividad
 from . import views_gestion_usuarios
 from . import views_mi_cuenta
 
@@ -9,6 +10,8 @@ urlpatterns = [
     path("", views.inicio, name="inicio"),
     path("panel/", views.panel, name="panel"),
     path("cuenta/datos/", views_mi_cuenta.editar_mi_cuenta, name="editar_mi_cuenta"),
+    path("administracion/inactividad/", views_inactividad.listado, name="gestion_inactividad"),
+    path("administracion/inactividad/<int:pk>/", views_inactividad.detalle, name="inactividad_jugador"),
     path("administracion/usuarios/", views_gestion_usuarios.listado_usuarios, name="gestion_usuarios"),
     path("administracion/usuarios/<int:pk>/estado/", views_gestion_usuarios.cambiar_estado_usuario, name="cambiar_estado_usuario"),
     path("administracion/usuarios/<int:pk>/", views_gestion_usuarios.detalle_usuario, name="detalle_usuario"),
