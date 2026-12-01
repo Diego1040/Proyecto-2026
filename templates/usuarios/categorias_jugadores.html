@@ -51,7 +51,7 @@ h2{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:1.3rem;text-tra
             {% if fila.es_excepcion %}
               <span class="pill esp">Excepción manual</span>
             {% endif %}
-            <button type="button" class="btn gris chico" data-abrir>Cambiar</button>
+            {% if fila.destinos %}<button type="button" class="btn gris chico" data-abrir>Cambiar</button>{% else %}<small>Sin ascensos disponibles</small>{% endif %}
           </span>
         </div>
 
@@ -61,13 +61,14 @@ h2{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:1.3rem;text-tra
           <p class="nota">Por año de nacimiento le corresponde {{ fila.calculada }}.</p>
         {% endif %}
 
+        {% if fila.destinos %}
         <form method="post" class="cambio oculto">
           {% csrf_token %}
           <input type="hidden" name="jugador_id" value="{{ jugador.pk }}">
           <label class="campo">Nueva categoría
             <select name="categoria_id" required>
-              {% for categoria in categorias %}
-                <option value="{{ categoria.pk }}" {% if categoria == jugador.categoria_actual %}selected{% endif %}>{{ categoria }}</option>
+              {% for categoria in fila.destinos %}
+                <option value="{{ categoria.pk }}">{{ categoria }}</option>
               {% endfor %}
             </select>
           </label>
@@ -79,6 +80,7 @@ h2{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:1.3rem;text-tra
             <button type="button" class="btn gris chico" data-cerrar>Cancelar</button>
           </div>
         </form>
+        {% endif %}
       </div>
       {% endwith %}
     {% empty %}

@@ -2,6 +2,7 @@
 from datetime import date
 
 from django.core.exceptions import ValidationError
+from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import TestCase
@@ -222,12 +223,13 @@ class CategoriasFundacionTest(TestCase):
         self.assertEqual(len(originales), 2)
         self.assertFalse(Categoria.objects.filter(nombre__startswith="T/C").exists())
 
-    def test_excepcion_adulta_se_conserva_con_nuevos_campos_de_contacto(self):
+    def test_ascenso_se_conserva_con_nuevos_campos_de_contacto(self):
         call_command("cargar_categorias", temporada=2026, verbosity=0)
         usuario = Usuario.objects.create_user(rut="22222222-2")
+        usuario.groups.add(Group.objects.get_or_create(name="Administración")[0])
         jugador = Jugador.objects.create(
             rut="11111111-1", nombres="Alex", apellidos="Jugador",
-            fecha_nacimiento=date(1990, 3, 10), rama=Jugador.Rama.VARONES,
+            fecha_nacimiento=date(2012, 3, 10), rama=Jugador.Rama.VARONES,
             email="adulto@example.com", nombre_contacto_emergencia="Contacto",
             telefono_contacto_emergencia="+56911111111",
         )

@@ -18,7 +18,7 @@ from .forms import (
 from .services import (
     inscribir_jugador,
     aprobar_solicitud_inscripcion,
-    cambiar_categoria_manual,
+    cambiar_categoria_manual, destinos_excepcion_categoria, reglas_excepcion_categoria,
     marcar_solicitud_en_revision,
     obtener_categoria_automatica,
     rechazar_solicitud_inscripcion,
@@ -164,30 +164,8 @@ def categorias_jugadores(request):
         )
         motivo = request.POST.get("motivo", "")
 
-        categoria_anterior = jugador.categoria_actual
-
         try:
-            with transaction.atomic():
-                cambiar_categoria_manual(
-                    jugador,
-                    nueva_categoria,
-                    usuario,
-                    motivo,
-                )
-                registrar_auditoria(
-                    usuario=usuario,
-                    accion="CATEGORIA_EXCEPCION_MANUAL",
-                    entidad="Jugador",
-                    entidad_id=jugador.pk,
-                    detalle={
-                        "categoria_anterior": (
-                            str(categoria_anterior)
-                            if categoria_anterior else None
-                        ),
-                        "categoria_nueva": str(nueva_categoria),
-                        "motivo": motivo.strip(),
-                    },
-                )
+            cambiar_categoria_manual(jugador, nueva_categoria, usuario, motivo)
 
             messages.success(
                 request,
@@ -221,6 +199,7 @@ def categorias_jugadores(request):
         )
 
     filas = []
+    reglas = reglas_excepcion_categoria()
 
     for jugador in jugadores:
 
@@ -238,6 +217,7 @@ def categorias_jugadores(request):
         filas.append({
             "jugador": jugador,
             "calculada": calculada,
+            "destinos": destinos_excepcion_categoria(jugador, reglas),
             "es_excepcion": (
                 ultimo is not None
                 and ultimo.tipo_cambio
@@ -245,8 +225,6 @@ def categorias_jugadores(request):
             ),
             "motivo_excepcion": ultimo.motivo if ultimo else "",
         })
-
-    categorias = Categoria.objects.filter(activa=True).order_by("orden")
 
     cambios_recientes = (
         HistorialCategoria.objects
@@ -265,7 +243,6 @@ def categorias_jugadores(request):
         "usuarios/categorias_jugadores.html",
         {
             "filas": filas,
-            "categorias": categorias,
             "cambios_recientes": cambios_recientes,
             "busqueda": busqueda,
         },

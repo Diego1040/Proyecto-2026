@@ -247,6 +247,37 @@ class ExcepcionCategoriaTest(TestCase):
         respuesta = self.client.get(self.url)
         self.assertRedirects(respuesta, reverse("panel"), fetch_redirect_response=False)
 
+    def test_rechaza_descenso_y_cruce_de_rama_incluso_por_post(self):
+        self.client.force_login(self.secretaria)
+        historial = self.jugador.historial_categorias.count()
+        for nombre in ("U7 Mixto", "U17 Damas", "U15 Varones"):
+            with self.subTest(nombre=nombre):
+                destino = Categoria.objects.get(nombre=nombre)
+                respuesta = self.client.post(self.url, {
+                    "jugador_id": self.jugador.pk, "categoria_id": destino.pk, "motivo": "Prueba",
+                }, follow=True)
+                self.assertContains(respuesta, "Solo se permite ascender")
+                self.jugador.refresh_from_db()
+                self.assertEqual(self.jugador.categoria_actual.nombre, "U15 Varones")
+                self.assertEqual(self.jugador.historial_categorias.count(), historial)
+                self.assertNotContains(respuesta, f'<option value="{destino.pk}">')
+
+    def test_mixta_asciende_a_mixta_y_despues_a_su_rama(self):
+        from django.utils import timezone
+        self.jugador.fecha_nacimiento = date(timezone.localdate().year - 7, 1, 1)
+        self.jugador.rama = Jugador.Rama.DAMAS
+        self.jugador.save()
+        asignar_categoria_automatica(self.jugador)
+        self.client.force_login(self.secretaria)
+        for nombre in ("U11 Mixto", "U13 Damas"):
+            respuesta = self.client.get(self.url)
+            self.assertNotContains(respuesta, f'<option value="{self.u17.pk}">')
+            destino = Categoria.objects.get(nombre=nombre)
+            self.assertContains(respuesta, f'<option value="{destino.pk}">')
+            self.client.post(self.url, {"jugador_id": self.jugador.pk, "categoria_id": destino.pk, "motivo": "Ascenso"})
+            self.jugador.refresh_from_db()
+            self.assertEqual(self.jugador.categoria_actual, destino)
+
     def test_excepcion_exige_motivo(self):
         self.client.force_login(self.secretaria)
         self.client.post(self.url, {
