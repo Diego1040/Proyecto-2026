@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titulo %}Gestión de inactividad — Ayllu Basket{% endblock %}
+{% block contenido %}
+<main class="tablero wrap">
+  <p class="rotulo">Administración</p>
+  <h1>Gestión de inactividad</h1>
+  <section class="grupo-tareas">
+    <form method="get">
+      <label for="busqueda">Buscar por nombre, apellido o RUT</label>
+      <input id="busqueda" type="search" name="q" value="{{ busqueda }}">
+      <button class="boton" type="submit">Buscar</button>
+    </form>
+    {% for jugador in pagina %}
+      <a class="acceso-tarea" href="{% url 'inactividad_jugador' jugador.pk %}">
+        <span><strong>{{ jugador.nombres }} {{ jugador.apellidos }}</strong>
+        <small>{{ jugador.rut }} · {{ jugador.get_estado_display }}</small></span>
+        <span aria-hidden="true">→</span>
+      </a>
+    {% empty %}<p>No se encontraron jugadores.</p>{% endfor %}
+    {% if pagina.has_other_pages %}
+      <nav aria-label="Páginas de jugadores">
+        {% if pagina.has_previous %}<a href="?q={{ busqueda|urlencode }}&amp;page={{ pagina.previous_page_number }}">Anterior</a>{% endif %}
+        Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}
+        {% if pagina.has_next %}<a href="?q={{ busqueda|urlencode }}&amp;page={{ pagina.next_page_number }}">Siguiente</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

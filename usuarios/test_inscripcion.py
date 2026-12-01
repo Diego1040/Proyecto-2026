@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.contrib.auth.models import AnonymousUser, Group
 from django.core import mail
 from django.core.exceptions import ValidationError
+from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.db import transaction
 from django.test import Client, TestCase
@@ -457,11 +458,12 @@ class InscripcionPublicaSprint2Test(TestCase):
 
     def test_crear_solicitud_preserva_excepcion_manual(self):
         from .services import cambiar_categoria_manual
-        formulario = InscripcionJugadorForm(self.datos_adulto())
+        formulario = InscripcionJugadorForm(self.datos_menor())
         self.assertTrue(formulario.is_valid())
         solicitud = inscribir_jugador(datos=formulario.cleaned_data)
         jugador = solicitud.jugador
         actor = Usuario.objects.create_user(rut="20347119-K")
+        actor.groups.add(Group.objects.get_or_create(name="Administración")[0])
         categoria = Categoria.objects.get(nombre="U17 Varones")
         cambiar_categoria_manual(jugador, categoria, actor, "Autorización deportiva")
         historial = list(jugador.historial_categorias.order_by("pk").values())

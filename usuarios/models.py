@@ -6,6 +6,8 @@ from datetime import date
 from django.db import models, transaction
 from django.utils import timezone
 
+from ayllubasket.fechas import INICIO_CLUB
+
 from .validators import (
     normalizar_rut,
     validar_identidad_perfil,
@@ -1083,6 +1085,16 @@ class PeriodoInactividad(models.Model):
         errores = {}
 
         hoy = timezone.localdate()
+
+        if self.jugador_id and self.fecha_inicio:
+            limite = max(INICIO_CLUB, self.jugador.fecha_nacimiento)
+            if self.fecha_inicio < limite:
+                # Un inicio histórico de solo lectura no impide cerrar el período.
+                mismo_inicio = self.pk and type(self).objects.filter(pk=self.pk, fecha_inicio=self.fecha_inicio).exists()
+                if not mismo_inicio:
+                    errores["fecha_inicio"] = f"El inicio debe ser el {limite:%d/%m/%Y} o posterior."
+            if self.fecha_reactivacion and self.fecha_reactivacion < limite:
+                errores["fecha_reactivacion"] = f"La reincorporación debe ser el {limite:%d/%m/%Y} o posterior."
 
         if self.fecha_inicio and self.fecha_inicio > hoy:
             errores["fecha_inicio"] = (

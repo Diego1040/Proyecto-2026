@@ -1,6 +1,11 @@
 import re
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
+
+
+EDAD_MINIMA_JUGADOR = getattr(settings, "AYLLU_EDAD_MINIMA_JUGADOR", 4)
+EDAD_MAXIMA_JUGADOR = getattr(settings, "AYLLU_EDAD_MAXIMA_JUGADOR", 60)
 
 
 # Atributos del campo RUT para el navegador: static/js/rut.js lo formatea
@@ -244,13 +249,13 @@ class ContrasenaRobustaValidator:
     def get_help_text(self):
         return "Debe incluir mayúscula, minúscula, número y símbolo."
 
-ERROR_NOMBRE = "Usa solo letras, espacios, guion o apóstrofe (entre 2 y 50 caracteres)."
-PATRON_NOMBRE_HTML = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' \-]{2,50}"
+CARACTERES_NOMBRE = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' \-]"
+PATRON_NOMBRE_HTML = CARACTERES_NOMBRE + "{2,50}"
 
-def validar_nombre_persona(valor):
+def validar_nombre_persona(valor, *, longitud_maxima=50):
     valor = " ".join((valor or "").split())
     if not valor:
         return valor
-    if not re.fullmatch(PATRON_NOMBRE_HTML, valor):
-        raise ValidationError(ERROR_NOMBRE)
+    if not re.fullmatch(CARACTERES_NOMBRE + rf"{{2,{longitud_maxima}}}", valor):
+        raise ValidationError(f"Usa solo letras, espacios, guion o apóstrofe (entre 2 y {longitud_maxima} caracteres).")
     return valor

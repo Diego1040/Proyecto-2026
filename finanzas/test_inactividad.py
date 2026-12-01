@@ -3,6 +3,7 @@ from decimal import Decimal
 from io import StringIO
 
 from django.contrib.auth.models import Permission
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
@@ -32,7 +33,7 @@ class CongelacionCuotasTests(TestCase):
         operador.user_permissions.add(Permission.objects.get(
             content_type__app_label="usuarios", codename="view_periodoinactividad",
         ))
-        self.assertContains(self.client.get(reverse("inicio")), recesos)
+        self.assertContains(self.client.get(reverse("inicio")), reverse("gestion_inactividad"))
         self.assertEqual(self.client.get(recesos).status_code, 200)
         self.assertEqual(self.client.get(cuentas).status_code, 403)
 
@@ -40,6 +41,24 @@ class CongelacionCuotasTests(TestCase):
         operador.save(update_fields=["is_active"])
         self.assertRedirects(self.client.get(recesos), reverse("admin:login", query={"next": recesos}))
         self.assertNotContains(self.client.get(reverse("inicio")), recesos)
+
+    def test_inicio_extremo_se_rechaza_sin_congelar_al_jugador(self):
+        for fecha in (date(1000, 1, 1), date(2013, 12, 31)):
+            with self.subTest(fecha=fecha), self.assertRaises(ValidationError) as error:
+                PeriodoInactividad.objects.create(jugador=self.jugador, motivo="LESION", fecha_inicio=fecha)
+            self.assertIn("fecha_inicio", error.exception.message_dict)
+        self.jugador.refresh_from_db()
+        self.assertEqual(self.jugador.estado, Jugador.Estado.ACTIVO)
+        self.assertFalse(PeriodoInactividad.objects.exists())
+
+    def test_inicio_historico_en_el_limite_del_club(self):
+        periodo = PeriodoInactividad.objects.create(
+            jugador=self.jugador, motivo="LESION", fecha_inicio=date(2014, 1, 1),
+        )
+        periodo.fecha_reactivacion = date(2014, 1, 2)
+        periodo.save()
+        self.jugador.refresh_from_db()
+        self.assertEqual(self.jugador.estado, Jugador.Estado.ACTIVO)
 
     def generar_cuotas(self, periodo):
         call_command(

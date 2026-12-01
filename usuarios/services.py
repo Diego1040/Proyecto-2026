@@ -372,6 +372,28 @@ def categoria_anterior_id_igual(anterior, nueva):
 
     return anterior.pk == nueva.pk
 
+def reglas_excepcion_categoria():
+    return {
+        regla.categoria_id: regla for regla in ReglaCategoria.objects
+        .filter(temporada=timezone.localdate().year)
+        .select_related("categoria").order_by("categoria__orden", "categoria__nombre")
+    }
+
+
+def destinos_excepcion_categoria(jugador, reglas):
+    origen = reglas.get(jugador.categoria_actual_id)
+    if origen is None or jugador.fecha_nacimiento > timezone.localdate():
+        return []
+    # El orden visual distingue Damas y Varones incluso dentro del mismo tramo.
+    edad = calcular_edad_deportiva(jugador.fecha_nacimiento, origen.temporada)
+    return [
+        regla.categoria for regla in reglas.values()
+        if regla.activa and regla.categoria.activa
+        and regla.edad_min > max(origen.edad_min, edad)
+        and regla.categoria.rama in (jugador.rama, Categoria.Rama.MIXTO)
+    ]
+
+
 @transaction.atomic
 def cambiar_categoria_manual(
     jugador,
@@ -384,21 +406,13 @@ def cambiar_categoria_manual(
             "La excepcion manual requiere un motivo."
         )
 
-    if usuario is None:
-        raise ValidationError(
-            "Debe indicar el usuario que realiza el cambio."
-        )
+    if usuario is None or not usuario.is_active or not es_administracion(usuario):
+        raise ValidationError("Solo Administración puede registrar una excepción de categoría.")
 
+    jugador.refresh_from_db(from_queryset=Jugador.objects.select_for_update())
     categoria_anterior = jugador.categoria_actual
-
-    if (
-        categoria_anterior
-        and categoria_anterior.pk == nueva_categoria.pk
-    ):
-        raise ValidationError(
-            "La nueva categoría debe ser distinta "
-            "de la categoria actual."
-        )
+    if nueva_categoria not in destinos_excepcion_categoria(jugador, reglas_excepcion_categoria()):
+        raise ValidationError("Solo se permite ascender a una categoría superior activa de la rama del jugador o mixta.")
 
     jugador.categoria_actual = nueva_categoria
     jugador.save(update_fields=["categoria_actual"])
@@ -416,6 +430,20 @@ def cambiar_categoria_manual(
 
     historial.full_clean()
     historial.save()
+    registrar_auditoria(
+        usuario=usuario,
+        accion="CATEGORIA_EXCEPCION_MANUAL",
+        entidad="Jugador",
+        entidad_id=jugador.pk,
+        detalle={
+            "categoria_anterior": (
+                str(categoria_anterior)
+                if categoria_anterior else None
+            ),
+            "categoria_nueva": str(nueva_categoria),
+            "motivo": motivo.strip(),
+        },
+    )
 
     return nueva_categoria
 
