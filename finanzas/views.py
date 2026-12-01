@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 
-from usuarios.models import ApoderadoJugador
+from usuarios.models import ApoderadoJugador, Jugador
 
 from .models import AvisoCobranza, Beca, Cuota, Pago, NotificacionFinanciera, sumar_meses
 
@@ -172,6 +172,21 @@ def mis_cuotas(request):
         .distinct()
     )
 
+    jugadores_cuotas = (
+        Jugador.objects.filter(pk__in=cuotas.values("jugador_id"))
+        .order_by("nombres", "apellidos")
+    )
+    filtro_jugador = request.GET.get("jugador", "").strip()
+    filtro_estado = request.GET.get("estado", "").strip()
+    if filtro_jugador.isdigit():
+        cuotas = cuotas.filter(jugador_id=int(filtro_jugador))
+    else:
+        filtro_jugador = ""
+    if filtro_estado in Cuota.Estado.values:
+        cuotas = cuotas.filter(estado=filtro_estado)
+    else:
+        filtro_estado = ""
+
     todos_los_avisos = avisos_cobranza_para_usuario(request.user)
     avisos_cobranza_total = todos_los_avisos.count()
     avisos_cobranza_no_leidos = todos_los_avisos.filter(
@@ -184,6 +199,11 @@ def mis_cuotas(request):
         "finanzas/mis_cuotas.html",
         {
             "cuotas": cuotas,
+            "jugadores_cuotas": jugadores_cuotas,
+            "estados_cuota": Cuota.Estado.choices,
+            "filtro_jugador": filtro_jugador,
+            "filtro_estado": filtro_estado,
+            "hay_filtros": bool(filtro_jugador or filtro_estado),
             "avisos_cobranza": avisos_cobranza,
             "avisos_cobranza_total": avisos_cobranza_total,
             "avisos_cobranza_no_leidos": avisos_cobranza_no_leidos,

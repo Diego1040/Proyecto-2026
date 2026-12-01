@@ -10,6 +10,10 @@
   .aviso-compacto__cabecera { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
   .aviso-compacto p { margin: .25rem 0; }
   .avisos-resumen__acciones { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+  .filtros-mis-cuotas { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; margin-bottom: 1.25rem; }
+  .filtros-mis-cuotas .campo { display: grid; gap: 6px; }
+  .filtros-mis-cuotas select { width: 100%; min-width: 0; }
+  .filtros-mis-cuotas .acciones { display: flex; gap: 8px; flex-wrap: wrap; }
 </style>
 <main class="wrap pagina-operativa">
   <header class="cabecera">
@@ -66,6 +70,31 @@
     </section>
   {% endif %}
 
+  <form method="get" class="tarjeta pad filtros-mis-cuotas">
+    {% if jugadores_cuotas|length > 1 %}
+    <label class="campo">Jugador
+      <select name="jugador">
+        <option value="">Todos</option>
+        {% for jugador in jugadores_cuotas %}
+          <option value="{{ jugador.pk }}" {% if filtro_jugador == jugador.pk|stringformat:"d" %}selected{% endif %}>{{ jugador.nombres }} {{ jugador.apellidos }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label class="campo">Estado
+      <select name="estado">
+        <option value="">Todos</option>
+        {% for valor, etiqueta in estados_cuota %}
+          <option value="{{ valor }}" {% if filtro_estado == valor %}selected{% endif %}>{{ etiqueta }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="acciones">
+      <button type="submit" class="btn">Filtrar</button>
+      {% if hay_filtros %}<a class="btn gris" href="{% url 'finanzas:mis_cuotas' %}">Limpiar</a>{% endif %}
+    </div>
+  </form>
+
   <div class="lista-cuotas">
     {% for cuota in cuotas %}
       <article class="cuota tarjeta pad">
@@ -103,7 +132,7 @@
           {% endif %}
         {% endif %}
       </article>
-    {% empty %}<p class="tarjeta vacio">No tienes cuotas registradas.</p>{% endfor %}
+    {% empty %}<p class="tarjeta vacio">{% if hay_filtros %}No hay cuotas con esos filtros.{% else %}No tienes cuotas registradas.{% endif %}</p>{% endfor %}
   </div>
 </main>
 {% endblock %}

@@ -768,3 +768,43 @@ class AvisosCobranzaSeleccionTests(TestCase):
         self.assertIn(self.apoderado_secundario["usuario"].pk, ids_disponibles)
         self.assertNotIn(apoderado_no_autorizado["usuario"].pk, ids_disponibles)
         self.assertNotIn(apoderado_inactivo["usuario"].pk, ids_disponibles)
+
+
+class FiltrosMisCuotasTest(TestCase):
+    def setUp(self):
+        from usuarios.models import Apoderado, ApoderadoJugador, Jugador
+        from django.contrib.auth import get_user_model
+        self.cuenta = get_user_model().objects.create_user(rut="12345678-5", password="Clave.Prueba2026")
+        apoderado = Apoderado.objects.create(
+            usuario=self.cuenta, rut="12345678-5", nombres="Valentina", apellidos="Morales Díaz",
+            telefono="+56911111111", email="valentina@example.com",
+        )
+        self.tomas = Jugador.objects.create(
+            rut="23100001-1", nombres="Tomás", apellidos="Morales", fecha_nacimiento=date(2012, 1, 1), rama="VARONES",
+        )
+        self.sofia = Jugador.objects.create(
+            rut="23100002-K", nombres="Sofía", apellidos="Morales", fecha_nacimiento=date(2014, 1, 1), rama="DAMAS",
+        )
+        for jugador in (self.tomas, self.sofia):
+            ApoderadoJugador.objects.create(apoderado=apoderado, jugador=jugador, parentesco="Madre",
+                                            es_principal=True, puede_gestionar=True)
+        Cuota.objects.create(jugador=self.tomas, concepto="Cuota", periodo=date(2026, 10, 1), monto=15000,
+                             fecha_vencimiento=date(2026, 10, 10))
+        Cuota.objects.create(jugador=self.tomas, concepto="Cuota", periodo=date(2026, 11, 1), monto=15000,
+                             fecha_vencimiento=date(2026, 11, 10), estado=Cuota.Estado.PAGADA)
+        Cuota.objects.create(jugador=self.sofia, concepto="Cuota", periodo=date(2026, 11, 1), monto=15000,
+                             fecha_vencimiento=date(2026, 11, 10))
+        self.client.force_login(self.cuenta)
+        self.url = reverse("finanzas:mis_cuotas")
+
+    def test_filtra_por_jugador_y_estado(self):
+        self.assertEqual(len(self.client.get(self.url).context["cuotas"]), 3)
+        self.assertEqual(len(self.client.get(self.url, {"jugador": self.sofia.pk}).context["cuotas"]), 1)
+        self.assertEqual(len(self.client.get(self.url, {"estado": "PENDIENTE"}).context["cuotas"]), 2)
+        filtradas = self.client.get(self.url, {"jugador": self.tomas.pk, "estado": "PAGADA"}).context["cuotas"]
+        self.assertEqual([c.jugador_id for c in filtradas], [self.tomas.pk])
+
+    def test_filtros_invalidos_se_ignoran(self):
+        respuesta = self.client.get(self.url, {"jugador": "xyz", "estado": "HACKEADO"})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(len(respuesta.context["cuotas"]), 3)
