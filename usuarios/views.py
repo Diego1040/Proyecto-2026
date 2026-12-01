@@ -199,6 +199,23 @@ def categorias_jugadores(request):
             | Q(rut__icontains=busqueda)
         )
 
+    categorias_filtro = Categoria.objects.filter(activa=True).order_by("orden", "nombre")
+    filtro_categoria = request.GET.get("categoria", "")
+    if filtro_categoria.isdigit():
+        jugadores = jugadores.filter(categoria_actual_id=int(filtro_categoria))
+    else:
+        filtro_categoria = ""
+
+    filtro_rama = request.GET.get("rama", "")
+    if filtro_rama in Jugador.Rama.values:
+        jugadores = jugadores.filter(rama=filtro_rama)
+    else:
+        filtro_rama = ""
+
+    filtro_tipo = request.GET.get("tipo", "")
+    if filtro_tipo not in ("excepcion", "edad"):
+        filtro_tipo = ""
+
     filas = []
     reglas = reglas_excepcion_categoria()
 
@@ -227,6 +244,11 @@ def categorias_jugadores(request):
             "motivo_excepcion": ultimo.motivo if ultimo else "",
         })
 
+    if filtro_tipo == "excepcion":
+        filas = [fila for fila in filas if fila["es_excepcion"]]
+    elif filtro_tipo == "edad":
+        filas = [fila for fila in filas if not fila["es_excepcion"]]
+
     cambios_recientes = (
         HistorialCategoria.objects
         .filter(tipo_cambio=HistorialCategoria.TipoCambio.EXCEPCION_MANUAL)
@@ -246,6 +268,12 @@ def categorias_jugadores(request):
             "filas": filas,
             "cambios_recientes": cambios_recientes,
             "busqueda": busqueda,
+            "categorias_filtro": categorias_filtro,
+            "ramas_filtro": Jugador.Rama.choices,
+            "filtro_categoria": filtro_categoria,
+            "filtro_rama": filtro_rama,
+            "filtro_tipo": filtro_tipo,
+            "hay_filtros": bool(busqueda or filtro_categoria or filtro_rama or filtro_tipo),
         },
     )
 

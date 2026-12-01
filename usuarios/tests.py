@@ -253,6 +253,36 @@ class ExcepcionCategoriaTest(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "Miguel")
 
+    def test_filtros_por_categoria_rama_y_tipo(self):
+        from django.utils import timezone
+        otra = Jugador.objects.create(
+            rut="12345678-5", nombres="Sofía", apellidos="Rivas",
+            fecha_nacimiento=date(timezone.localdate().year - 7, 1, 1),
+            rama=Jugador.Rama.DAMAS, estado=Jugador.Estado.ACTIVO,
+        )
+        asignar_categoria_automatica(otra)
+        u15 = self.jugador.categoria_actual
+        self.client.force_login(self.secretaria)
+        fila_miguel = f'name="jugador_id" value="{self.jugador.pk}"'
+        fila_sofia = f'name="jugador_id" value="{otra.pk}"'
+        respuesta = self.client.get(self.url, {"categoria": u15.pk})
+        self.assertContains(respuesta, fila_miguel)
+        self.assertNotContains(respuesta, fila_sofia)
+        respuesta = self.client.get(self.url, {"rama": "DAMAS"})
+        self.assertContains(respuesta, fila_sofia)
+        self.assertNotContains(respuesta, fila_miguel)
+        cambiar_categoria_manual(self.jugador, self.u17, self.secretaria, "Sube por rendimiento")
+        respuesta = self.client.get(self.url, {"tipo": "excepcion"})
+        self.assertContains(respuesta, fila_miguel)
+        self.assertNotContains(respuesta, fila_sofia)
+        respuesta = self.client.get(self.url, {"tipo": "edad"})
+        self.assertContains(respuesta, fila_sofia)
+        self.assertNotContains(respuesta, fila_miguel)
+        # Valores inventados se ignoran sin error
+        for params in ({"categoria": "abc"}, {"categoria": "999999"}, {"rama": "OTRA"}, {"tipo": "x' OR 1=1"}):
+            with self.subTest(params=params):
+                self.assertEqual(self.client.get(self.url, params).status_code, 200)
+
     def test_apoderado_no_puede_entrar(self):
         self.client.force_login(self.apoderado)
         respuesta = self.client.get(self.url)
