@@ -1,18 +1,20 @@
 <h3>Asistencia del mes</h3>
 {% if asistencia.total %}
   <dl class="datos-perfil">
-    <dt>Entrenamientos registrados</dt><dd>{{ asistencia.total }}</dd>
-    <dt>Presentes</dt><dd>{{ asistencia.presentes }}</dd>
+    <dt>Asistencia</dt>
+    <dd>
+      {% if asistencia.porcentaje is not None %}<b>{{ asistencia.porcentaje }}%</b>{% else %}— <small class="texto-secundario">(solo inasistencias justificadas)</small>{% endif %}
+    </dd>
+    <dt>Presentes</dt><dd>{{ asistencia.presentes }} de {{ asistencia.total }}</dd>
     <dt>Inasistencias</dt><dd>{{ asistencia.ausentes }}</dd>
-    <dt>Justificadas</dt><dd>{{ asistencia.justificadas }}</dd>
-    <dt>Asistencia</dt><dd>{{ asistencia.porcentaje }}%</dd>
+    <dt>Justificadas</dt><dd>{{ asistencia.justificadas }}{% if asistencia.justificadas %} <small class="texto-secundario">(no bajan el porcentaje)</small>{% endif %}</dd>
   </dl>
   <details class="detalle-asistencia">
-    <summary>Ver detalle por entrenamiento</summary>
+    <summary>Ver detalle por entrenamiento ({{ asistencia.total }})</summary>
     <ul>
       {% for item in asistencia.detalle %}
         <li>
-          <span>{{ item.fecha|date:"d/m" }} · {{ item.entrenamiento }}</span>
+          <span>{{ item.fecha|date:"d/m" }} · {{ item.entrenamiento }}{% if item.justificacion %}<small>{{ item.justificacion }}</small>{% endif %}</span>
           <b class="estado-{{ item.estado|lower }}">{{ item.estado_texto }}</b>
         </li>
       {% endfor %}
@@ -23,6 +25,7 @@
     .detalle-asistencia summary{cursor:pointer;font-weight:600}
     .detalle-asistencia ul{list-style:none;margin:8px 0 0;padding:0}
     .detalle-asistencia li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--linea)}
+    .detalle-asistencia li small{display:block;color:var(--texto-suave,#666);font-size:.85em}
     .detalle-asistencia .estado-presente{color:var(--verde)}
     .detalle-asistencia .estado-ausente{color:var(--rojo)}
     .detalle-asistencia .estado-justificado{color:var(--ambar)}

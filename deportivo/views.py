@@ -170,6 +170,7 @@ def entrenamientos(request):
             "registradas": e.asistencias.count(),
             "presentes": e.asistencias.filter(estado=Asistencia.Estado.PRESENTE).count(),
             "tiene_jugadores": e.categoria_id in con_jugadores,
+            "editable": puede_modificar(usuario, e),
         }
         for e in pagina.object_list
     ]
@@ -247,8 +248,18 @@ def tomar_asistencia(request, pk):
         for j in jugadores
     ]
 
+    # La lista se guarda de una vez: se muestra quién la guardó arriba y,
+    # por jugador, solo si otra persona lo corrigió (evita repetir lo mismo 12 veces).
+    ultimo_registro = max(registradas.values(), key=lambda a: a.modificado_en, default=None)
+    for fila in filas:
+        registro = fila["registro"]
+        fila["corregido_por_otro"] = bool(
+            registro and ultimo_registro and registro.registrado_por_id != ultimo_registro.registrado_por_id
+        )
+
     return render(request, "deportivo/tomar_asistencia.html",
         {
+            "ultimo_registro": ultimo_registro,
             "entrenamiento": entrenamiento,
             "filas": filas,
             "estados": Asistencia.Estado.choices,
