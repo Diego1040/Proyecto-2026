@@ -1,14 +1,16 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.contrib.auth import get_user_model  #HU-06
 from django.utils import timezone
-from datetime import date as _date, time as _time
-from django.http import HttpResponse
+from datetime import date as _date, time as _time, timedelta
+from django.http import QueryDict, HttpResponse
 import csv
 
-from django.db.models import Count
+from django.db.models import Q, Count
 from django.views.decorators.http import require_POST
 
 from .models import Asistencia, Entrenamiento, Evento, Nomina, ReporteLesion
@@ -18,6 +20,10 @@ from .permisos import categorias_propias, categorias_visibles, es_administracion
 from .services import (
     MAX_JUGADORES_NOMINA,
     minimo_jugadores_nomina,
+    asistencia_minima_nomina,
+    LUGARES_PARTIDO,
+    LUGAR_OTRO,
+    lugar_desde_seleccion,
     DIAS_ASISTENCIA_NOMINA,
     candidatos_nomina,
     crear_nomina,
@@ -39,7 +45,15 @@ from .services import (
     historial_planificacion,           #HU-06
     datos_de_cuidado,
     es_entrenamiento_futuro,
+    entrenamiento_terminado,
+    categorias_con_jugadores,
     jugadores_del_entrenamiento,
+    LARGO_MAXIMO_JUSTIFICACION,
+    justificacion_por_restriccion,
+    restricciones_vigentes,
+    TIPOS_ENTRENAMIENTO,
+    TIPO_ENTRENAMIENTO_OTRO,
+    nombre_desde_tipo,
     puede_editar_planificacion,        #HU-06
     puede_modificar,
     registrar_asistencia,
@@ -92,6 +106,11 @@ def entrenamientos(request):
         if errores:
             for error in errores:
                 messages.error(request, error)
+            # Se guarda lo escrito para no perderlo al volver al formulario
+            request.session["planificacion_previa"] = {
+                clave: request.POST.get(clave, "")[:600]
+                for clave in ("categoria_id", "tipo", "nombre", "fecha", "hora_inicio", "duracion", "responsable_id", "objetivo")
+            }
             return redirect("deportivo:entrenamientos")
 
         entrenamiento = Entrenamiento.objects.create(
@@ -112,29 +131,47 @@ def entrenamientos(request):
         return redirect("deportivo:entrenamientos")
         # FIN CAMBIO
 
+    # Datos del último intento con error (se muestran una sola vez)
+    previo = request.session.pop("planificacion_previa", None)
+    nombre_previo = ""
+    if previo:
+        nombre_previo = previo["tipo"] if previo["tipo"] in TIPOS_ENTRENAMIENTO else previo["nombre"]
+
     # LISTADO
-    lista = (
-        Entrenamiento.objects.filter(categoria__in=categorias).select_related("categoria", "responsable")[:30]
-    )
+    ahora = timezone.localtime()
+    hoy = timezone.localdate(ahora)
+    con_jugadores = categorias_con_jugadores(categorias)
 
-    hoy = timezone.localdate()
+    #HU-06: un entrenamiento que ya terminó (fecha, hora y duración) pasa a "anteriores"
+    proximos = [
+        {"entrenamiento": e, "tiene_jugadores": e.categoria_id in con_jugadores}
+        for e in (
+            Entrenamiento.objects
+            .filter(categoria__in=categorias, fecha__gte=hoy)
+            .select_related("categoria", "responsable")
+            .order_by("fecha", "hora_inicio")
+        )
+        if not entrenamiento_terminado(e, ahora)
+    ]
 
-    #HU-06
-    proximos = (
-        Entrenamiento.objects
-        .filter(categoria__in=categorias, fecha__gte=hoy)
-        .select_related("categoria", "responsable")
-        .order_by("fecha", "hora_inicio")
-    )
-
+    anteriores = [
+        e for e in (
+            Entrenamiento.objects
+            .filter(categoria__in=categorias, fecha__lte=hoy)
+            .select_related("categoria", "responsable")
+            .order_by("-fecha", "-hora_inicio")
+        )
+        if entrenamiento_terminado(e, ahora)
+    ]
+    pagina, parametros = _paginar(request, anteriores)
     filas = [
         {
             "entrenamiento": e,
             "registradas": e.asistencias.count(),
             "presentes": e.asistencias.filter(estado=Asistencia.Estado.PRESENTE).count(),
+            "tiene_jugadores": e.categoria_id in con_jugadores,
         }
-        for e in lista
-        if e.fecha < hoy
+        for e in pagina.object_list
     ]
 
     # Entrenadores de las categorias visibles (el servidor revisa
@@ -150,7 +187,7 @@ def entrenamientos(request):
         .order_by("first_name", "last_name", "rut")
     )
 
-    return render(request, "deportivo/entrenamientos.html", {"filas": filas, "proximos": proximos, "responsables": responsables, "categorias": categorias, "hoy": hoy, "rol": "Administración" if es_administracion(usuario) else "Entrenador", "elige_responsable": es_administracion(usuario), "puede_crear": puede_crear_deportivo(usuario), "categorias_propias": categorias_propias(usuario), **_reglas_planificacion()})
+    return render(request, "deportivo/entrenamientos.html", {"previo": previo, "nombre_previo": nombre_previo, "filas": filas, "pagina": pagina, "parametros": parametros, "total_anteriores": len(anteriores), "proximos": proximos, "responsables": responsables, "categorias": categorias, "hoy": hoy, "rol": "Administración" if es_administracion(usuario) else "Entrenador", "elige_responsable": es_administracion(usuario), "puede_crear": puede_crear_deportivo(usuario), "categorias_propias": categorias_propias(usuario), **_reglas_planificacion()})
 
 @login_required
 def tomar_asistencia(request, pk):
@@ -165,15 +202,16 @@ def tomar_asistencia(request, pk):
     # GUARDAR ASISTENCIA
     if request.method == "POST":
         estados = {}
+        justificaciones = {}
         for clave, valor in request.POST.items():
-            if clave.startswith("estado_"):
-                try:
-                    estados[int(clave.removeprefix("estado_"))] = valor
-                except ValueError:
-                    continue
+            for prefijo, destino in (("estado_", estados), ("justificacion_", justificaciones)):
+                if clave.startswith(prefijo):
+                    numero = clave.removeprefix(prefijo)
+                    if numero.isdigit():
+                        destino[int(numero)] = valor
 
         try:
-            guardadas = registrar_asistencia(entrenamiento = entrenamiento, usuario = usuario, estados=estados, motivo=request.POST.get("motivo", ""),)
+            guardadas = registrar_asistencia(entrenamiento = entrenamiento, usuario = usuario, estados=estados, motivo=request.POST.get("motivo", ""), justificaciones=justificaciones,)
             messages.success(request, f"Asistencia guardada ({guardadas} jugadores).")
             return redirect("deportivo:entrenamientos")
 
@@ -188,10 +226,21 @@ def tomar_asistencia(request, pk):
 
     jugadores = list(jugadores_del_entrenamiento(entrenamiento))
     cuidado = datos_de_cuidado(jugadores)
+    # Conexión apoderado → entrenador: una licencia o restricción VALIDADA que cubre
+    # el día del entrenamiento deja al jugador sugerido como "Justificado" con el motivo.
+    # Solo se sugiere si todavía no hay registro; el entrenador puede cambiarlo.
+    restricciones = restricciones_vigentes(jugadores, hoy=entrenamiento.fecha)
+    sugeridos = {
+        j.pk: justificacion_por_restriccion(restricciones[j.pk])
+        for j in jugadores
+        if j.pk in restricciones and j.pk not in registradas
+    }
     filas = [
         {
             "jugador": j,
-            "estado": registradas[j.pk].estado if j.pk in registradas else "PRESENTE",
+            "estado": registradas[j.pk].estado if j.pk in registradas else ("JUSTIFICADO" if j.pk in sugeridos else "PRESENTE"),
+            "justificacion": registradas[j.pk].justificacion if j.pk in registradas else sugeridos.get(j.pk, ""),
+            "sugerido_por_licencia": j.pk in sugeridos,
             "registro": registradas.get(j.pk),
             "cuidado": cuidado[j.pk],
         }
@@ -208,6 +257,8 @@ def tomar_asistencia(request, pk):
             "puede_modificar": puede_modificar(usuario, entrenamiento),
             "plazo_horas": PLAZO_EDICION_HORAS,
             "rol": "Administración" if es_administracion(usuario) else "Entrenador",
+            "ya_registrada": bool(registradas),
+            "largo_justificacion": LARGO_MAXIMO_JUSTIFICACION,
         },
     )
 
@@ -237,8 +288,15 @@ def _leer_planificacion(post, usuario, entrenamiento=None):
     else:
         responsable = usuario
 
+    # Tipo estandarizado; si no viene (formularios antiguos) se usa el nombre escrito
+    tipo = post.get("tipo")
+    if tipo is None:
+        nombre = post.get("nombre", "").strip()
+    else:
+        nombre = nombre_desde_tipo(tipo.strip(), post.get("nombre", ""))
+
     return {
-        "nombre": post.get("nombre", "").strip(),
+        "nombre": nombre,
         "fecha": _leer_fecha(post.get("fecha", "").strip()),
         "hora_inicio": _leer_hora(post.get("hora_inicio", "").strip()),
         "duracion": duracion,
@@ -254,6 +312,8 @@ def _reglas_planificacion():
         "duracion_max": DURACION_MAXIMA_ENTRENAMIENTO,
         "largo_nombre": LARGO_MAXIMO_NOMBRE_ENTRENAMIENTO,
         "largo_objetivo": LARGO_MAXIMO_OBJETIVO,
+        "tipos_entrenamiento": TIPOS_ENTRENAMIENTO,
+        "tipo_otro": TIPO_ENTRENAMIENTO_OTRO,
     }
 
 
@@ -326,11 +386,90 @@ def _leer_hora(texto):
         return None
 
 
+def _leer_evento(request, usuario):
+    """Lee el formulario de evento: (categoria, datos, descripcion, errores)."""
+    categoria_pedida = request.POST.get("categoria_id", "")
+    categoria = None
+    if categoria_pedida.isdigit():
+        categoria = categorias_visibles(usuario).filter(pk=int(categoria_pedida)).first()
+
+    # Lugar estandarizado (lista del club + "Otro"); formularios antiguos mandan "lugar"
+    if "lugar_tipo" in request.POST:
+        lugar, error_lugar = lugar_desde_seleccion(request.POST.get("lugar_tipo"), request.POST.get("lugar_otro"))
+    else:
+        lugar, error_lugar = lugar_desde_seleccion(None, request.POST.get("lugar", ""))
+
+    datos = {
+        "tipo": request.POST.get("tipo", ""),
+        "titulo": request.POST.get("titulo", "").strip(),
+        "fecha": _leer_fecha(request.POST.get("fecha")),
+        "hora": _leer_hora(request.POST.get("hora")),
+        "lugar": lugar,
+    }
+    errores = validar_evento(
+        usuario=usuario,
+        categoria=categoria,
+        categoria_pedida=categoria_pedida,
+        **datos,
+    )
+    if error_lugar:
+        errores.insert(0, error_lugar)
+    return categoria, datos, request.POST.get("descripcion", "").strip(), errores
+
+
+def _contexto_form_evento(usuario, previo=None, evento=None):
+    """Valores para el formulario de evento (crear o editar)."""
+    if previo is not None:
+        if "lugar_tipo" in previo:
+            lugar_actual = previo.get("lugar_otro") if previo.get("lugar_tipo") == LUGAR_OTRO else previo.get("lugar_tipo", "")
+        else:
+            lugar_actual = previo.get("lugar", "")
+        valores = {
+            "tipo": previo.get("tipo", ""), "categoria_id": previo.get("categoria_id", ""),
+            "titulo": previo.get("titulo", ""), "fecha": previo.get("fecha", ""),
+            "hora": previo.get("hora", ""), "descripcion": previo.get("descripcion", ""),
+            "lugar": lugar_actual or "",
+        }
+    elif evento is not None:
+        valores = {
+            "tipo": evento.tipo, "categoria_id": str(evento.categoria_id or ""),
+            "titulo": evento.titulo, "fecha": evento.fecha.isoformat(),
+            "hora": evento.hora.strftime("%H:%M") if evento.hora else "",
+            "descripcion": evento.descripcion, "lugar": evento.lugar,
+        }
+    else:
+        valores = {}
+    return {
+        "valores": valores,
+        "categorias_publicar": categorias_visibles(usuario),
+        "es_admin": es_administracion(usuario),
+        "tipos": Evento.Tipo.choices,
+        "lugares": LUGARES_PARTIDO,
+        "lugar_otro": LUGAR_OTRO,
+        "hoy": timezone.localdate(),
+        "fecha_maxima": timezone.localdate() + timedelta(days=365),
+    }
+
+
+TIPO_FILTRO_ENTRENAMIENTO = "ENTRENAMIENTO"
+POR_PAGINA = 20  # Todos los listados muestran 20 registros por página
+
+
+def _paginar(request, registros):
+    """Devuelve (página, parámetros de los filtros sin "pagina") para los enlaces."""
+    pagina = Paginator(registros, POR_PAGINA).get_page(request.GET.get("pagina"))
+    parametros = request.GET.copy()
+    parametros.pop("pagina", None)
+    return pagina, parametros.urlencode()
+
+
 @login_required
 def calendario(request):
     """Calendario deportivo: todos lo consultan, Administración y entrenadores publican."""
     usuario = request.user
     publicar = puede_publicar_eventos(usuario)
+    errores = []
+    previo = None
 
     # PUBLICAR EVENTO
     if request.method == "POST":
@@ -338,71 +477,122 @@ def calendario(request):
             messages.error(request, "No tienes permiso para publicar eventos.")
             return redirect("deportivo:calendario")
 
-        categoria_pedida = request.POST.get("categoria_id", "")
-        categoria = None
-        if categoria_pedida:
-            categoria = categorias_visibles(usuario).filter(pk=categoria_pedida).first()
-
-        datos = {
-            "tipo": request.POST.get("tipo", ""),
-            "titulo": request.POST.get("titulo", "").strip(),
-            "fecha": _leer_fecha(request.POST.get("fecha")),
-            "hora": _leer_hora(request.POST.get("hora")),
-            "lugar": request.POST.get("lugar", "").strip(),
-        }
-        errores = validar_evento(
-            usuario=usuario,
-            categoria=categoria,
-            categoria_pedida=categoria_pedida,
-            **datos,
-        )
-        if errores:
-            for error in errores:
-                messages.error(request, error)
+        categoria, datos, descripcion, errores = _leer_evento(request, usuario)
+        if not errores:
+            evento = Evento.objects.create(
+                categoria=categoria,
+                descripcion=descripcion,
+                creado_por=usuario,
+                **datos,
+            )
+            registrar_auditoria(
+                usuario=usuario,
+                accion="EVENTO_CREADO",
+                entidad="Evento",
+                entidad_id=evento.pk,
+                detalle={"titulo": evento.titulo, "fecha": str(evento.fecha)},
+            )
+            messages.success(request, f"Evento \"{evento.titulo}\" publicado.")
             return redirect("deportivo:calendario")
+        # Con errores se vuelve a mostrar el formulario con lo que ya se escribió
+        previo = request.POST
 
-        evento = Evento.objects.create(
-            categoria=categoria,
-            descripcion=request.POST.get("descripcion", "").strip(),
-            creado_por=usuario,
-            **datos,
-        )
-        registrar_auditoria(
-            usuario=usuario,
-            accion="EVENTO_CREADO",
-            entidad="Evento",
-            entidad_id=evento.pk,
-            detalle={"titulo": evento.titulo, "fecha": str(evento.fecha)},
-        )
-        messages.success(request, f"Evento \"{evento.titulo}\" publicado.")
-        return redirect("deportivo:calendario")
-
-    # CONSULTAR (con filtro por categoría)
+    # CONSULTAR (filtros por categoría, tipo y período; con páginas)
     mis_categorias = categorias_del_usuario(usuario)
     filtro = mis_categorias.filter(pk=_id(request.GET.get("categoria"))).first()
 
     hoy = timezone.localdate()
-    entradas = entradas_calendario(usuario, categoria=filtro, desde=hoy, puede_publicar=publicar)
+    desde = _leer_fecha(request.GET.get("desde") or "")
+    if desde is None or desde < hoy:
+        desde = hoy
+    hasta = _leer_fecha(request.GET.get("hasta") or "")
+    tipo = request.GET.get("tipo", "")
+    if tipo not in Evento.Tipo.values and tipo != TIPO_FILTRO_ENTRENAMIENTO:
+        tipo = ""
 
-    return render(request, "deportivo/calendario.html", {
-        "entradas": entradas,
+    entradas = entradas_calendario(usuario, categoria=filtro, desde=desde, puede_publicar=publicar)
+    if hasta:
+        entradas = [e for e in entradas if e["actividad"].fecha <= hasta]
+    if tipo == TIPO_FILTRO_ENTRENAMIENTO:
+        entradas = [e for e in entradas if e.get("es_entrenamiento")]
+    elif tipo:
+        entradas = [e for e in entradas if not e.get("es_entrenamiento") and e["actividad"].tipo == tipo]
+
+    pagina, parametros = _paginar(request, entradas)
+
+    contexto = {
+        "entradas": list(pagina.object_list),
+        "pagina": pagina,
+        "parametros": parametros,
         "mis_categorias": mis_categorias,
         "filtro": filtro,
+        "filtro_tipo": tipo,
+        "filtro_desde": desde if request.GET.get("desde") else None,
+        "filtro_hasta": hasta,
+        "tipos_filtro": list(Evento.Tipo.choices) + [(TIPO_FILTRO_ENTRENAMIENTO, "Entrenamiento")],
+        "hay_filtros": bool(filtro or tipo or request.GET.get("desde") or hasta),
         "puede_publicar": publicar,
-        "categorias_publicar": categorias_visibles(usuario) if publicar else [],
-        "es_admin": es_administracion(usuario),
-        "tipos": Evento.Tipo.choices,
+        "errores": errores,
         "hoy": hoy,
-    })
+    }
+    if publicar:
+        contexto.update(_contexto_form_evento(usuario, previo=previo))
+    return render(request, "deportivo/calendario.html", contexto)
+
+
+def _evento_editable(request, pk):
+    """Evento que el usuario puede modificar o eliminar (None = sin permiso)."""
+    evento = get_object_or_404(Evento, pk=pk)
+    if not (puede_publicar_eventos(request.user) and puede_eliminar_evento(request.user, evento)):
+        messages.error(request, "No tienes permiso para modificar este evento.")
+        return None
+    return evento
 
 
 @login_required
-@require_POST
-def eliminar_evento(request, pk):
-    evento = get_object_or_404(Evento, pk=pk)
-    if not (puede_publicar_eventos(request.user) and puede_eliminar_evento(request.user, evento)):
-        messages.error(request, "No tienes permiso para eliminar este evento.")
+def editar_evento(request, pk):
+    """Corrige un evento publicado sin tener que eliminarlo y publicarlo de nuevo."""
+    evento = _evento_editable(request, pk)
+    if evento is None:
         return redirect("deportivo:calendario")
+    usuario = request.user
+    errores = []
+    previo = None
+
+    if request.method == "POST":
+        categoria, datos, descripcion, errores = _leer_evento(request, usuario)
+        if not errores:
+            antes = {"titulo": evento.titulo, "fecha": str(evento.fecha), "hora": str(evento.hora), "lugar": evento.lugar}
+            for campo, valor in datos.items():
+                setattr(evento, campo, valor)
+            evento.categoria = categoria
+            evento.descripcion = descripcion
+            evento.save()
+            registrar_auditoria(
+                usuario=usuario,
+                accion="EVENTO_EDITADO",
+                entidad="Evento",
+                entidad_id=evento.pk,
+                detalle={"antes": antes, "despues": {"titulo": evento.titulo, "fecha": str(evento.fecha), "hora": str(evento.hora), "lugar": evento.lugar}},
+            )
+            messages.success(request, f"Evento \"{evento.titulo}\" actualizado.")
+            return redirect("deportivo:calendario")
+        previo = request.POST
+
+    contexto = _contexto_form_evento(usuario, previo=previo, evento=evento)
+    contexto.update({"evento": evento, "errores": errores, "nominas_asociadas": evento.nominas.count() if hasattr(evento, "nominas") else 0})
+    return render(request, "deportivo/editar_evento.html", contexto)
+
+
+@login_required
+def eliminar_evento(request, pk):
+    """GET: pide confirmación mostrando el evento. POST: lo elimina."""
+    evento = _evento_editable(request, pk)
+    if evento is None:
+        return redirect("deportivo:calendario")
+
+    if request.method != "POST":
+        return render(request, "deportivo/confirmar_eliminar_evento.html", {"evento": evento})
 
     registrar_auditoria(
         usuario=request.user,
@@ -428,13 +618,16 @@ def nominas(request):
 
     categorias = categorias_visibles(usuario)
     filtros = _leer_filtros_nominas(request.GET, categorias)
-    lista = filtrar_nominas(nominas_visibles(usuario), **filtros).annotate(total_jugadores=Count("integrantes", distinct=True))
+    lista = filtrar_nominas(nominas_visibles(usuario), **filtros).annotate(total_jugadores=Count("integrantes", distinct=True)).order_by("-fecha", "-pk")
+    pagina, parametros = _paginar(request, lista)
 
     return render(request, "deportivo/nominas.html", {
-        "nominas": lista,
+        "nominas": pagina.object_list,
+        "pagina": pagina,
+        "parametros": parametros,
         "categorias": categorias,
         "filtros": filtros,
-        "query": request.GET.urlencode(),
+        "query": parametros,
         "rol": _rol(usuario),
         "seccion": "nominas",
         "puede_crear": puede_crear_deportivo(usuario),
@@ -506,15 +699,28 @@ def nueva_nomina(request):
     evento = partidos.filter(pk=_id(datos.get("evento"))).first()
     categoria = evento.categoria if evento else categorias.filter(pk=_id(datos.get("categoria"))).first()
 
+    # Fecha del partido: define qué lesiones siguen vigentes ese día
+    hoy = timezone.localdate()
+    fecha_partido = _leer_fecha(datos.get("fecha") or "") or (evento.fecha if evento else hoy)
+
+    # Lugar estandarizado (lista del club + "Otro")
+    if "lugar_tipo" in datos:
+        lugar, error_lugar = lugar_desde_seleccion(datos.get("lugar_tipo"), datos.get("lugar_otro"))
+    else:
+        lugar, error_lugar = lugar_desde_seleccion(None, datos.get("lugar") or (evento.lugar if evento else ""))
+        error_lugar = None
+
     if request.method == "POST":
         try:
+            if error_lugar:
+                raise ValidationError(error_lugar)
             nomina = crear_nomina(
                 usuario=usuario,
                 categoria=categoria,
                 evento=evento,
                 titulo=request.POST.get("titulo", "").strip(),
                 fecha=_leer_fecha(request.POST.get("fecha")),
-                lugar=request.POST.get("lugar", "").strip(),
+                lugar=lugar,
                 observaciones=request.POST.get("observaciones", "").strip(),
                 jugador_ids=request.POST.getlist("jugadores"),
             )
@@ -527,19 +733,27 @@ def nueva_nomina(request):
             messages.success(request, f'Nómina "{nomina.titulo}" generada con {cantidad} {integrantes}.')
             return redirect("deportivo:ver_nomina", pk=nomina.pk)
 
+    candidatos = candidatos_nomina(categoria, fecha_partido) if categoria else []
     return render(request, "deportivo/nueva_nomina.html", {
         "categorias": categorias,
         "partidos": partidos,
         "categoria": categoria,
         "evento": evento,
-        "candidatos": candidatos_nomina(categoria) if categoria else [],
+        "candidatos": candidatos,
+        "cantidad_no_disponibles": sum(1 for c in candidatos if not c["disponible"]),
+        "fecha_maxima": hoy + timedelta(days=365),
         "max_jugadores": MAX_JUGADORES_NOMINA,
         "min_jugadores": minimo_jugadores_nomina(),
+        "asistencia_minima": asistencia_minima_nomina(),
         "dias_asistencia": DIAS_ASISTENCIA_NOMINA,
-        "hoy": timezone.localdate(),
+        "hoy": hoy,
+        "fecha_partido": fecha_partido,
+        "lugares": LUGARES_PARTIDO,
+        "lugar_otro": LUGAR_OTRO,
+        "lugar_actual": lugar,
         "rol": _rol(usuario),
         "seccion": "nominas",
-        "previo": request.POST if request.method == "POST" else None,
+        "previo": request.POST if request.method == "POST" else (request.GET if "titulo" in request.GET else None),
         "seleccionados": request.POST.getlist("jugadores") if request.method == "POST" else [],
     })
 
@@ -556,10 +770,18 @@ def ver_nomina(request, pk):
     if not (es_entrenador(request.user) or es_administracion(request.user)):
         return _sin_permiso(request)
 
+    # Al volver al historial se conservan los filtros con que se llegó (solo los conocidos)
+    volver = QueryDict(mutable=True)
+    for clave in ("categoria", "desde", "hasta", "q"):
+        valor = request.GET.get(clave, "").strip()
+        if valor:
+            volver[clave] = valor[:100]
+
     return render(request, "deportivo/ver_nomina.html", {
         "nomina": _nomina_visible(request, pk),
         "rol": _rol(request.user),
         "seccion": "nominas",
+        "volver_query": volver.urlencode(),
     })
 
 @login_required
@@ -606,14 +828,40 @@ def mis_lesiones(request):
         except ValidationError as error:
             errores = error.messages
         else:
-            messages.success(request, "Reporte enviado. El cuerpo técnico lo revisará.")
-            return redirect("deportivo:mis_lesiones")
+            messages.success(request, "Reporte enviado. El entrenador lo revisará; puedes ver su estado en el historial.")
+            return redirect(f"{reverse('deportivo:mis_lesiones')}?vista=historial")
 
+    # Dos vistas separadas: "Reportar" (formulario) e "Historial" (con filtros y páginas)
+    vista = "historial" if request.method == "GET" and request.GET.get("vista") == "historial" else "reportar"
+    reportes = ReporteLesion.objects.filter(jugador__in=jugadores).select_related("jugador", "revisado_por")
+    total_reportes = reportes.count()
+    filtro_jugador = request.GET.get("jugador", "")
+    filtro_estado = request.GET.get("estado", "")
+    if filtro_jugador.isdigit():
+        reportes = reportes.filter(jugador_id=int(filtro_jugador))
+    else:
+        filtro_jugador = ""
+    if filtro_estado in ReporteLesion.Estado.values:
+        reportes = reportes.filter(estado=filtro_estado)
+    else:
+        filtro_estado = ""
+    pagina, parametros = _paginar(request, reportes)
+
+    hoy = timezone.localdate()
     return render(request, "deportivo/mis_lesiones.html", {
         "jugadores": jugadores,
-        "reportes": ReporteLesion.objects.filter(jugador__in=jugadores).select_related(
-            "jugador", "revisado_por",
-        ),
+        "vista": vista,
+        "pagina": pagina,
+        "parametros": parametros,
+        "reportes": pagina.object_list,
+        "total_reportes": total_reportes,
+        "estados": ReporteLesion.Estado.choices,
+        "filtro_jugador": filtro_jugador,
+        "filtro_estado": filtro_estado,
+        "hay_filtros": bool(filtro_jugador or filtro_estado),
+        # Mismos límites que valida el servidor (crear_reporte_lesion)
+        "inicio_min": hoy - timedelta(days=365),
+        "inicio_max": hoy + timedelta(days=30),
         "tipos": ReporteLesion.Tipo.choices,
         "categorias_salud": CategoriaAlertaSalud.choices,
         "subcategorias_salud": SubcategoriaAlertaSalud.choices,
@@ -650,9 +898,25 @@ def revisar_lesiones(request):
             messages.success(request, f"Reporte de {reporte.jugador.nombres} {reporte.get_estado_display().lower()}.")
         return redirect("deportivo:revisar_lesiones")
  
+    revisados = reportes.exclude(estado=ReporteLesion.Estado.PENDIENTE).order_by("-revisado_en")
+    filtro_estado = request.GET.get("estado", "")
+    if filtro_estado in (ReporteLesion.Estado.VALIDADO, ReporteLesion.Estado.RECHAZADO):
+        revisados = revisados.filter(estado=filtro_estado)
+    else:
+        filtro_estado = ""
+    busqueda = request.GET.get("q", "").strip()[:100]
+    if busqueda:
+        for palabra in busqueda.split():
+            revisados = revisados.filter(Q(jugador__nombres__icontains=palabra) | Q(jugador__apellidos__icontains=palabra))
+    pagina, parametros = _paginar(request, revisados)
+
     return render(request, "deportivo/revisar_lesiones.html", {
         "pendientes": reportes.filter(estado=ReporteLesion.Estado.PENDIENTE).order_by("reportado_en"),
-        "revisados": reportes.exclude(estado=ReporteLesion.Estado.PENDIENTE).order_by("-revisado_en")[:30],
+        "revisados": pagina.object_list,
+        "pagina": pagina,
+        "parametros": parametros,
+        "filtro_estado": filtro_estado,
+        "busqueda": busqueda,
         "rol": _rol(usuario),
         "seccion": "lesiones",
         "puede_validar": puede_validar_lesiones(usuario),

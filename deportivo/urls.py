@@ -31,6 +31,7 @@ urlpatterns = [
         views.eliminar_evento,
         name="eliminar_evento",
     ),
+    path("calendario/<int:pk>/editar/", views.editar_evento, name="editar_evento"),
     path("nominas/", views.nominas, name="nominas"),
     path("nominas/nueva/", views.nueva_nomina, name="nueva_nomina"),
     path("nominas/exportar/", views.exportar_nominas, name="exportar_nominas"), # HU-20

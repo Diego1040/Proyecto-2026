@@ -28,9 +28,7 @@ fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:14px}
     {% csrf_token %}
     <fieldset {% if not puede_editar %}disabled{% endif %}>
       <div class="fila">
-        <label class="campo">Nombre
-          <input type="text" name="nombre" value="{{ entrenamiento.nombre }}" maxlength="{{ largo_nombre }}" required>
-        </label>
+        {% include "deportivo/_tipo_entrenamiento.html" with nombre_actual=entrenamiento.nombre %}
         {% if elige_responsable %}
         <label class="campo">Responsable
           <select name="responsable_id" required>

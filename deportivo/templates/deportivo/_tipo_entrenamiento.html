@@ -1,0 +1,30 @@
+{# Tipo de entrenamiento estandarizado; "Otro" muestra un campo para escribirlo. #}
+{# Uso: include con nombre_actual (vacío al crear). #}
+<div class="campo tipo-entrenamiento">
+  <label for="tipo-entrenamiento">Tipo de entrenamiento</label>
+  <select name="tipo" id="tipo-entrenamiento" required>
+    <option value="">Elige el tipo</option>
+    {% for t in tipos_entrenamiento %}
+      <option value="{{ t }}" {% if nombre_actual == t %}selected{% endif %}>{{ t }}</option>
+    {% endfor %}
+    <option value="{{ tipo_otro }}" {% if nombre_actual and nombre_actual not in tipos_entrenamiento %}selected{% endif %}>Otro</option>
+  </select>
+  <input type="text" name="nombre" id="nombre-otro" aria-label="Escribe el tipo de entrenamiento"
+         placeholder="Escribe el tipo de entrenamiento" maxlength="{{ largo_nombre }}"
+         value="{% if nombre_actual and nombre_actual not in tipos_entrenamiento %}{{ nombre_actual }}{% endif %}"
+         style="margin-top:8px">
+</div>
+<script>
+(function () {
+  var tipo = document.getElementById("tipo-entrenamiento");
+  var otro = document.getElementById("nombre-otro");
+  function actualizar() {
+    var esOtro = tipo.value === "{{ tipo_otro }}";
+    otro.hidden = !esOtro;
+    otro.required = esOtro;
+    if (!esOtro) { otro.value = ""; }
+  }
+  tipo.addEventListener("change", actualizar);
+  actualizar();
+})();
+</script>

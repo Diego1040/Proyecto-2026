@@ -1,0 +1,8 @@
+{# Paginación común: 20 registros por página. Requiere: pagina (Page) y parametros (filtros sin "pagina"). #}
+{% if pagina.paginator.num_pages > 1 %}
+<nav class="paginacion" aria-label="Páginas" style="display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:16px">
+  {% if pagina.has_previous %}<a class="btn gris chico" href="?{{ parametros }}{% if parametros %}&amp;{% endif %}pagina={{ pagina.previous_page_number }}">← Anterior</a>{% endif %}
+  <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }} · {{ pagina.paginator.count }} registro{{ pagina.paginator.count|pluralize }}</span>
+  {% if pagina.has_next %}<a class="btn gris chico" href="?{{ parametros }}{% if parametros %}&amp;{% endif %}pagina={{ pagina.next_page_number }}">Siguiente →</a>{% endif %}
+</nav>
+{% endif %}

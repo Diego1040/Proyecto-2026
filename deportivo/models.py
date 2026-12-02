@@ -43,6 +43,8 @@ class Asistencia(models.Model):
     registrado_en = models.DateTimeField(auto_now_add=True)
     modificado_en = models.DateTimeField(auto_now=True)
     motivo_modificacion = models.TextField(blank=True)
+    # Motivo de la ausencia cuando el estado es "Justificado"
+    justificacion = models.CharField(max_length=200, blank=True)
 
     class Meta:
         constraints = [
