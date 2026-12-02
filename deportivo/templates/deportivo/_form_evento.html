@@ -1,0 +1,78 @@
+{# Formulario de evento (publicar o editar). Requiere: valores, tipos, categorias_publicar, es_admin, lugares, lugar_otro, hoy, fecha_maxima. #}
+{% if errores %}
+  <div class="aviso error" role="alert" style="margin-bottom:16px">
+    <p style="margin:0 0 6px"><b>Revisa estos datos:</b></p>
+    <ul style="margin:0;padding-left:20px">{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+{% endif %}
+<p class="texto-secundario" style="margin:0 0 12px">Los campos marcados con <b>*</b> son obligatorios.</p>
+<div class="rejilla-form">
+  <div class="campo">
+    <label for="tipo">Tipo *</label>
+    <select id="tipo" name="tipo" required>
+      {% for valor, etiqueta in tipos %}
+        <option value="{{ valor }}" {% if valores.tipo == valor %}selected{% endif %}>{{ etiqueta }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="campo">
+    <label for="categoria_id">Categoría *</label>
+    <select id="categoria_id" name="categoria_id" {% if not es_admin %}required{% endif %}>
+      {% if es_admin %}<option value="">Todo el club</option>{% else %}<option value="">Elige la categoría</option>{% endif %}
+      {% for categoria in categorias_publicar %}
+        <option value="{{ categoria.pk }}" {% if valores.categoria_id == categoria.pk|stringformat:"s" %}selected{% endif %}>{{ categoria }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="campo">
+    <label for="titulo">Título *</label>
+    <input id="titulo" type="text" name="titulo" maxlength="150" placeholder="Ayllu vs. Arica Basket" value="{{ valores.titulo|default:'' }}" required>
+  </div>
+  <div class="campo">
+    <label for="lugar-tipo">Lugar *</label>
+    <select id="lugar-tipo" name="lugar_tipo" required>
+      <option value="">Elige el lugar</option>
+      {% for l in lugares %}<option value="{{ l }}" {% if valores.lugar == l %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      <option value="{{ lugar_otro }}" {% if valores.lugar and valores.lugar not in lugares %}selected{% endif %}>Otro (partido fuera, viaje…)</option>
+    </select>
+    <input id="lugar-otro" type="text" name="lugar_otro" maxlength="200" placeholder="Escribe el lugar" aria-label="Escribe el lugar" style="margin-top:8px"
+           value="{% if valores.lugar and valores.lugar not in lugares %}{{ valores.lugar }}{% endif %}">
+  </div>
+  <div class="campo">
+    <label for="fecha">Fecha *</label>
+    <input id="fecha" type="date" name="fecha" min="{{ hoy|date:'Y-m-d' }}" max="{{ fecha_maxima|date:'Y-m-d' }}" value="{{ valores.fecha|default:'' }}" required>
+    <span class="fecha-texto" data-fecha-de="fecha"></span>
+  </div>
+  <div class="campo">
+    <label for="hora">Hora *</label>
+    <input id="hora" type="time" name="hora" value="{{ valores.hora|default:'' }}" required>
+  </div>
+</div>
+<div class="campo">
+  <label for="descripcion">Descripción (opcional)</label>
+  <textarea id="descripcion" name="descripcion" placeholder="Citación 30 minutos antes, llevar uniforme oficial.">{{ valores.descripcion|default:'' }}</textarea>
+</div>
+<script>
+(function () {
+  var form = document.getElementById("lugar-tipo").form;
+  var lugar = document.getElementById("lugar-tipo");
+  var otro = document.getElementById("lugar-otro");
+  var fecha = document.getElementById("fecha");
+  var formato = new Intl.DateTimeFormat("es-CL", {weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});
+  function actualizar() {
+    var esOtro = lugar.value === "{{ lugar_otro }}";
+    otro.hidden = !esOtro;
+    otro.required = esOtro;
+    var texto = form.querySelector('[data-fecha-de="fecha"]');
+    if (texto) { texto.textContent = fecha.value ? formato.format(new Date(fecha.value + "T00:00:00Z")) : ""; }
+    // El botón se activa solo cuando están todos los datos obligatorios
+    var boton = form.querySelector('button[type="submit"]');
+    if (boton) { boton.disabled = !form.checkValidity(); }
+  }
+  form.addEventListener("input", actualizar);
+  form.addEventListener("change", actualizar);
+  // El botón está después de este bloque: se revisa cuando la página termina de cargar
+  document.addEventListener("DOMContentLoaded", actualizar);
+  actualizar();
+})();
+</script>

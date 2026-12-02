@@ -132,7 +132,9 @@ class MigracionesFundacionTest(TransactionTestCase):
         )
         EntrenamientoAntiguo = self.apps_antiguas.get_model("deportivo", "Entrenamiento")
         entrenamiento_original = EntrenamientoAntiguo.objects.filter(pk=entrenamiento.pk).values().get()
-        asistencia_original = Asistencia.objects.filter(pk=asistencia.pk).values().get()
+        # Se lee con el modelo de esa época: el modelo actual tiene columnas nuevas
+        AsistenciaAntigua = self.apps_antiguas.get_model("deportivo", "Asistencia")
+        asistencia_original = AsistenciaAntigua.objects.filter(pk=asistencia.pk).values().get()
 
         executor = MigrationExecutor(connection)
         executor.migrate(self.hasta)
@@ -177,8 +179,9 @@ class MigracionesFundacionTest(TransactionTestCase):
         self.assertEqual(solicitud_nueva.estado, "APROBADA")
         self.assertIsNone(solicitud_nueva.usuario_autorizado_id)
         self.assertEqual(EntrenamientoAntiguo.objects.filter(pk=entrenamiento.pk).values().get(), entrenamiento_original)         
-        self.assertEqual(Asistencia.objects.filter(pk=asistencia.pk).values().get(), asistencia_original)
-        self.assertEqual(Asistencia.objects.get(pk=asistencia.pk).jugador_id, jugadora.pk)
+        Asistencia0012 = apps_0012.get_model("deportivo", "Asistencia")
+        self.assertEqual(Asistencia0012.objects.filter(pk=asistencia.pk).values().get(), asistencia_original)
+        self.assertEqual(Asistencia0012.objects.get(pk=asistencia.pk).jugador_id, jugadora.pk)
         self.assertEqual(list(PerfilEntrenador.categorias.through.objects.order_by("pk").values()),
                          asignaciones_originales)
         self.assertEqual(set(PerfilEntrenador.objects.get(pk=entrenador.pk).categorias.values_list(

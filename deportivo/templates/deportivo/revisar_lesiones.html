@@ -20,7 +20,7 @@
  
   <div class="cabecera">
     <h1>Salud y restricciones</h1>
-    <p class="sub">Revisa las alertas de salud y restricciones deportivas de las categorías asignadas. Consulta solo las consideraciones necesarias para la actividad. Validar un reporte no justifica ausencias ni cambia la asistencia automáticamente.</p>
+    <p class="sub">Revisa las alertas de salud y restricciones deportivas de las categorías asignadas. Consulta solo las consideraciones necesarias para la actividad. Al validar una lesión, licencia o restricción, durante esas fechas el jugador aparece como <b>Justificado</b> al pasar lista (puedes cambiarlo si vino) y queda <b>no disponible</b> para las nóminas.</p>
   </div>
  
   <h2>Pendientes ({{ pendientes|length }})</h2>
@@ -47,7 +47,21 @@
     {% endfor %}
   </div>
  
-  <h2>Revisados recientemente</h2>
+  <h2>Revisados</h2>
+  <form method="get" class="filtros" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:0 0 12px">
+    <label class="campo">Buscar jugador
+      <input type="search" name="q" value="{{ busqueda }}" maxlength="100" placeholder="Nombre o apellido">
+    </label>
+    <label class="campo">Estado
+      <select name="estado">
+        <option value="">Todos</option>
+        <option value="VALIDADO" {% if filtro_estado == "VALIDADO" %}selected{% endif %}>Validados</option>
+        <option value="RECHAZADO" {% if filtro_estado == "RECHAZADO" %}selected{% endif %}>Rechazados</option>
+      </select>
+    </label>
+    <button class="btn chico" type="submit">Filtrar</button>
+    {% if busqueda or filtro_estado %}<a class="btn gris chico" href="{% url 'deportivo:revisar_lesiones' %}">Limpiar</a>{% endif %}
+  </form>
   <div class="tarjeta">
     {% for r in revisados %}
       <div class="rep">
@@ -59,9 +73,10 @@
         {% if r.comentario_revision %}<p class="desc">{{ r.comentario_revision }}</p>{% endif %}
       </div>
     {% empty %}
-      <p class="vacio">Todavía no hay reportes revisados.</p>
+      <p class="vacio">{% if busqueda or filtro_estado %}No hay reportes con esos filtros.{% else %}Todavía no hay reportes revisados.{% endif %}</p>
     {% endfor %}
   </div>
+  {% include "deportivo/_paginacion.html" %}
  
 </div></main>
 {% endblock %}

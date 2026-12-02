@@ -1117,7 +1117,7 @@ class LesionTest(TestCase):
         self.assertNotContains(respuesta, self.sofia.apellidos)
         self.assertFalse(ReporteLesion.objects.exists())
         datos["fecha_fin"] = datos["fecha_inicio"]
-        self.assertRedirects(self.client.post(ruta, datos), ruta)
+        self.assertRedirects(self.client.post(ruta, datos), f"{ruta}?vista=historial")
         self.assertEqual(ReporteLesion.objects.count(), 1)
 
     def test_usuario_sin_jugadores_no_entra(self):

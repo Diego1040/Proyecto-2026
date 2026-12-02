@@ -23,6 +23,12 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
 .cuidado .alerta{display:inline-block;margin:0 6px 4px 0;padding:3px 8px;border-radius:4px;background:var(--rojo-fondo);color:var(--rojo);font-weight:600}
 .cuidado summary{cursor:pointer;color:var(--gris)}
 .cuidado p{margin:6px 0 0}
+.jug .justif{display:none;margin-top:10px;max-width:480px}
+.jug .justif input{width:100%}
+.jug:has(input[value="JUSTIFICADO"]:checked) .justif{display:grid}
+.resumen{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.resumen .pill{font-size:.85rem}
+.resumen .btn{margin-left:auto}
 </style>
 {% endblock %}
 {% block contenido %}
@@ -30,9 +36,12 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
 
   <div class="cabecera">
     <a href="{% url 'deportivo:entrenamientos' %}" class="volver">← Entrenamientos</a>
-    <p class="etiqueta-seccion">Registro de asistencia</p>
+    <p class="etiqueta-seccion">{% if ya_registrada %}Editar lista{% else %}Pasar lista{% endif %}</p>
     <h1>{{ entrenamiento.nombre }}</h1>
-    <p class="sub">{{ entrenamiento.categoria }} · {{ entrenamiento.fecha|date:"d/m/Y" }} · {{ entrenamiento.duracion }} min</p>
+    <p class="sub">{{ entrenamiento.categoria }} · {{ entrenamiento.fecha|date:"l d/m/Y" }}{% if entrenamiento.hora_inicio %} · {{ entrenamiento.hora_inicio|time:"H:i" }}{% endif %} · {{ entrenamiento.duracion }} min</p>
+    {% if filas and puede_modificar %}
+      <p class="sub">Marca a cada jugador. Si elige <b>Justificado</b>, escribe el motivo.{% if ya_registrada %} La lista ya se pasó: puedes corregirla y volver a guardar.{% endif %}</p>
+    {% endif %}
   </div>
 
   {% if futuro %}
@@ -51,9 +60,18 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
     </div>
   {% endif %}
 
-  <form method="post">
+  <form method="post" id="form-asistencia">
     {% csrf_token %}
     <fieldset {% if not puede_modificar %}disabled{% endif %}>
+
+      {% if filas %}
+      <div class="resumen" aria-live="polite">
+        <span class="pill ok">Presentes: <b data-cuenta="PRESENTE">0</b></span>
+        <span class="pill no">Ausentes: <b data-cuenta="AUSENTE">0</b></span>
+        <span class="pill esp">Justificados: <b data-cuenta="JUSTIFICADO">0</b></span>
+        {% if puede_modificar %}<button type="button" class="btn gris chico" id="todos-presentes">Marcar todos presentes</button>{% endif %}
+      </div>
+      {% endif %}
 
       <div class="tarjeta">
         {% for fila in filas %}
@@ -85,10 +103,16 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
                 <label for="e{{ j.pk }}{{ valor }}" class="{{ valor }}">{{ texto }}</label>
               {% endfor %}
             </div>
+            {% if fila.sugerido_por_licencia %}
+              <p class="pill esp" style="margin:8px 0 0;white-space:normal;display:inline-block;max-width:100%">Justificado por licencia validada. Cámbialo si el jugador vino.</p>
+            {% endif %}
+            <label class="campo justif">Justificación
+              <input type="text" name="justificacion_{{ j.pk }}" value="{{ fila.justificacion }}" maxlength="{{ largo_justificacion }}" placeholder="Ej: certificado médico, viaje familiar">
+            </label>
           </div>
           {% endwith %}
         {% empty %}
-          <p class="vacio">No hay jugadores activos en {{ entrenamiento.categoria }}.</p>
+          <p class="vacio">No se puede pasar lista: {{ entrenamiento.categoria }} no tiene jugadores activos.</p>
         {% endfor %}
       </div>
 
@@ -99,11 +123,43 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
       {% endif %}
 
       {% if filas and puede_modificar %}
-        <div class="guardar"><div class="wrap"><button type="submit" class="btn">Guardar asistencia</button></div></div>
+        <div class="guardar"><div class="wrap"><button type="submit" class="btn">{% if ya_registrada %}Guardar cambios de la lista{% else %}Guardar asistencia{% endif %}</button></div></div>
       {% endif %}
 
     </fieldset>
   </form>
+
+<script>
+(function () {
+  var form = document.getElementById("form-asistencia");
+  if (!form) { return; }
+  function actualizar() {
+    var cuentas = {PRESENTE: 0, AUSENTE: 0, JUSTIFICADO: 0};
+    form.querySelectorAll('input[type="radio"]:checked').forEach(function (r) {
+      cuentas[r.value] = (cuentas[r.value] || 0) + 1;
+    });
+    Object.keys(cuentas).forEach(function (k) {
+      var el = document.querySelector('[data-cuenta="' + k + '"]');
+      if (el) { el.textContent = cuentas[k]; }
+    });
+    // La justificación es obligatoria solo cuando se marca "Justificado"
+    form.querySelectorAll(".jug").forEach(function (fila) {
+      var just = fila.querySelector(".justif input");
+      var marcado = fila.querySelector('input[value="JUSTIFICADO"]:checked');
+      if (just) { just.required = !!marcado; }
+    });
+  }
+  form.addEventListener("change", actualizar);
+  var todos = document.getElementById("todos-presentes");
+  if (todos) {
+    todos.addEventListener("click", function () {
+      form.querySelectorAll('input[type="radio"][value="PRESENTE"]').forEach(function (r) { r.checked = true; });
+      actualizar();
+    });
+  }
+  actualizar();
+})();
+</script>
 
 </div></main>
 {% endblock %}

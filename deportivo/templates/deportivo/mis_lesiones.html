@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block titulo %}Alertas de salud y restricciones — Ayllu Basket{% endblock %}
+{% block titulo %}Salud y restricciones — Ayllu Basket{% endblock %}
 {% block extra_css %}
 <style>
 .form-lesion select,.form-lesion textarea{width:100%;background:var(--blanco);border:1px solid var(--linea);border-radius:4px;padding:10px;font:inherit}
@@ -11,6 +11,13 @@
 .reporte p{margin:4px 0;font-size:.92rem;color:var(--gris)}
 .reporte .desc{color:inherit}
 .reporte .pill{display:inline-block;margin:0 6px 4px 0}
+.pestanas{display:flex;gap:4px;margin-top:20px;border-bottom:2px solid var(--linea)}
+.pestanas a{padding:10px 18px;text-decoration:none;color:var(--gris);font-weight:600;border-bottom:3px solid transparent;margin-bottom:-2px}
+.pestanas a[aria-current="page"]{color:var(--naranja);border-bottom-color:var(--naranja)}
+.fecha-texto{display:block;font-size:.84rem;color:var(--gris);margin-top:4px;min-height:1.2em}
+.filtros-historial{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:16px}
+.filtros-historial select{padding:8px;border:1px solid var(--linea);border-radius:4px;font:inherit;background:var(--blanco)}
+.paginacion{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:16px}
 </style>
 {% endblock %}
 {% block contenido %}
@@ -19,11 +26,17 @@
     <div class="cab">
       <div>
         <p class="etiqueta-seccion">Salud y seguridad deportiva</p>
-        <h1>Alertas de salud y restricciones</h1>
-        <p class="texto-secundario">Informa una condición relevante o una restricción deportiva. El reporte queda pendiente hasta que el cuerpo técnico lo revise.</p>
+        <h1>Salud y restricciones</h1>
+        <p class="texto-secundario">Informa una alerta de salud, lesión o restricción deportiva. El reporte queda pendiente hasta que el entrenador lo revise.</p>
       </div>
     </div>
 
+    <nav class="pestanas" aria-label="Secciones de salud">
+      <a href="{% url 'deportivo:mis_lesiones' %}" {% if vista == "reportar" %}aria-current="page"{% endif %}>Reportar</a>
+      <a href="{% url 'deportivo:mis_lesiones' %}?vista=historial" {% if vista == "historial" %}aria-current="page"{% endif %}>Historial ({{ total_reportes }})</a>
+    </nav>
+
+    {% if vista == "reportar" %}
     <form method="post" class="tarjeta formulario-ayllu form-lesion" style="padding:20px;margin-top:20px">
       {% csrf_token %}
       <h2 style="margin-top:0">Nuevo reporte</h2>
@@ -43,11 +56,15 @@
         </div>
         <div class="campo">
           <label for="fecha_inicio">Desde</label>
-          <input id="fecha_inicio" type="date" name="fecha_inicio" value="{{ datos.fecha_inicio }}" required>
+          <input id="fecha_inicio" type="date" name="fecha_inicio" value="{{ datos.fecha_inicio }}" required
+                 min="{{ inicio_min|date:'Y-m-d' }}" max="{{ inicio_max|date:'Y-m-d' }}">
+          <span class="fecha-texto" data-fecha-de="fecha_inicio"></span>
         </div>
         <div class="campo">
-          <label for="fecha_fin">Hasta (estimado, opcional)</label>
+          <label for="fecha_fin">Hasta (fecha estimada)</label>
           <input id="fecha_fin" type="date" name="fecha_fin" value="{{ datos.fecha_fin }}">
+          <span class="fecha-texto" data-fecha-de="fecha_fin"></span>
+          <span class="ayuda">Obligatorio, salvo en una condición crónica. No puede ser anterior a «Desde» ni más de un año después.</span>
         </div>
       </div>
 
@@ -90,8 +107,26 @@
       </div>
       <button class="boton" type="submit">Enviar reporte</button>
     </form>
+    {% else %}
 
-    <h2 style="margin-top:32px">Mis reportes</h2>
+    <form method="get" class="filtros-historial">
+      <input type="hidden" name="vista" value="historial">
+      <label class="campo">Jugador
+        <select name="jugador">
+          <option value="">Todos</option>
+          {% for j in jugadores %}<option value="{{ j.pk }}"{% if j.pk|stringformat:"s" == filtro_jugador %} selected{% endif %}>{{ j.nombres }} {{ j.apellidos }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="campo">Estado
+        <select name="estado">
+          <option value="">Todos</option>
+          {% for valor, etiqueta in estados %}<option value="{{ valor }}"{% if valor == filtro_estado %} selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="boton" type="submit">Filtrar</button>
+      {% if hay_filtros %}<a href="{% url 'deportivo:mis_lesiones' %}?vista=historial">Limpiar</a>{% endif %}
+    </form>
+
     <div class="tarjeta reportes">
       {% for r in reportes %}
         <article class="reporte">
@@ -106,9 +141,11 @@
           {% if r.comentario_revision %}<p><b>Comentario del entrenador:</b> {{ r.comentario_revision }}</p>{% endif %}
         </article>
       {% empty %}
-        <p style="padding:20px;margin:0">Todavía no has enviado reportes.</p>
+        <p style="padding:20px;margin:0">{% if hay_filtros %}No hay reportes con esos filtros.{% else %}Todavía no has enviado reportes.{% endif %}</p>
       {% endfor %}
     </div>
+    {% include "deportivo/_paginacion.html" %}
+    {% endif %}
     <p style="margin-top:20px"><a class="boton" href="{% url 'panel' %}">← Volver a mi panel</a></p>
   </div>
 </section>
@@ -116,7 +153,44 @@
 {% block extra_js %}
 <script>
 (function () {
+  // Fechas: "Hasta" no puede ser antes de "Desde" ni más de un año después,
+  // y debajo de cada campo se muestra la fecha escrita en español.
+  const desde = document.getElementById("fecha_inicio");
+  const hasta = document.getElementById("fecha_fin");
+  if (!desde || !hasta) return;
+  const formato = new Intl.DateTimeFormat("es-CL", {weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});
+  function textoFecha(input) {
+    const destino = document.querySelector('[data-fecha-de="' + input.id + '"]');
+    if (!destino) return;
+    destino.textContent = input.value ? formato.format(new Date(input.value + "T00:00:00Z")) : "";
+  }
+  function limitesHasta() {
+    if (desde.value) {
+      const inicio = new Date(desde.value + "T00:00:00Z");
+      const tope = new Date(inicio);
+      tope.setUTCFullYear(tope.getUTCFullYear() + 1);
+      hasta.min = desde.value;
+      hasta.max = tope.toISOString().slice(0, 10);
+    }
+    textoFecha(desde);
+    textoFecha(hasta);
+  }
+  // "Hasta" es obligatorio salvo cuando la temporalidad es Crónica
+  const temporalidadSel = document.getElementById("temporalidad_salud");
+  function hastaObligatorio() {
+    const cronica = temporalidadSel && !temporalidadSel.disabled && temporalidadSel.value === "CRONICA";
+    hasta.required = !cronica;
+  }
+  if (temporalidadSel) temporalidadSel.addEventListener("change", hastaObligatorio);
+  document.addEventListener("change", hastaObligatorio);
+  hastaObligatorio();
+  desde.addEventListener("change", limitesHasta);
+  hasta.addEventListener("change", function () { textoFecha(hasta); });
+  limitesHasta();
+})();
+(function () {
   const categoria = document.getElementById("categoria_salud");
+  if (!categoria) return;
   const subcategoria = document.getElementById("subcategoria_salud");
   const bloqueTemporalidad = document.getElementById("bloque-temporalidad-reporte");
   const temporalidad = document.getElementById("temporalidad_salud");

@@ -75,7 +75,7 @@
           <small>{{ nomina.categoria }} · {{ nomina.fecha|date:"d/m/Y" }}{% if nomina.lugar %} · {{ nomina.lugar }}{% endif %} · {{ nomina.total_jugadores }} jugador{{ nomina.total_jugadores|pluralize:"es" }}</small>
         </div>
         <div class="acciones">
-          <a class="btn gris chico" href="{% url 'deportivo:ver_nomina' nomina.pk %}">Ver</a>
+          <a class="btn gris chico" href="{% url 'deportivo:ver_nomina' nomina.pk %}{% if query %}?{{ query }}{% endif %}">Ver detalle</a>
           <a class="btn chico" href="{% url 'deportivo:nomina_pdf' nomina.pk %}" target="_blank">PDF</a>
         </div>
       </div>
@@ -83,6 +83,7 @@
       <p class="vacio">{% if filtros.categoria or filtros.desde or filtros.hasta or filtros.texto %}No hay nóminas con esos filtros.{% else %}Todavía no hay nóminas generadas.{% endif %}</p>
     {% endfor %}
   </div>
+  {% include "deportivo/_paginacion.html" %}
  
 </div></main>
 {% endblock %}

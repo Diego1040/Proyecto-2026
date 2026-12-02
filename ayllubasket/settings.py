@@ -26,7 +26,12 @@ SECRET_KEY = 'django-insecure--t-w8cnjzy$q&%w!a3oecvgq7t0%d-p*7_f2z%g47%(^ozvfx2
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+# Para abrir el sistema desde un celular en la misma red (Wi-Fi o hotspot),
+# se agrega la IP del PC en la variable AYLLU_HOSTS, separada por comas.
+# Ejemplo en PowerShell: $env:AYLLU_HOSTS = "192.168.1.50"
+ALLOWED_HOSTS = ["localhost", "127.0.0.1"] + [
+    host.strip() for host in os.environ.get("AYLLU_HOSTS", "").split(",") if host.strip()
+]
 
 
 # Application definition
