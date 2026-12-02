@@ -206,6 +206,12 @@ class PlanificacionTest(TestCase):
         cls.secretaria = Usuario.objects.create_user(rut="22222222-2", password="clave-segura-123")
         cls.secretaria.groups.add(Group.objects.get_or_create(name="Administración")[0])
 
+        # Solo se planifica en categorías con jugadores activos
+        for rut, categoria, rama in (("23100011-9", cls.u15, Categoria.Rama.VARONES),
+                                     ("23100012-7", cls.u13, Categoria.Rama.DAMAS)):
+            Jugador.objects.create(rut=rut, nombres="Jugador", apellidos="Prueba", fecha_nacimiento=date(2012, 1, 1),
+                                   rama=rama, estado=Jugador.Estado.ACTIVO, categoria_actual=categoria)
+
     def datos(self, **cambios):
         base = {
             "categoria_id": self.u15.pk,

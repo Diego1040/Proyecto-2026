@@ -338,6 +338,12 @@ def validar_planificacion(*, categoria, nombre, fecha, hora_inicio, duracion, ob
 
     if categoria is None:
         errores.append("Elige una categoría válida.")
+    elif excluir_pk is None and not categorias_con_jugadores([categoria]):
+        # Sin jugadores activos no habría a quién pasar lista (observación del profe)
+        errores.append(
+            f"{categoria} todavía no tiene jugadores activos. "
+            "Planifica cuando la categoría tenga jugadores inscritos."
+        )
 
     if not nombre:
         errores.append("Elige el tipo de entrenamiento (o escribe uno en «Otro»).")
@@ -850,6 +856,23 @@ def reportes_para_revisar(usuario):
     )
  
  
+def situacion_reporte(reporte, hoy=None):
+    """
+    Cómo leer un reporte hoy: (clave, texto).
+    pendiente · vigente (validado y sin terminar) · terminada · rechazado.
+    """
+    hoy = hoy or timezone.localdate()
+    if reporte.estado == ReporteLesion.Estado.PENDIENTE:
+        return "pendiente", "Pendiente de revisión"
+    if reporte.estado == ReporteLesion.Estado.RECHAZADO:
+        return "rechazado", "Rechazado"
+    if reporte.fecha_fin and reporte.fecha_fin < hoy:
+        return "terminada", "Terminada"
+    if reporte.fecha_inicio > hoy:
+        return "vigente", "Validado · desde el " + reporte.fecha_inicio.strftime("%d/%m")
+    return "vigente", "Vigente"
+
+
 def crear_reporte_lesion(
     *,
     usuario,

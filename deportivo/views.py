@@ -10,7 +10,7 @@ from datetime import date as _date, time as _time, timedelta
 from django.http import QueryDict, HttpResponse
 import csv
 
-from django.db.models import Q, Count
+from django.db.models import Q, Count, Case, When, Value, IntegerField
 from django.views.decorators.http import require_POST
 
 from .models import Asistencia, Entrenamiento, Evento, Nomina, ReporteLesion
@@ -51,6 +51,7 @@ from .services import (
     LARGO_MAXIMO_JUSTIFICACION,
     justificacion_por_restriccion,
     restricciones_vigentes,
+    situacion_reporte,
     TIPOS_ENTRENAMIENTO,
     TIPO_ENTRENAMIENTO_OTRO,
     nombre_desde_tipo,
@@ -188,7 +189,7 @@ def entrenamientos(request):
         .order_by("first_name", "last_name", "rut")
     )
 
-    return render(request, "deportivo/entrenamientos.html", {"previo": previo, "nombre_previo": nombre_previo, "filas": filas, "pagina": pagina, "parametros": parametros, "total_anteriores": len(anteriores), "proximos": proximos, "responsables": responsables, "categorias": categorias, "hoy": hoy, "rol": "Administración" if es_administracion(usuario) else "Entrenador", "elige_responsable": es_administracion(usuario), "puede_crear": puede_crear_deportivo(usuario), "categorias_propias": categorias_propias(usuario), **_reglas_planificacion()})
+    return render(request, "deportivo/entrenamientos.html", {"previo": previo, "nombre_previo": nombre_previo, "filas": filas, "pagina": pagina, "parametros": parametros, "total_anteriores": len(anteriores), "proximos": proximos, "responsables": responsables, "categorias": categorias, "hoy": hoy, "rol": "Administración" if es_administracion(usuario) else "Entrenador", "elige_responsable": es_administracion(usuario), "puede_crear": puede_crear_deportivo(usuario), "categorias_propias": categorias_propias(usuario), "categorias_con_jugadores": categorias_con_jugadores(categorias_propias(usuario)), **_reglas_planificacion()})
 
 @login_required
 def tomar_asistencia(request, pk):
@@ -856,9 +857,30 @@ def mis_lesiones(request):
         reportes = reportes.filter(estado=filtro_estado)
     else:
         filtro_estado = ""
-    pagina, parametros = _paginar(request, reportes)
 
+    # Historial agrupado por jugador y ordenado por importancia:
+    # pendiente → vigente → terminada → rechazada (dentro de cada uno, lo más reciente primero).
     hoy = timezone.localdate()
+    validado = ReporteLesion.Estado.VALIDADO
+    reportes = reportes.annotate(prioridad=Case(
+        When(estado=ReporteLesion.Estado.PENDIENTE, then=Value(0)),
+        When(Q(estado=validado) & (Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=hoy)), then=Value(1)),
+        When(estado=validado, then=Value(2)),
+        default=Value(3), output_field=IntegerField(),
+    )).order_by("jugador__apellidos", "jugador__nombres", "jugador_id", "prioridad", "-fecha_inicio", "-pk")
+    resumen_jugadores = {
+        fila["jugador_id"]: fila
+        for fila in reportes.order_by().values("jugador_id").annotate(
+            total=Count("pk"),
+            pendientes=Count("pk", filter=Q(prioridad=0)),
+            vigentes=Count("pk", filter=Q(prioridad=1)),
+        )
+    }
+    pagina, parametros = _paginar(request, reportes)
+    for reporte in pagina.object_list:
+        reporte.situacion = situacion_reporte(reporte, hoy)
+        reporte.resumen_jugador = resumen_jugadores.get(reporte.jugador_id, {})
+
     return render(request, "deportivo/mis_lesiones.html", {
         "jugadores": jugadores,
         "vista": vista,

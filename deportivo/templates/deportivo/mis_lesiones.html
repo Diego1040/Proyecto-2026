@@ -4,13 +4,26 @@
 <style>
 .form-lesion select,.form-lesion textarea{width:100%;background:var(--blanco);border:1px solid var(--linea);border-radius:4px;padding:10px;font:inherit}
 .form-lesion textarea{min-height:90px;resize:vertical}
-.reportes{padding:0;margin-top:20px}
-.reporte{padding:16px;border-top:1px solid var(--linea)}
-.reporte:first-child{border-top:0}
-.reporte h3{margin:6px 0 4px;font-size:1.05rem}
-.reporte p{margin:4px 0;font-size:.92rem;color:var(--gris)}
-.reporte .desc{color:inherit}
-.reporte .pill{display:inline-block;margin:0 6px 4px 0}
+.reportes{margin-top:20px;display:grid;gap:12px}
+.grupo-jugador{padding:0}
+.grupo-jugador>summary{list-style:none;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:14px 16px;cursor:pointer;font-size:1.02rem}
+.grupo-jugador>summary .conteo{color:var(--gris);font-size:.88rem}
+.reporte{border-top:1px solid var(--linea)}
+.reporte>summary{display:grid;grid-template-columns:auto 1fr auto auto;list-style:none;gap:4px 12px;align-items:center;padding:10px 16px;cursor:pointer;font-size:.92rem}
+.reporte>summary .fechas{color:var(--gris);white-space:nowrap}
+.grupo-jugador>summary::-webkit-details-marker,.reporte>summary::-webkit-details-marker{display:none}
+.grupo-jugador>summary::before{content:"▸";color:var(--naranja);transition:transform .15s}
+.grupo-jugador[open]>summary::before{transform:rotate(90deg)}
+.reporte>summary::after{content:"Ver detalle ▸";color:var(--naranja);font-size:.82rem;white-space:nowrap}
+.reporte[open]>summary::after{content:"Ocultar ▾"}
+.reporte .detalle{padding:0 16px 12px 16px}
+.reporte .detalle p{margin:4px 0;font-size:.9rem;color:var(--gris)}
+.reporte .detalle .desc{color:inherit}
+.pill.pendiente{background:var(--ambar-fondo);color:var(--ambar)}
+.pill.vigente{background:var(--verde-fondo);color:var(--verde)}
+.pill.terminada{background:#eee;color:var(--gris)}
+.pill.rechazado{background:var(--rojo-fondo);color:var(--rojo)}
+@media (max-width:600px){.reporte>summary{grid-template-columns:auto 1fr auto}.reporte>summary .fechas{grid-column:1/-1;grid-row:2}}
 .pestanas{display:flex;gap:4px;margin-top:20px;border-bottom:2px solid var(--linea)}
 .pestanas a{padding:10px 18px;text-decoration:none;color:var(--gris);font-weight:600;border-bottom:3px solid transparent;margin-bottom:-2px}
 .pestanas a[aria-current="page"]{color:var(--naranja);border-bottom-color:var(--naranja)}
@@ -127,21 +140,34 @@
       {% if hay_filtros %}<a href="{% url 'deportivo:mis_lesiones' %}?vista=historial">Limpiar</a>{% endif %}
     </form>
 
-    <div class="tarjeta reportes">
-      {% for r in reportes %}
-        <article class="reporte">
-          <span class="pill {{ r.estado|lower }}">{{ r.get_estado_display }}</span>
-          <span class="pill cat">{{ r.get_tipo_display }}</span>
-          <h3>{{ r.jugador.nombres }} {{ r.jugador.apellidos }}</h3>
-          {% if r.categoria_salud %}
-            <p><b>{{ r.get_categoria_salud_display }}</b> · {{ r.get_subcategoria_salud_display }}{% if r.temporalidad_salud %} · {{ r.get_temporalidad_salud_display }}{% endif %}</p>
-          {% endif %}
-          <p>Desde {{ r.fecha_inicio|date:"d/m/Y" }}{% if r.fecha_fin %} hasta {{ r.fecha_fin|date:"d/m/Y" }}{% endif %}</p>
-          <p class="desc">{{ r.descripcion|linebreaksbr }}</p>
-          {% if r.comentario_revision %}<p><b>Comentario del entrenador:</b> {{ r.comentario_revision }}</p>{% endif %}
-        </article>
+    {% regroup reportes by jugador as grupos %}
+    <div class="reportes">
+      {% for grupo in grupos %}
+        {% with res=grupo.list.0.resumen_jugador %}
+        <details class="tarjeta grupo-jugador"{% if filtro_jugador or grupos|length == 1 %} open{% endif %}>
+          <summary>
+            <b>{{ grupo.grouper.nombres }} {{ grupo.grouper.apellidos }}</b>
+            <span class="conteo">{{ res.total }} reporte{{ res.total|pluralize }}{% if res.pendientes %} · <span class="pill pendiente">{{ res.pendientes }} pendiente{{ res.pendientes|pluralize }}</span>{% endif %}{% if res.vigentes %} · <span class="pill vigente">{{ res.vigentes }} vigente{{ res.vigentes|pluralize }}</span>{% endif %}</span>
+          </summary>
+          {% for r in grupo.list %}
+            <details class="reporte">
+              <summary>
+                <span class="pill {{ r.situacion.0 }}">{{ r.situacion.1 }}</span>
+                <span class="que">{{ r.get_tipo_display }}{% if r.categoria_salud %} · {{ r.get_subcategoria_salud_display|default:r.get_categoria_salud_display }}{% endif %}</span>
+                <span class="fechas">{{ r.fecha_inicio|date:"d/m/Y" }} → {% if r.fecha_fin %}{{ r.fecha_fin|date:"d/m/Y" }}{% else %}sin término{% endif %}</span>
+              </summary>
+              <div class="detalle">
+                {% if r.categoria_salud %}<p><b>{{ r.get_categoria_salud_display }}</b> · {{ r.get_subcategoria_salud_display }}{% if r.temporalidad_salud %} · {{ r.get_temporalidad_salud_display }}{% endif %}</p>{% endif %}
+                <p class="desc">{{ r.descripcion|linebreaksbr }}</p>
+                {% if r.comentario_revision %}<p><b>Comentario del entrenador:</b> {{ r.comentario_revision }}</p>{% endif %}
+                {% if r.revisado_por %}<p>Revisado por {{ r.revisado_por.get_full_name|default:r.revisado_por.rut }}</p>{% endif %}
+              </div>
+            </details>
+          {% endfor %}
+        </details>
+        {% endwith %}
       {% empty %}
-        <p style="padding:20px;margin:0">{% if hay_filtros %}No hay reportes con esos filtros.{% else %}Todavía no has enviado reportes.{% endif %}</p>
+        <p class="tarjeta" style="padding:20px;margin:0">{% if hay_filtros %}No hay reportes con esos filtros.{% else %}Todavía no has enviado reportes.{% endif %}</p>
       {% endfor %}
     </div>
     {% include "deportivo/_paginacion.html" %}
