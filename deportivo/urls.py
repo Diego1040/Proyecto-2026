@@ -8,6 +8,7 @@ app_name = "deportivo"
 urlpatterns = [
     path("administracion/cuerpo-tecnico/", views_cuerpo_tecnico.lista_cuerpo_tecnico, name="cuerpo_tecnico"),
     path("administracion/cuerpo-tecnico/nuevo/", views_cuerpo_tecnico.crear_cuerpo_tecnico, name="crear_cuerpo_tecnico"),
+    path("administracion/cuerpo-tecnico/<int:pk>/", views_cuerpo_tecnico.detalle_cuerpo_tecnico, name="detalle_cuerpo_tecnico"),
     path("administracion/cuerpo-tecnico/<int:pk>/editar/", views_cuerpo_tecnico.editar_cuerpo_tecnico, name="editar_cuerpo_tecnico"),
     path("administracion/cuerpo-tecnico/<int:pk>/retirar/", views_cuerpo_tecnico.retirar_cuerpo_tecnico, name="retirar_cuerpo_tecnico"),
     path("administracion/cuerpo-tecnico/<int:pk>/reenviar-invitacion/", views_cuerpo_tecnico.reenviar_invitacion_cuerpo_tecnico, name="reenviar_invitacion_cuerpo_tecnico"),
@@ -30,6 +31,7 @@ urlpatterns = [
         views.eliminar_evento,
         name="eliminar_evento",
     ),
+    path("calendario/<int:pk>/editar/", views.editar_evento, name="editar_evento"),
     path("nominas/", views.nominas, name="nominas"),
     path("nominas/nueva/", views.nueva_nomina, name="nueva_nomina"),
     path("nominas/exportar/", views.exportar_nominas, name="exportar_nominas"), # HU-20

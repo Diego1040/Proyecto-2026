@@ -1,0 +1,9 @@
+{% extends "deportivo/ct_base.html" %}{% block tecnico %}
+<a href="{% url 'deportivo:cuerpo_tecnico' %}{% querystring %}">← Volver al cuerpo técnico</a>
+<header><h1>{{ persona.get_full_name|default:persona.rut }}</h1><span class="estado {{ codigo }}">{{ estado }}</span></header>
+<section class="tarjeta pad"><h2>Datos de la cuenta</h2>{% include "deportivo/ct_identidad.html" %}{% if puede_reenviar %}<form method="post" action="{% url 'deportivo:reenviar_invitacion_cuerpo_tecnico' persona.pk %}{% querystring %}">{% csrf_token %}<button class="btn gris">Reenviar invitación</button></form>{% endif %}</section>
+<section class="tarjeta pad"><header><h2>Asignaciones deportivas</h2><a class="btn" href="{% url 'deportivo:editar_cuerpo_tecnico' persona.pk %}{% querystring %}">Editar asignaciones</a></header>
+{% for c,f in asignaciones %}<p class="ct-linea"><strong>{{ c }}</strong> · {{ f.label }}</p>{% empty %}<p>Sin asignaciones.</p>{% endfor %}</section>
+<details class="tarjeta pad"><summary>Historial de asignaciones</summary>{% for h in historial %}<div class="ct-linea"><strong>{{ h.categoria }}</strong> · {{ h.get_funcion_display }}<small>Desde {{ h.fecha_asignacion|date:"d/m/Y H:i" }}{% if h.fecha_retiro %} hasta {{ h.fecha_retiro|date:"d/m/Y H:i" }}{% endif %}{% if h.asignada_por %} · Asignó {{ h.asignada_por.get_full_name|default:h.asignada_por.rut }}{% endif %}</small></div>{% empty %}<p>No hay movimientos registrados.</p>{% endfor %}</details>
+<details class="tarjeta pad"><summary>Retirar del cuerpo técnico</summary><p>Se cerrarán sus asignaciones y perderá el rol Entrenador. Conservará su cuenta, sus otros roles y su historial.</p><form method="post" action="{% url 'deportivo:retirar_cuerpo_tecnico' persona.pk %}{% querystring %}">{% csrf_token %}<button class="btn gris">Confirmar retiro</button></form></details>
+{% endblock %}

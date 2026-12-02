@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/categorias.css' %}">{% endblock %}
+{% block contenido %}
+<main class="pagina-operativa rf-categorias">
+  <div class="wrap">{% block modulo %}{% endblock %}</div>
+</main>
+{% endblock %}

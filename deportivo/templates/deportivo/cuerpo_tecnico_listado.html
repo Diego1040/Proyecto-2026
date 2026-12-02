@@ -1,40 +1,13 @@
-{% extends "base.html" %}
-{% block titulo %}Gestión del cuerpo técnico — Ayllu Basket{% endblock %}
-{% block extra_css %}
-<style>
-.ct-pagina{padding:44px 0 72px}.ct-etiqueta{color:var(--naranja);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:.82rem}.ct-bajada{color:var(--gris);max-width:68ch;margin:10px 0 22px}.ct-acciones{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}.ct-tabla{width:100%;border-collapse:collapse;min-width:780px}.ct-tabla th,.ct-tabla td{padding:14px;text-align:left;border-bottom:1px solid var(--linea);vertical-align:top}.ct-tabla th{background:#F4F2EF;color:var(--gris);font-size:.78rem;text-transform:uppercase}.ct-contenedor{overflow-x:auto;background:var(--blanco);border:1px solid var(--linea);border-radius:6px}.ct-secundario{display:block;color:var(--gris);font-size:.86rem}.ct-chip{display:inline-block;background:var(--naranja-suave);color:var(--naranja-texto);padding:3px 8px;border-radius:3px;margin:2px;font-size:.8rem}.ct-estado{font-weight:700;font-size:.82rem}.ct-form-inline{display:inline-block;margin:4px 3px 0 0}.ct-vacio{padding:28px;text-align:center;color:var(--gris)}.ct-nota{background:#F4F2EF;border:1px solid var(--linea);padding:14px 16px;border-radius:6px;margin:18px 0;color:var(--tinta)}
-@media(max-width:650px){.ct-pagina{padding-top:30px}}
-</style>
-{% endblock %}
-{% block contenido %}
-<main class="ct-pagina"><div class="wrap">
-  <p class="ct-etiqueta">Administración · Personal deportivo</p>
-  <h1>Gestión del cuerpo técnico</h1>
-
-  <div class="ct-acciones">
-    <a class="boton" href="{% url 'deportivo:crear_cuerpo_tecnico' %}">Agregar integrante</a>
-    <a class="boton-linea" href="{% url 'panel' %}">Volver al panel</a>
-  </div>
-
-  <div class="ct-contenedor">
-    {% if filas %}
-      <table class="ct-tabla"><thead><tr><th>Integrante</th><th>RUT</th><th>Categorías y funciones</th><th>Cuenta</th><th>Acciones</th></tr></thead>
-      <tbody>{% for fila in filas %}
-        <tr>
-          <td><b>{{ fila.usuario.get_full_name|default:"Sin nombre registrado" }}</b><span class="ct-secundario">{{ fila.usuario.email|default:"Sin correo" }}</span></td>
-          <td>{{ fila.usuario.rut }}</td>
-          <td>{% for item in fila.categorias %}<span class="ct-chip">{{ item.categoria }} · {{ item.funcion }}</span>{% empty %}<span class="ct-secundario">Sin categorías asignadas</span>{% endfor %}</td>
-          <td>{% if fila.usuario.is_active %}<span class="ct-estado">Activa</span>{% else %}<span class="ct-estado">Inactiva / pendiente de activación</span>{% endif %}</td>
-          <td>
-            <a class="boton-linea" href="{% url 'deportivo:editar_cuerpo_tecnico' fila.usuario.pk %}">Editar asignaciones</a>
-            {% if not fila.usuario.is_active and fila.usuario.invitacion_cuerpo_tecnico %}
-              <form class="ct-form-inline" method="post" action="{% url 'deportivo:reenviar_invitacion_cuerpo_tecnico' fila.usuario.pk %}">{% csrf_token %}<button class="boton-linea" type="submit">Reenviar invitación</button></form>
-            {% endif %}
-            <form class="ct-form-inline" method="post" action="{% url 'deportivo:retirar_cuerpo_tecnico' fila.usuario.pk %}" onsubmit="return confirm('¿Retirar a este integrante del cuerpo técnico? Se conservarán su cuenta y su historial.');">{% csrf_token %}<button class="boton-linea" type="submit">Retirar del cuerpo técnico</button></form>
-          </td>
-        </tr>
-      {% endfor %}</tbody></table>
-    {% else %}<p class="ct-vacio">Todavía no hay integrantes registrados en el cuerpo técnico.</p>{% endif %}
-  </div>
-</div></main>
+{% extends "deportivo/ct_base.html" %}{% block tecnico %}
+<a href="{% url 'panel' %}">← Volver al panel</a>
+<header><h1>Gestión del cuerpo técnico</h1><a class="btn" href="{% url 'deportivo:crear_cuerpo_tecnico' %}{% querystring %}">Agregar integrante</a></header>
+<form class="tarjeta ct-filtros" method="get">
+<label>Nombre, apellido o RUT<input type="search" name="q" value="{{ request.GET.q }}"></label>
+<label>Categoría<select name="categoria"><option value="">Todas</option>{% for c in categorias %}<option value="{{ c.pk }}" {% if request.GET.categoria == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+<label>Función<select name="funcion"><option value="">Todas</option>{% for v,t in funciones %}<option value="{{ v }}" {% if request.GET.funcion == v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+<label>Estado de cuenta<select name="estado"><option value="">Todos</option>{% for v,t in estados %}<option value="{{ v }}" {% if request.GET.estado == v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+<div class="acciones"><button class="btn">Filtrar</button>{% if request.GET %}<a href="{% url 'deportivo:cuerpo_tecnico' %}">Limpiar filtros</a>{% endif %}</div></form>
+<h2>{{ pagina.paginator.count }} integrante{{ pagina.paginator.count|pluralize:"s" }}</h2>
+<div class="tarjeta">{% for u, asignadas, codigo, estado in pagina %}<article class="ct-fila"><div><strong>{{ u.get_full_name|default:"Sin nombre registrado" }}</strong><small>{{ u.rut }}</small></div><div>{% with primera=asignadas.0 %}{{ primera.0|default:"Sin asignaciones" }}{% if primera %}<small>{{ primera.1.label }}{% if asignadas|length > 1 %} · {{ asignadas|length }} categorías en total{% endif %}</small>{% endif %}{% endwith %}</div><span class="estado {{ codigo }}">{{ estado }}</span><a class="btn gris" href="{% url 'deportivo:detalle_cuerpo_tecnico' u.pk %}{% querystring %}">Ver detalle</a></article>{% empty %}<p class="pad">No se encontraron integrantes.</p>{% endfor %}</div>
+{% if pagina.has_other_pages %}<nav class="acciones">{% if pagina.has_previous %}<a href="{% querystring page=pagina.previous_page_number %}">Anterior</a>{% endif %} Página {{ pagina.number }} de {{ pagina.paginator.num_pages }} {% if pagina.has_next %}<a href="{% querystring page=pagina.next_page_number %}">Siguiente</a>{% endif %}</nav>{% endif %}
 {% endblock %}

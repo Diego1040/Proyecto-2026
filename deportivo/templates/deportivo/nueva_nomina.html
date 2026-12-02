@@ -22,6 +22,11 @@
 .asis.baja{color:var(--rojo)}
 .asis.sin{color:var(--gris);font-weight:400}
 .guardar{position:sticky;bottom:0;background:var(--blanco);border-top:1px solid var(--linea);padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.seleccion{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.alerta-salud{display:inline-block;margin:4px 6px 0 0;padding:2px 8px;border-radius:4px;background:var(--rojo-fondo);color:var(--rojo);font-weight:600;font-size:.8rem}
+.jug-bloqueado{opacity:.75;cursor:not-allowed}
+.no-disponibles{margin-top:16px}
+.fila{align-items:start}
 </style>
 {% endblock %}
 {% block contenido %}
@@ -31,9 +36,10 @@
     <a href="{% url 'deportivo:nominas' %}" class="volver">← Nóminas</a>
     <h1 style="margin-top:8px">Nueva nómina</h1>
     <p class="sub">
-    La selección es manual. Los jugadores con restricciones administrativas
-    aparecen identificados y no pueden incluirse en la nómina.
-</p>
+    Elige a los jugadores para el partido. Los que tienen una lesión o licencia vigente
+    en la fecha del partido, asistencia bajo el {{ asistencia_minima }}% o restricciones
+    administrativas quedan aparte y no se pueden incluir.
+    </p>
   </div>
 
 {% if not categoria %}
@@ -76,62 +82,54 @@
           <label class="campo">Partido / rival
             <input type="text" name="titulo" maxlength="150" required value="{% if previo %}{{ previo.titulo }}{% else %}{{ evento.titulo|default:'' }}{% endif %}" placeholder="Ayllu vs. Arica Basket">
           </label>
-          <label class="campo">Fecha
-            <input type="date" name="fecha" required min="{{ hoy|date:'Y-m-d' }}" value="{% if previo %}{{ previo.fecha }}{% elif evento %}{{ evento.fecha|date:'Y-m-d' }}{% else %}{{ hoy|date:'Y-m-d' }}{% endif %}">
+          <label class="campo">Fecha del partido
+            <input type="date" name="fecha" id="fecha-partido" required min="{{ hoy|date:'Y-m-d' }}" max="{{ fecha_maxima|date:'Y-m-d' }}" value="{{ fecha_partido|date:'Y-m-d' }}">
+            <small>Al cambiar la fecha se actualizan los jugadores disponibles.</small>
           </label>
         </div>
-        <label class="campo">Lugar
-          <input type="text" name="lugar" maxlength="200" value="{% if previo %}{{ previo.lugar }}{% else %}{{ evento.lugar|default:'' }}{% endif %}" placeholder="Gimnasio Epicentro">
-        </label>
+        <div class="campo">
+          <label for="lugar-tipo">Lugar</label>
+          <select name="lugar_tipo" id="lugar-tipo" required>
+            <option value="">Elige el lugar</option>
+            {% for l in lugares %}<option value="{{ l }}" {% if lugar_actual == l %}selected{% endif %}>{{ l }}</option>{% endfor %}
+            <option value="{{ lugar_otro }}" {% if lugar_actual and lugar_actual not in lugares %}selected{% endif %}>Otro</option>
+          </select>
+          <input type="text" name="lugar_otro" id="lugar-otro" maxlength="200" aria-label="Escribe el lugar"
+                 placeholder="Escribe el lugar" style="margin-top:8px"
+                 value="{% if lugar_actual and lugar_actual not in lugares %}{{ lugar_actual }}{% endif %}">
+        </div>
       </div>
 
-      <h2>Jugadores ({{ candidatos|length }})</h2>
+      <h2>Jugadores disponibles</h2>
       <p class="sub" style="margin:-4px 0 12px">Asistencia de los últimos {{ dias_asistencia }} días. Mínimo {{ min_jugadores }} y máximo {{ max_jugadores }} jugadores.</p>
 
-      <div class="tarjeta">
-
-{% for c in candidatos %}
-  <label class="jug{% if c.bloqueado_morosidad %} jug-bloqueado{% endif %}">
-    <input
-      type="checkbox"
-      name="jugadores"
-      value="{{ c.jugador.pk }}"
-      {% if c.bloqueado_morosidad %}disabled{% endif %}
-      {% if c.jugador.pk|stringformat:"s" in seleccionados %}checked{% endif %}
-    >
-
-    <span class="info">
-      <b>{{ c.jugador.apellidos }}, {{ c.jugador.nombres }}</b>
-      <small>{{ c.jugador.categoria_actual }} · {{ c.jugador.rut }}</small>
-
-      {% if c.bloqueado_morosidad %}
-        <br>
-        <span class="pill no">No habilitado para nómina</span>
+      {% if candidatos %}
+      <div class="seleccion">
+        <button type="button" class="btn gris chico" data-seleccionar="todos">Seleccionar todos</button>
+        <button type="button" class="btn gris chico" data-seleccionar="{{ max_jugadores }}">Primeros {{ max_jugadores }}</button>
+        <button type="button" class="btn gris chico" data-seleccionar="ninguno">Quitar selección</button>
+      </div>
       {% endif %}
 
-      {% for restriccion in c.restricciones %}
-        <br>
-        <span class="pill esp" title="{{ restriccion.descripcion }}">
-          {{ restriccion.get_tipo_display }}: {{ restriccion.descripcion|truncatechars:40 }}
-          {% if restriccion.fecha_fin %}
-            hasta {{ restriccion.fecha_fin|date:"d/m" }}
+      <div class="tarjeta">
+      {% for c in candidatos %}{% if c.disponible %}
+        <label class="jug">
+          <input type="checkbox" name="jugadores" value="{{ c.jugador.pk }}"
+            {% if c.jugador.pk|stringformat:"s" in seleccionados %}checked{% endif %}>
+          <span class="info">
+            <b>{{ c.jugador.apellidos }}, {{ c.jugador.nombres }}</b>
+            <small>{{ c.jugador.categoria_actual }} · {{ c.jugador.rut }}</small>
+            {% for alerta in c.alertas %}<span class="alerta-salud" title="{{ alerta.detalle }}">⚠ {{ alerta.titulo }}</span>{% endfor %}
+          </span>
+          {% if c.asistencia is None %}
+            <span class="asis sin">Sin registros</span>
+          {% else %}
+            <span class="asis {% if c.asistencia >= 75 %}alta{% elif c.asistencia >= 50 %}media{% else %}baja{% endif %}">{{ c.asistencia }}%</span>
           {% endif %}
-        </span>
+        </label>
+      {% endif %}{% empty %}
+        <p class="vacio">No hay jugadores activos en {{ categoria }}.</p>
       {% endfor %}
-    </span>
-
-    {% if c.asistencia is None %}
-      <span class="asis sin">Sin registros</span>
-    {% else %}
-      <span class="asis {% if c.asistencia >= 75 %}alta{% elif c.asistencia >= 50 %}media{% else %}baja{% endif %}">
-        {{ c.asistencia }}%
-      </span>
-    {% endif %}
-  </label>
-{% empty %}
-  <p class="vacio">No hay jugadores activos en {{ categoria }}.</p>
-{% endfor %}
-
 
         {% if candidatos %}
           <div class="guardar">
@@ -140,6 +138,34 @@
           </div>
         {% endif %}
       </div>
+
+      {% if cantidad_no_disponibles %}
+      <details class="desplegable no-disponibles">
+        <summary>No disponibles para el {{ fecha_partido|date:"d/m/Y" }} ({{ cantidad_no_disponibles }})</summary>
+        <div class="tarjeta">
+        {% for c in candidatos %}{% if not c.disponible %}
+          <label class="jug jug-bloqueado">
+            <input type="checkbox" disabled>
+            <span class="info">
+              <b>{{ c.jugador.apellidos }}, {{ c.jugador.nombres }}</b>
+              <small>{{ c.jugador.categoria_actual }} · {{ c.jugador.rut }}</small>
+              {% if c.bloqueado_morosidad %}<br><span class="pill no">No habilitado para nómina</span>{% endif %}
+              {% for restriccion in c.restricciones %}
+                <br><span class="pill esp" title="{{ restriccion.descripcion }}">{{ restriccion.get_tipo_display }}: {{ restriccion.descripcion|truncatechars:40 }}{% if restriccion.fecha_fin %} hasta {{ restriccion.fecha_fin|date:"d/m" }}{% endif %}</span>
+              {% endfor %}
+              {% if c.asistencia_baja %}<br><span class="pill esp">Asistencia bajo el {{ asistencia_minima }}%</span>{% endif %}
+              {% for alerta in c.alertas %}<span class="alerta-salud" title="{{ alerta.detalle }}">⚠ {{ alerta.titulo }}</span>{% endfor %}
+            </span>
+            {% if c.asistencia is None %}
+              <span class="asis sin">Sin registros</span>
+            {% else %}
+              <span class="asis {% if c.asistencia >= 75 %}alta{% elif c.asistencia >= 50 %}media{% else %}baja{% endif %}">{{ c.asistencia }}%</span>
+            {% endif %}
+          </label>
+        {% endif %}{% endfor %}
+        </div>
+      </details>
+      {% endif %}
 
       <label class="campo" style="margin-top:16px">Observaciones (opcional)
         <textarea name="observaciones" maxlength="500" placeholder="Citación 1 hora antes, uniforme oficial.">{{ previo.observaciones|default:'' }}</textarea>
@@ -158,7 +184,41 @@
         contador.style.color = (n > max || (n > 0 && n < min)) ? 'var(--rojo)' : '';
       }
       casillas.forEach(function (c) { c.addEventListener('change', actualizar); });
+      document.querySelectorAll('[data-seleccionar]').forEach(function (boton) {
+        boton.addEventListener('click', function () {
+          var modo = boton.getAttribute('data-seleccionar');
+          var limite = modo === 'todos' ? casillas.length : (modo === 'ninguno' ? 0 : Number(modo));
+          casillas.forEach(function (c, i) { c.checked = i < limite; });
+          actualizar();
+        });
+      });
       if (contador) actualizar();
+
+      // Lugar: "Otro" muestra el campo para escribirlo
+      var lugar = document.getElementById('lugar-tipo');
+      var lugarOtro = document.getElementById('lugar-otro');
+      function actualizarLugar() {
+        var esOtro = lugar.value === "{{ lugar_otro }}";
+        lugarOtro.hidden = !esOtro;
+        lugarOtro.required = esOtro;
+      }
+      if (lugar) { lugar.addEventListener('change', actualizarLugar); actualizarLugar(); }
+
+      // Al cambiar la fecha se recalculan los disponibles (lesiones vigentes ese día)
+      var fecha = document.getElementById('fecha-partido');
+      if (fecha) {
+        fecha.addEventListener('change', function () {
+          if (!fecha.value) { return; }
+          var form = fecha.form;
+          var params = new URLSearchParams();
+          ['categoria', 'evento', 'titulo', 'lugar_tipo', 'lugar_otro'].forEach(function (n) {
+            var campo = form.elements[n];
+            if (campo && campo.value) { params.set(n, campo.value); }
+          });
+          params.set('fecha', fecha.value);
+          window.location.search = params.toString();
+        });
+      }
     })();
     </script>
   {% endif %}

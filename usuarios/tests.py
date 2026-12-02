@@ -236,6 +236,13 @@ class ExcepcionCategoriaTest(TestCase):
         asignar_categoria_automatica(self.jugador)
         self.u17 = Categoria.objects.get(nombre="U17 Varones")
         self.url = reverse("categorias_jugadores")
+        self.ascenso = reverse("cambio_categoria_jugador", args=[self.jugador.pk, "ascender"])
+
+    def enviar_ascenso(self, destino, motivo):
+        return self.client.post(self.ascenso, {
+            "revision": self.jugador.historial_categorias.latest("pk").pk,
+            "categoria_id": destino.pk, "motivo": motivo,
+        })
 
     def test_puede_volver_a_su_categoria_por_edad(self):
         u15 = self.jugador.categoria_actual
@@ -263,8 +270,8 @@ class ExcepcionCategoriaTest(TestCase):
         asignar_categoria_automatica(otra)
         u15 = self.jugador.categoria_actual
         self.client.force_login(self.secretaria)
-        fila_miguel = f'name="jugador_id" value="{self.jugador.pk}"'
-        fila_sofia = f'name="jugador_id" value="{otra.pk}"'
+        fila_miguel = reverse("detalle_categoria_jugador", args=[self.jugador.pk]) + "?"
+        fila_sofia = reverse("detalle_categoria_jugador", args=[otra.pk]) + "?"
         respuesta = self.client.get(self.url, {"categoria": u15.pk})
         self.assertContains(respuesta, fila_miguel)
         self.assertNotContains(respuesta, fila_sofia)
@@ -294,48 +301,39 @@ class ExcepcionCategoriaTest(TestCase):
         for nombre in ("U7 Mixto", "U17 Damas", "U15 Varones"):
             with self.subTest(nombre=nombre):
                 destino = Categoria.objects.get(nombre=nombre)
-                respuesta = self.client.post(self.url, {
-                    "jugador_id": self.jugador.pk, "categoria_id": destino.pk, "motivo": "Prueba",
-                }, follow=True)
-                self.assertContains(respuesta, "Solo se permite ascender")
+                respuesta = self.enviar_ascenso(destino, "Prueba")
+                self.assertContains(respuesta, "El destino seleccionado no está disponible")
                 self.jugador.refresh_from_db()
                 self.assertEqual(self.jugador.categoria_actual.nombre, "U15 Varones")
                 self.assertEqual(self.jugador.historial_categorias.count(), historial)
                 self.assertNotContains(respuesta, f'<option value="{destino.pk}">')
 
-    def test_mixta_asciende_a_mixta_y_despues_a_su_rama(self):
+    def test_mixta_solo_asciende_un_tramo_desde_la_natural(self):
         from django.utils import timezone
         self.jugador.fecha_nacimiento = date(timezone.localdate().year - 7, 1, 1)
         self.jugador.rama = Jugador.Rama.DAMAS
         self.jugador.save()
         asignar_categoria_automatica(self.jugador)
+        u7 = self.jugador.categoria_actual
+        u9 = Categoria.objects.get(nombre="U9 Mixto")
         self.client.force_login(self.secretaria)
-        for nombre in ("U11 Mixto", "U13 Damas"):
-            respuesta = self.client.get(self.url)
-            self.assertNotContains(respuesta, f'<option value="{self.u17.pk}">')
-            destino = Categoria.objects.get(nombre=nombre)
-            self.assertContains(respuesta, f'<option value="{destino.pk}">')
-            self.client.post(self.url, {"jugador_id": self.jugador.pk, "categoria_id": destino.pk, "motivo": "Ascenso"})
-            self.jugador.refresh_from_db()
-            self.assertEqual(self.jugador.categoria_actual, destino)
+        respuesta = self.client.get(self.ascenso)
+        self.assertContains(respuesta, "U9 Mixto")
+        self.assertNotContains(respuesta, "<select")
+        self.assertEqual(self.enviar_ascenso(u9, "Ascenso autorizado").status_code, 302)
+        self.jugador.refresh_from_db()
+        self.assertEqual(self.jugador.categoria_actual, u9)
+        self.assertEqual(destinos_excepcion_categoria(self.jugador, reglas_excepcion_categoria()), [u7])
 
     def test_excepcion_exige_motivo(self):
         self.client.force_login(self.secretaria)
-        self.client.post(self.url, {
-            "jugador_id": self.jugador.pk,
-            "categoria_id": self.u17.pk,
-            "motivo": "   ",
-        })
+        self.assertContains(self.enviar_ascenso(self.u17, "   "), "Escribe el motivo")
         self.jugador.refresh_from_db()
         self.assertEqual(self.jugador.categoria_actual.nombre, "U15 Varones")
 
     def test_excepcion_con_motivo_cambia_y_deja_historial(self):
         self.client.force_login(self.secretaria)
-        self.client.post(self.url, {
-            "jugador_id": self.jugador.pk,
-            "categoria_id": self.u17.pk,
-            "motivo": "Autorizado por el entrenador",
-        })
+        self.enviar_ascenso(self.u17, "Autorizado por el entrenador")
         self.jugador.refresh_from_db()
         self.assertEqual(self.jugador.categoria_actual, self.u17)
 
@@ -345,11 +343,7 @@ class ExcepcionCategoriaTest(TestCase):
 
     def test_recalcular_no_pisa_la_excepcion_manual(self):
         self.client.force_login(self.secretaria)
-        self.client.post(self.url, {
-            "jugador_id": self.jugador.pk,
-            "categoria_id": self.u17.pk,
-            "motivo": "Autorizado por el entrenador",
-        })
+        self.enviar_ascenso(self.u17, "Autorizado por el entrenador")
         self.jugador.refresh_from_db()
 
         asignar_categoria_automatica(self.jugador)

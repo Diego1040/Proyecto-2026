@@ -18,6 +18,12 @@
 .evento form{margin:0}
 .form-evento select,.form-evento textarea,#filtro{width:100%;background:var(--blanco);border:1px solid var(--linea);border-radius:4px;padding:10px;font:inherit}
 .form-evento textarea{min-height:70px;resize:vertical}
+.form-evento button[disabled]{opacity:.5;cursor:not-allowed}
+.fecha-texto{display:block;font-size:.84rem;color:var(--gris);margin-top:4px}
+.filtros-cal{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
+.filtros-cal input,.filtros-cal select{width:100%;background:var(--blanco);border:1px solid var(--linea);border-radius:4px;padding:10px;font:inherit}
+.acciones-evento{display:flex;gap:8px;flex-wrap:wrap}
+.paginacion{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:16px}
 @media (max-width:640px){
   .evento{flex-wrap:wrap}
 }
@@ -32,61 +38,25 @@
         <p class="etiqueta-seccion">Calendario</p>
         <h1>Calendario deportivo</h1>
         <p class="texto-secundario">Partidos, viajes, campeonatos y actividades del club.</p>
+        <p style="margin-top:8px"><a class="enlace" href="{% url 'panel' %}">← Volver a mi panel</a></p>
       </div>
     </div>
  
     {% if puede_publicar %}
-      <details class="desplegable"><summary>Publicar evento</summary>
+      <details class="desplegable"{% if errores %} open{% endif %}><summary>Publicar evento</summary>
       <form method="post" class="tarjeta formulario-ayllu form-evento" style="padding:20px;margin-top:20px">
         {% csrf_token %}
-        <div class="rejilla-form">
-          <div class="campo">
-            <label for="tipo">Tipo</label>
-            <select id="tipo" name="tipo" required>
-              {% for valor, etiqueta in tipos %}
-                <option value="{{ valor }}">{{ etiqueta }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="campo">
-            <label for="categoria_id">Categoría</label>
-            <select id="categoria_id" name="categoria_id" {% if not es_admin %}required{% endif %}>
-              {% if es_admin %}<option value="">Todo el club</option>{% endif %}
-              {% for categoria in categorias_publicar %}
-                <option value="{{ categoria.pk }}">{{ categoria }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="campo">
-            <label for="titulo">Título</label>
-            <input id="titulo" type="text" name="titulo" maxlength="150" placeholder="Ayllu vs. Arica Basket" required>
-          </div>
-          <div class="campo">
-            <label for="lugar">Lugar</label>
-            <input id="lugar" type="text" name="lugar" maxlength="200" placeholder="Gimnasio Epicentro" required>
-          </div>
-          <div class="campo">
-            <label for="fecha">Fecha</label>
-            <input id="fecha" type="date" name="fecha" min="{{ hoy|date:'Y-m-d' }}" required>
-          </div>
-          <div class="campo">
-            <label for="hora">Hora</label>
-            <input id="hora" type="time" name="hora" required>
-          </div>
-        </div>
-        <div class="campo">
-          <label for="descripcion">Descripción (opcional)</label>
-          <textarea id="descripcion" name="descripcion" placeholder="Citación 30 minutos antes, llevar uniforme oficial."></textarea>
-        </div>
+        {% include "deportivo/_form_evento.html" %}
         <button class="boton" type="submit">Publicar evento</button>
       </form>
       </details>
     {% endif %}
  
-    {% if mis_categorias %}
-      <form method="get" class="tarjeta filtro-solicitudes" style="padding:16px">
+    <form method="get" class="tarjeta" style="padding:16px;margin-top:20px">
+      <div class="filtros-cal">
+        {% if mis_categorias %}
         <div class="campo">
-          <label for="filtro">Filtrar por categoría</label>
+          <label for="filtro">Categoría</label>
           <select id="filtro" name="categoria">
             <option value="">Todas mis categorías</option>
             {% for categoria in mis_categorias %}
@@ -94,9 +64,28 @@
             {% endfor %}
           </select>
         </div>
+        {% endif %}
+        <div class="campo">
+          <label for="filtro-tipo">Tipo</label>
+          <select id="filtro-tipo" name="tipo">
+            <option value="">Todos</option>
+            {% for valor, etiqueta in tipos_filtro %}<option value="{{ valor }}" {% if filtro_tipo == valor %}selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="campo">
+          <label for="filtro-desde">Desde</label>
+          <input id="filtro-desde" type="date" name="desde" min="{{ hoy|date:'Y-m-d' }}" value="{{ filtro_desde|date:'Y-m-d' }}">
+        </div>
+        <div class="campo">
+          <label for="filtro-hasta">Hasta</label>
+          <input id="filtro-hasta" type="date" name="hasta" min="{{ hoy|date:'Y-m-d' }}" value="{{ filtro_hasta|date:'Y-m-d' }}">
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:12px;align-items:center">
         <button class="boton chico" type="submit">Filtrar</button>
-      </form>
-    {% endif %}
+        {% if hay_filtros %}<a class="enlace" href="{% url 'deportivo:calendario' %}">Limpiar filtros</a>{% endif %}
+      </div>
+    </form>
  
     <div class="tarjeta eventos">
       {% for entrada in entradas %}
@@ -119,18 +108,20 @@
             {% endif %}
           </div>
           {% if entrada.puede_eliminar %}
-            <form method="post" action="{% url 'deportivo:eliminar_evento' actividad.pk %}">
-              {% csrf_token %}
-              <button class="boton-linea" type="submit" style="padding:6px 14px">Eliminar</button>
-            </form>
+            <div class="acciones-evento">
+              <a class="boton-linea" href="{% url 'deportivo:editar_evento' actividad.pk %}" style="padding:6px 14px">Editar</a>
+              <a class="boton-linea" href="{% url 'deportivo:eliminar_evento' actividad.pk %}" style="padding:6px 14px">Eliminar</a>
+            </div>
           {% endif %}
         </article>
         {% endwith %}
       {% empty %}
-        <p style="padding:20px;margin:0">No hay eventos programados{% if filtro %} para {{ filtro }}{% endif %}.</p>
+        <p style="padding:20px;margin:0">{% if hay_filtros %}No hay actividades con esos filtros.{% else %}No hay eventos programados.{% endif %}</p>
       {% endfor %}
     </div>
- 
+
+    {% include "deportivo/_paginacion.html" %}
+
     <p style="margin-top:20px"><a class="enlace" href="{% url 'panel' %}">← Volver a mi panel</a></p>
   </div>
 </section>

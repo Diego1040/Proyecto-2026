@@ -1,52 +1,11 @@
-{% extends "base.html" %}
-{% block titulo %}{% if modo == "editar" %}Editar asignaciones{% else %}Agregar cuerpo técnico{% endif %} — Ayllu Basket{% endblock %}
-{% block extra_css %}
-<style>
-.ct-form-pagina{padding:44px 0 72px}.ct-form-card{background:var(--blanco);border:1px solid var(--linea);border-radius:6px;padding:24px;margin-top:22px;max-width:920px}.ct-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.ct-form-grid label,.ct-categoria label{display:block;font-weight:600}.ct-form-grid input{width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--linea);border-radius:4px;font:inherit}.ct-categorias{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}.ct-categoria{border:1px solid var(--linea);border-radius:6px;padding:12px}.ct-categoria .ct-cat-titulo{display:flex;gap:8px;align-items:center;margin-bottom:10px}.ct-categoria select{width:100%;min-height:42px;padding:8px;border:1px solid var(--linea);border-radius:4px;background:#fff;font:inherit}.ct-error{color:#A12622}.ct-ayuda{color:var(--gris);font-size:.9rem}.ct-botones{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}.ct-cuenta-existente{background:#F4F2EF;border:1px solid var(--linea);padding:12px;border-radius:5px;margin:14px 0}
-@media(max-width:650px){.ct-form-pagina{padding-top:30px}.ct-form-grid,.ct-categorias{grid-template-columns:1fr}.ct-form-card{padding:16px}}
-</style>
-{% endblock %}
-{% block contenido %}
-<main class="ct-form-pagina"><div class="wrap">
-  <p class="ct-ayuda"><a href="{% url 'deportivo:cuerpo_tecnico' %}">← Volver al cuerpo técnico</a></p>
-  <h1>{% if modo == "editar" %}Editar asignaciones{% else %}Agregar integrante al cuerpo técnico{% endif %}</h1>
-  {% if modo == "editar" %}
-    <div class="ct-cuenta-existente"><b>{{ usuario_edicion.get_full_name|default:usuario_edicion.rut }}</b> · {{ usuario_edicion.rut }} · {{ usuario_edicion.email|default:"Sin correo" }}<br><span class="ct-ayuda">Aquí solo se modifican las asignaciones deportivas. Los datos de la cuenta y sus otros roles se conservan.</span></div>
-  {% else %}
-    <p class="ct-ayuda">Ingresa el RUT. Si ya existe una cuenta, se reutilizará y se conservarán sus otros roles y contraseña. Si no existe, se creará una cuenta pendiente de activación y se enviará una invitación al correo indicado.</p>
-  {% endif %}
-  <form method="post" class="ct-form-card">
-    {% csrf_token %}
-    {% if form.non_field_errors %}<div class="ct-error">{{ form.non_field_errors }}</div>{% endif %}
-    {% for error in form.categorias.errors %}<div class="ct-error">{{ error }}</div>{% endfor %}
-    <div class="ct-form-grid">
-      {% if modo == "editar" %}
-        <input type="hidden" name="rut" value="{{ usuario_edicion.rut }}">
-      {% else %}
-        <div>
-          <label for="{{ form.rut.id_for_label }}">{{ form.rut.label }}</label>
-          {{ form.rut }}
-          {% for error in form.rut.errors %}<div class="ct-error">{{ error }}</div>{% endfor %}
-        </div>
-      {% endif %}
-      {% for field in form %}{% if field.name != "categorias" and field.name != "rut" %}<div><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="ct-error">{{ error }}</div>{% endfor %}</div>{% endif %}{% endfor %}
-    </div>
-    {% if modo == "editar" %}<p class="ct-ayuda">Los datos personales pertenecen a la cuenta única de esta persona; cualquier cambio también se reflejará en sus otros roles dentro de Ayllu Basket.</p>{% endif %}
-    <h2 style="margin-top:24px">Categorías y funciones</h2>
-    <p class="ct-ayuda">Selecciona las categorías y define la función que cumple esta persona en cada una. Entrenadores principales, asistentes y entrenador general tendrán las mismas herramientas de la plataforma.</p>
-    <div class="ct-categorias">
-      {% for fila in categorias_form %}
-        {% with categoria=fila.categoria %}<div class="ct-categoria">
-          <div class="ct-cat-titulo"><input type="checkbox" id="cat-{{ categoria.pk }}" name="categorias" value="{{ categoria.pk }}" {% if fila.seleccionada %}checked{% endif %}><label for="cat-{{ categoria.pk }}">{{ categoria.nombre }} · {{ categoria.get_rama_display }}</label></div>
-          <label for="funcion-{{ categoria.pk }}">Función</label>
-          <select id="funcion-{{ categoria.pk }}" name="funcion_{{ categoria.pk }}">
-            <option value="">Selecciona una función</option>
-            {% for valor, etiqueta in funciones %}<option value="{{ valor }}" {% if fila.funcion_actual == valor %}selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
-          </select>
-        </div>{% endwith %}
-      {% endfor %}
-    </div>
-    <div class="ct-botones"><button class="boton" type="submit">{% if modo == "editar" %}Guardar asignaciones{% else %}Crear / asignar integrante{% endif %}</button><a class="boton-linea" href="{% url 'deportivo:cuerpo_tecnico' %}">Cancelar</a></div>
-  </form>
-</div></main>
-{% endblock %}
+{% extends "deportivo/ct_base.html" %}{% load static %}{% block tecnico %}
+{% if editar %}<a href="{% url 'deportivo:detalle_cuerpo_tecnico' persona.pk %}{% querystring %}">← Volver al detalle</a>{% else %}<a href="{% url 'deportivo:crear_cuerpo_tecnico' %}{% querystring %}">← Volver a identificación</a>{% endif %}
+<header><h1>{% if editar %}Editar asignaciones{% elif persona %}Incorporar al cuerpo técnico{% else %}Nuevo integrante{% endif %}</h1></header>
+<form method="post" data-validar>{% csrf_token %}
+{% if not editar %}<input type="hidden" name="rut" value="{{ rut }}"><input type="hidden" name="identificacion" value="{{ identificacion }}"><input type="hidden" name="paso" value="confirmar">{% endif %}
+{% if form.errors or identidad.errors %}<p class="aviso" role="alert">Revisa los campos indicados antes de confirmar.</p>{% endif %}
+<section class="tarjeta pad">{% if persona %}<h2>{{ persona.get_full_name|default:persona.rut }}</h2>{% include "deportivo/ct_identidad.html" %}{% else %}<h2>Datos personales</h2><p>RUT {{ rut }} · La invitación se enviará al correo indicado.</p>{{ identidad.non_field_errors }}<div class="ct-grid">{% for campo in identidad %}<div><label for="{{ campo.id_for_label }}">{{ campo.label }} (obligatorio)</label>{{ campo }}<small class="ct-error" id="{{ campo.auto_id }}-aviso" aria-live="polite"></small>{{ campo.errors }}</div>{% endfor %}</div>{% endif %}</section>
+<section class="tarjeta pad"><h2>Categorías y funciones</h2><p>Marca al menos una categoría y elige su función.</p>{{ form.non_field_errors }}{{ form.categorias.errors }}<div class="ct-grid">
+{% for c, marcada, funcion in form.filas %}<div class="ct-asignacion"><label><input type="checkbox" name="categorias" value="{{ c.pk }}" {% if marcada %}checked{% endif %}> <strong>{{ c.nombre }}</strong></label><label for="{{ funcion.id_for_label }}">Función</label><select name="{{ funcion.name }}" id="{{ funcion.id_for_label }}" {% if marcada %}required{% else %}disabled{% endif %}>{% for v,t in funcion.field.choices %}<option value="{{ v }}" {% if funcion.value == v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>{{ funcion.errors }}</div>{% endfor %}</div></section>
+<section class="tarjeta pad"><h2>Resumen de asignaciones</h2><ul id="resumen-asignaciones"></ul><div class="acciones"><button type="submit" class="btn" disabled>{% if editar %}Guardar asignaciones{% else %}Confirmar incorporación{% endif %}</button></div><noscript>Activa JavaScript para confirmar las asignaciones.</noscript></section>
+</form>{% endblock %}{% block extra_js %}<script src="{% static 'js/cuerpo-tecnico.js' %}"></script>{% endblock %}

@@ -1,0 +1,4 @@
+{% extends "deportivo/ct_base.html" %}{% load static %}{% block tecnico %}
+<a href="{% url 'deportivo:cuerpo_tecnico' %}{% querystring %}">← Volver al cuerpo técnico</a><header><h1>Agregar integrante</h1></header>
+<form method="post" class="tarjeta pad ct-estrecho" data-validar>{% csrf_token %}<h2>Identificar por RUT</h2><p>Comprueba si la persona ya tiene una cuenta en el club.</p>{{ form.non_field_errors }}<label for="id_rut">RUT (obligatorio)</label>{{ form.rut }}{{ form.rut.errors }}<div class="acciones"><button class="btn">Comprobar RUT</button></div></form>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/rut.js' %}"></script><script src="{% static 'js/cuerpo-tecnico.js' %}"></script>{% endblock %}

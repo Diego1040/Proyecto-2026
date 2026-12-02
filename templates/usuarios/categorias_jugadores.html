@@ -1,137 +1,23 @@
-{% extends "base.html" %}
-{% block titulo %}Categorías — Ayllu Basket{% endblock %}
-{% block extra_css %}<style>
-.buscador{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
-.buscador select{width:auto;flex:0 1 190px}
-.buscador input{flex:1 1 220px;background:var(--blanco);border:1px solid var(--linea);border-radius:5px;padding:10px 12px;font:inherit}
-.fila-j{border-top:1px solid var(--linea);padding:16px}
-.fila-j:first-child{border-top:0}
-.fila-j .nom{font-weight:600}
-.fila-j .nom small{display:block;font-weight:400;color:var(--gris);font-size:.84rem}
-.fila-j .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.categorias-club .cats{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.categorias-club .cambio{margin-top:14px;display:grid;gap:10px;grid-template-columns:1fr 2fr auto;align-items:end}
-.categorias-club .cambio.oculto{display:none}
-select{background:var(--blanco);border:1px solid var(--linea);border-radius:5px;padding:10px 12px;font:inherit;width:100%}
-.nota{font-size:.84rem;color:var(--gris);margin-top:8px}
-.hist{font-size:.9rem}
-.hist .fila-j{padding:12px 16px}
-h2{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:1.3rem;text-transform:uppercase;margin:28px 0 10px}
-@media(max-width:600px){.categorias-club .cambio{grid-template-columns:1fr}.categorias-club .cats{margin-left:0}}
-</style>{% endblock %}
-{% block contenido %}
-<main class="pagina-operativa categorias-club"><div class="wrap">
-
-  <div class="cabecera">
-    <h1>Categorías</h1>
-    <p class="sub">La categoría se calcula sola por año de nacimiento. Aquí puedes registrar una excepción, que siempre exige un motivo.</p>
+{% extends "usuarios/categorias/base.html" %}
+{% block titulo %}Categorías y excepciones · Ayllu Basket{% endblock %}
+{% block modulo %}
+<a class="cat-volver" href="{% url 'panel' %}">← Volver a mi panel</a>
+<header class="cat-cabecera">
+  <div><h1>Categorías y excepciones</h1><p class="sub">Consulta la categoría de cada jugador y sus cambios de asignación.</p></div>
+  <a class="btn gris" href="{% url 'historial_categorias' %}?volver={{ request.get_full_path|urlencode:'' }}">Historial de categorías</a>
+</header>
+{% include "usuarios/categorias/filtros.html" %}
+<h2 class="cat-contador">{{ pagina.paginator.count }} jugador{{ pagina.paginator.count|pluralize:",es" }} encontrado{{ pagina.paginator.count|pluralize:"s" }}</h2>
+<div class="tarjeta cat-lista">
+  <div class="cat-fila cat-columnas" aria-hidden="true"><span>Jugador</span><span>Categoría actual</span><span>Asignación</span><span></span></div>
+  {% for jugador in pagina %}
+  <div class="cat-fila">
+    <div><strong>{{ jugador.nombres }} {{ jugador.apellidos }}</strong><small>{{ jugador.rut }}</small></div>
+    <div><span class="cat-movil">Categoría actual</span>{{ jugador.categoria_actual|default:"Sin asignar" }}</div>
+    <div>{% if jugador.ultimo_tipo == 'EXCEPCION_MANUAL' %}<span class="cat-distintivo">Excepción deportiva</span>{% elif jugador.categoria_actual_id and not jugador.ultimo_tipo %}Sin historial{% elif jugador.categoria_actual_id %}Por edad{% else %}Sin asignación{% endif %}</div>
+    <a class="btn gris chico" aria-label="Ver detalle de {{ jugador.nombres }} {{ jugador.apellidos }}" href="{% url 'detalle_categoria_jugador' jugador.pk %}?volver={{ request.get_full_path|urlencode:'' }}">Ver detalle</a>
   </div>
-
-  <form method="get" class="buscador">
-    <input type="search" name="q" aria-label="Buscar por nombre, apellido o RUT" value="{{ busqueda }}" placeholder="Buscar por nombre, apellido o RUT">
-    <select name="categoria" aria-label="Filtrar por categoría">
-      <option value="">Todas las categorías</option>
-      {% for c in categorias_filtro %}<option data-filtro value="{{ c.pk }}"{% if filtro_categoria == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.nombre }}</option>{% endfor %}
-    </select>
-    <select name="rama" aria-label="Filtrar por rama">
-      <option value="">Todas las ramas</option>
-      {% for valor, nombre in ramas_filtro %}<option value="{{ valor }}"{% if filtro_rama == valor %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
-    </select>
-    <select name="tipo" aria-label="Filtrar por tipo de categoría">
-      <option value="">Todas</option>
-      <option value="excepcion"{% if filtro_tipo == "excepcion" %} selected{% endif %}>Con excepción manual</option>
-      <option value="edad"{% if filtro_tipo == "edad" %} selected{% endif %}>Por edad</option>
-    </select>
-    <button type="submit" class="btn gris chico">Filtrar</button>
-    {% if hay_filtros %}<a href="{% url 'categorias_jugadores' %}" class="btn gris chico">Limpiar</a>{% endif %}
-  </form>
-
-  <div class="tarjeta">
-    {% for fila in filas %}
-      {% with jugador=fila.jugador %}
-      <div class="fila-j">
-        <div class="top">
-          <span class="ini">{{ jugador.nombres|slice:":1" }}{{ jugador.apellidos|slice:":1" }}</span>
-          <span class="nom">
-            {{ jugador.nombres }} {{ jugador.apellidos }}
-            <small>{{ jugador.rut }} · nacimiento {{ jugador.fecha_nacimiento|date:"d/m/Y" }} · {{ jugador.get_rama_display }} · {{ jugador.get_estado_display }}</small>
-          </span>
-
-          <span class="cats">
-            {% if jugador.categoria_actual %}
-              <span class="pill cat">{{ jugador.categoria_actual }}</span>
-            {% else %}
-              <span class="pill esp">Sin categoría</span>
-            {% endif %}
-            {% if fila.es_excepcion %}
-              <span class="pill esp">Excepción manual</span>
-            {% endif %}
-            {% if fila.destinos %}<button type="button" class="btn gris chico" data-abrir>Cambiar</button>{% else %}<small>Sin ascensos disponibles</small>{% endif %}
-          </span>
-        </div>
-
-        {% if fila.es_excepcion %}
-          <p class="nota">Motivo de la excepción: {{ fila.motivo_excepcion }}</p>
-        {% elif fila.calculada and fila.calculada != jugador.categoria_actual %}
-          <p class="nota">Por año de nacimiento le corresponde {{ fila.calculada }}.</p>
-        {% endif %}
-
-        {% if fila.destinos %}
-        <form method="post" class="cambio oculto">
-          {% csrf_token %}
-          <input type="hidden" name="jugador_id" value="{{ jugador.pk }}">
-          <label class="campo">Nueva categoría
-            <select name="categoria_id" required>
-              {% for categoria in fila.destinos %}
-                <option value="{{ categoria.pk }}">{{ categoria }}{% if categoria == fila.calculada %} (volver a su categoría por edad){% endif %}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label class="campo">Motivo (obligatorio)
-            <textarea name="motivo" required placeholder="Ej: autorizado por el entrenador para jugar en la categoría superior."></textarea>
-          </label>
-          <div style="display:flex;gap:8px">
-            <button type="submit" class="btn chico">Guardar</button>
-            <button type="button" class="btn gris chico" data-cerrar>Cancelar</button>
-          </div>
-        </form>
-        {% endif %}
-      </div>
-      {% endwith %}
-    {% empty %}
-      <p class="vacio">{% if hay_filtros %}No hay jugadores que coincidan con la búsqueda o los filtros.{% else %}No hay jugadores registrados.{% endif %}</p>
-    {% endfor %}
-  </div>
-
-  <h2>Últimas excepciones</h2>
-  <div class="tarjeta hist">
-    {% for cambio in cambios_recientes %}
-      <div class="fila-j">
-        <b>{{ cambio.jugador.nombres }} {{ cambio.jugador.apellidos }}</b>:
-        {{ cambio.categoria_anterior|default:"Sin categoría" }} → {{ cambio.categoria_nueva }}
-        <p class="nota">{{ cambio.fecha|date:"d/m/Y H:i" }} · por {{ cambio.cambiado_por }} · {{ cambio.motivo }}</p>
-      </div>
-    {% empty %}
-      <p class="vacio">Todavía no hay excepciones registradas.</p>
-    {% endfor %}
-  </div>
-
-</div></main>
-
-<script>
-// Mostrar u ocultar el formulario de cambio de cada jugador
-document.querySelectorAll(".fila-j").forEach(function (fila) {
-  var form = fila.querySelector(".cambio");
-  var abrir = fila.querySelector("[data-abrir]");
-  if (!form || !abrir) return;
-  abrir.addEventListener("click", function () {
-    form.classList.remove("oculto");
-    form.querySelector("textarea").focus();
-  });
-  fila.querySelector("[data-cerrar]").addEventListener("click", function () {
-    form.classList.add("oculto");
-  });
-});
-</script>
-
+  {% empty %}<p class="vacio">No se encontraron jugadores con estos filtros.</p>{% endfor %}
+</div>
+{% include "usuarios/categorias/paginacion.html" %}
 {% endblock %}

@@ -2,6 +2,7 @@ from django.urls import path
 from django.views.generic import TemplateView
 
 from . import views, views_importacion_jugadores
+from . import views_categorias
 from . import views_inactividad
 from . import views_gestion_usuarios
 from . import views_mi_cuenta
@@ -44,10 +45,15 @@ urlpatterns = [
     ),
     path(
         "administracion/categorias/",
-        views.categorias_jugadores,
+        views_categorias.listado,
         name="categorias_jugadores",
     ),
- path("jugador/", views.panel_jugador, name="panel_jugador"),
+    path("administracion/categorias/historial/", views_categorias.historial, name="historial_categorias"),
+    path("administracion/categorias/historial/<int:pk>/", views_categorias.movimiento, name="detalle_cambio_categoria"),
+    path("administracion/categorias/<int:pk>/", views_categorias.detalle, name="detalle_categoria_jugador"),
+    path("administracion/categorias/<int:pk>/historial/", views_categorias.historial, name="historial_categoria_jugador"),
+    path("administracion/categorias/<int:pk>/<slug:accion>/", views_categorias.cambio, name="cambio_categoria_jugador"),
+    path("jugador/", views.panel_jugador, name="panel_jugador"),
     path(
         "perfil/apoderado/agregar-jugador/",
         views.agregar_jugador_apoderado,

@@ -34,6 +34,32 @@ def es_entrenamiento_antiguo(entrenamiento, ahora=None):
 def es_entrenamiento_futuro(entrenamiento, hoy=None):
     return entrenamiento.fecha > (hoy or timezone.localdate())
 
+
+def entrenamiento_terminado(entrenamiento, ahora=None):
+    """
+    True si el entrenamiento ya terminó (fecha + hora de inicio + duración).
+    Ej.: uno de hoy a las 10:00 por 90 min ya terminó a las 20:00.
+    """
+    ahora = ahora or timezone.localtime()
+    hoy = timezone.localdate(ahora)
+    if entrenamiento.fecha != hoy:
+        return entrenamiento.fecha < hoy
+    if entrenamiento.hora_inicio is None:
+        return False
+    fin = timezone.make_aware(
+        datetime.combine(entrenamiento.fecha, entrenamiento.hora_inicio)
+    ) + timedelta(minutes=entrenamiento.duracion or 0)
+    return ahora >= fin
+
+
+def categorias_con_jugadores(categorias):
+    """Ids de las categorías que tienen al menos un jugador activo."""
+    return set(
+        Jugador.objects.filter(categoria_actual__in=categorias, estado=Jugador.Estado.ACTIVO)
+        .values_list("categoria_actual_id", flat=True)
+        .distinct()
+    )
+
 def puede_modificar(usuario, entrenamiento):
     """El entrenador edita dentro del plazo; Administracion siempre puede."""
     if es_entrenamiento_futuro(entrenamiento):
@@ -114,13 +140,18 @@ def datos_de_cuidado(jugadores):
     return datos
 
 
+LARGO_MAXIMO_JUSTIFICACION = 200
+
+
 @transaction.atomic
-def registrar_asistencia(*, entrenamiento, usuario, estados, motivo=""):
+def registrar_asistencia(*, entrenamiento, usuario, estados, motivo="", justificaciones=None):
     """
     Guarda la asistencia de los jugadores a un entrenamiento.
     
     estados: diccionario {jugador_id: estado}
+    justificaciones: diccionario {jugador_id: texto}; obligatorio si el estado es JUSTIFICADO
     """
+    justificaciones = justificaciones or {}
     if es_entrenamiento_futuro(entrenamiento):
         raise ValidationError(
             f"Todavía no se puede pasar lista: el entrenamiento es el {entrenamiento.fecha:%d/%m/%Y}."
@@ -137,9 +168,13 @@ def registrar_asistencia(*, entrenamiento, usuario, estados, motivo=""):
     jugadores = {
         j.pk: j for j in jugadores_del_entrenamiento(entrenamiento)
     }
+    if not jugadores:
+        raise ValidationError(
+            f"No se puede pasar lista: {entrenamiento.categoria} no tiene jugadores activos."
+        )
 
-    guardadas = 0
-
+    # Primero se revisa todo; si algo está mal no se guarda nada.
+    a_guardar = []
     for jugador_id, estado in estados.items():
         if estado not in validos:
             raise ValidationError("Estado de asistencia invalido.")
@@ -148,11 +183,27 @@ def registrar_asistencia(*, entrenamiento, usuario, estados, motivo=""):
         if jugador is None:
             continue
 
+        justificacion = ""
+        if estado == Asistencia.Estado.JUSTIFICADO:
+            justificacion = " ".join(str(justificaciones.get(jugador_id, "")).split())
+            if not justificacion:
+                raise ValidationError(
+                    f"Indica la justificación de {jugador.nombres} {jugador.apellidos}."
+                )
+            if len(justificacion) > LARGO_MAXIMO_JUSTIFICACION:
+                raise ValidationError(
+                    f"La justificación puede tener como máximo {LARGO_MAXIMO_JUSTIFICACION} caracteres."
+                )
+        a_guardar.append((jugador, estado, justificacion))
+
+    guardadas = 0
+    for jugador, estado, justificacion in a_guardar:
         Asistencia.objects.update_or_create(
             entrenamiento=entrenamiento,
             jugador=jugador,
             defaults={
                 'estado': estado,
+                'justificacion': justificacion,
                 'registrado_por': usuario,
                 'motivo_modificacion': motivo if antiguo else "",
             },
@@ -233,6 +284,32 @@ DIAS_MAXIMOS_PLANIFICACION = getattr(settings, "AYLLU_DIAS_MAXIMOS_PLANIFICACION
 LARGO_MAXIMO_NOMBRE_ENTRENAMIENTO = 100
 LARGO_MAXIMO_OBJETIVO = 500
 
+# Tipos de entrenamiento estandarizados. El club puede ajustarlos en settings.py
+# (AYLLU_TIPOS_ENTRENAMIENTO). "Otro" permite escribir uno distinto.
+TIPOS_ENTRENAMIENTO = list(getattr(settings, "AYLLU_TIPOS_ENTRENAMIENTO", [
+    "Técnico",
+    "Táctico",
+    "Físico",
+    "Fundamentos",
+    "Partido de práctica",
+    "Preparación de partido",
+    "Recuperación",
+]))
+TIPO_ENTRENAMIENTO_OTRO = "OTRO"
+
+
+def nombre_desde_tipo(tipo, nombre_otro):
+    """
+    Devuelve el nombre del entrenamiento según el tipo elegido.
+    Con un tipo de la lista, el nombre es ese tipo; con "Otro", el texto escrito.
+    Un tipo inventado devuelve "" (y la validación pide elegir uno).
+    """
+    if tipo in TIPOS_ENTRENAMIENTO:
+        return tipo
+    if tipo == TIPO_ENTRENAMIENTO_OTRO:
+        return (nombre_otro or "").strip()
+    return ""
+
 
 def validar_planificacion(*, categoria, nombre, fecha, hora_inicio, duracion, objetivo, responsable,
                           permitir_pasado=False, excluir_pk=None):
@@ -250,7 +327,7 @@ def validar_planificacion(*, categoria, nombre, fecha, hora_inicio, duracion, ob
         errores.append("Elige una categoría válida.")
 
     if not nombre:
-        errores.append("Escribe un nombre para el entrenamiento.")
+        errores.append("Elige el tipo de entrenamiento (o escribe uno en «Otro»).")
     elif len(nombre) > LARGO_MAXIMO_NOMBRE_ENTRENAMIENTO:
         errores.append(f"El nombre puede tener como máximo {LARGO_MAXIMO_NOMBRE_ENTRENAMIENTO} caracteres.")
 
@@ -265,6 +342,8 @@ def validar_planificacion(*, categoria, nombre, fecha, hora_inicio, duracion, ob
 
     if not hora_inicio:
         errores.append("Indica una hora de inicio válida.")
+    elif fecha == hoy and not permitir_pasado and hora_inicio <= timezone.localtime().time().replace(second=0, microsecond=0):
+        errores.append("Esa hora de hoy ya pasó. Elige una hora posterior o otro día.")
 
     if duracion is None:
         errores.append("Indica la duración en minutos (solo números).")
@@ -474,6 +553,8 @@ def validar_evento(*, usuario, tipo, titulo, categoria, categoria_pedida, fecha,
         errores.append("El evento puede publicarse como máximo con un año de anticipación.")
     if not hora:
         errores.append("La hora es obligatoria.")
+    elif fecha == timezone.localdate() and hora <= timezone.localtime().time().replace(second=0, microsecond=0):
+        errores.append("Esa hora de hoy ya pasó. Elige una hora posterior.")
     if not lugar:
         errores.append("El lugar es obligatorio.")
     elif len(lugar) > 200:
@@ -499,6 +580,37 @@ MAX_JUGADORES_NOMINA = 12
 def minimo_jugadores_nomina():
     return getattr(settings, "AYLLU_MIN_JUGADORES_NOMINA", 5)
 
+
+def asistencia_minima_nomina():
+    """Asistencia mínima (%) de los últimos 30 días para entrar a una nómina."""
+    return getattr(settings, "AYLLU_ASISTENCIA_MINIMA_NOMINA", 50)
+
+
+# Lugares donde juega el club (se ajustan en settings.py con AYLLU_LUGARES_PARTIDO).
+# "Otro" permite escribir un lugar distinto.
+LUGARES_PARTIDO = list(getattr(settings, "AYLLU_LUGARES_PARTIDO", [
+    "Gimnasio Epicentro",
+]))
+LUGAR_OTRO = "OTRO"
+
+
+def lugar_desde_seleccion(seleccion, otro):
+    """
+    Devuelve (lugar, error) según lo elegido en el formulario.
+    seleccion None = formulario antiguo con texto libre en "otro".
+    """
+    otro = " ".join(str(otro or "").split())
+    if seleccion is None:
+        return otro, None
+    seleccion = seleccion.strip()
+    if seleccion in LUGARES_PARTIDO:
+        return seleccion, None
+    if seleccion == LUGAR_OTRO:
+        if not otro:
+            return "", "Escribe el lugar del partido."
+        return otro, None
+    return "", "Elige el lugar del partido de la lista (o «Otro»)."
+
 def asistencia_reciente(jugador, dias=DIAS_ASISTENCIA_NOMINA, hoy=None):
     """Porcentaje de asistencia del jugador en los últimos días (None si no hay registros)."""
     if hoy is None:
@@ -516,17 +628,24 @@ def asistencia_reciente(jugador, dias=DIAS_ASISTENCIA_NOMINA, hoy=None):
     return round(presentes * 100 / total)
 
 
-def candidatos_nomina(categoria):
+def candidatos_nomina(categoria, fecha=None):
     """
-    Jugadores activos de la categoría con asistencia,
+    Jugadores activos de la categoría con asistencia, alertas de salud,
     restricciones deportivas y disponibilidad administrativa.
+
+    fecha: día del partido. Una lesión o licencia validada que siga vigente
+    ese día deja al jugador "no disponible" (aunque hoy todavía no empiece).
+    Tampoco está disponible quien tiene asistencia bajo el mínimo o morosidad.
     """
-    jugadores = Jugador.objects.filter(
+    fecha = fecha or timezone.localdate()
+    jugadores = list(Jugador.objects.filter(
         categoria_actual=categoria,
         estado=Jugador.Estado.ACTIVO,
-    ).order_by("apellidos", "nombres")
+    ).order_by("apellidos", "nombres"))
 
-    restricciones = restricciones_vigentes(jugadores)
+    restricciones = restricciones_vigentes(jugadores, hoy=fecha)
+    cuidado = datos_de_cuidado(jugadores)
+    minimo = asistencia_minima_nomina()
 
     # Consultar una sola vez los jugadores que alcanzan
     # el umbral de morosidad y no tienen beca vigente.
@@ -535,15 +654,22 @@ def candidatos_nomina(categoria):
         for registro in obtener_resumen_morosidad()
     }
 
-    return [
-        {
+    candidatos = []
+    for j in jugadores:
+        asistencia = asistencia_reciente(j)
+        restr = restricciones.get(j.pk, [])
+        asistencia_baja = asistencia is not None and asistencia < minimo
+        candidatos.append({
             "jugador": j,
-            "asistencia": asistencia_reciente(j),
-            "restricciones": restricciones.get(j.pk, []),
+            "asistencia": asistencia,
+            "restricciones": restr,
+            "alertas": cuidado[j.pk]["alertas"],
             "bloqueado_morosidad": j.pk in morosos_ids,
-        }
-        for j in jugadores
-    ]
+            "bloqueado_restriccion": bool(restr),
+            "asistencia_baja": asistencia_baja,
+            "disponible": not (j.pk in morosos_ids or restr or asistencia_baja),
+        })
+    return candidatos
 
 def partidos_para_nomina(categorias):
     """Partidos y campeonatos próximos del calendario (HU-10) de esas categorías."""
@@ -590,7 +716,7 @@ def crear_nomina(*, usuario, categoria, titulo, fecha, lugar="", evento=None, ju
         errores.append("El partido elegido no es de esa categoría.")
 
     ids = {int(i) for i in jugador_ids if str(i).isdigit()}
-    candidatos = {c["jugador"].pk: c for c in candidatos_nomina(categoria)} if categoria else {}
+    candidatos = {c["jugador"].pk: c for c in candidatos_nomina(categoria, fecha)} if categoria else {}
     elegidos = [candidatos[i] for i in ids if i in candidatos]
 
     minimo = minimo_jugadores_nomina()
@@ -611,6 +737,17 @@ def crear_nomina(*, usuario, categoria, titulo, fecha, lugar="", evento=None, ju
                 f"{jugador.nombres} {jugador.apellidos} no puede incluirse "
                 "en la nómina porque acumula dos o más mensualidades "
                 "vencidas e impagas."
+            )
+        for restriccion in candidato["restricciones"]:
+            hasta = f" hasta el {restriccion.fecha_fin:%d/%m/%Y}" if restriccion.fecha_fin else ""
+            errores.append(
+                f"{jugador.nombres} {jugador.apellidos} tiene {restriccion.get_tipo_display().lower()}"
+                f"{hasta}: no puede jugar el {fecha:%d/%m/%Y}."
+            )
+        if candidato["asistencia_baja"]:
+            errores.append(
+                f"{jugador.nombres} {jugador.apellidos} tiene {candidato['asistencia']}% de asistencia "
+                f"en los últimos {DIAS_ASISTENCIA_NOMINA} días (mínimo {asistencia_minima_nomina()}%)."
             )
 
     if errores:
@@ -730,6 +867,10 @@ def crear_reporte_lesion(
         errores.append("La fecha de inicio no puede ser de hace más de un año.")
     elif fecha_inicio > hoy + timedelta(days=30):
         errores.append("La fecha de inicio no puede ser de más de 30 días en adelante.")
+    elif not fecha_fin and temporalidad_salud != TemporalidadAlertaSalud.CRONICA:
+        # Sin fecha de término quedaría vigente para siempre y bloquearía al jugador
+        # en las nóminas. Solo una condición CRÓNICA puede no tener término.
+        errores.append("Indica hasta cuándo aplica (fecha estimada de término). Solo una condición crónica puede quedar sin término.")
     elif fecha_fin and fecha_fin < fecha_inicio:
         errores.append("La fecha de término no puede ser anterior a la de inicio.")
     elif fecha_fin and fecha_fin > fecha_inicio + timedelta(days=365):
@@ -861,10 +1002,31 @@ def restricciones_vigentes(jugadores, hoy=None):
             fecha_inicio__lte=hoy,
         )
         .filter(Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=hoy))
+        # Una condición crónica sin término es una alerta de cuidado (se muestra con ⚠),
+        # no una restricción: no bloquea nóminas ni justifica inasistencias.
+        .exclude(fecha_fin__isnull=True, temporalidad_salud=TemporalidadAlertaSalud.CRONICA)
         .order_by("fecha_inicio")
     )
     por_jugador = {}
     for reporte in vigentes:
         por_jugador.setdefault(reporte.jugador_id, []).append(reporte)
     return por_jugador
+
+
+def justificacion_por_restriccion(reportes):
+    """
+    Texto de justificación sugerido a partir de las licencias o restricciones
+    validadas que cubren el día del entrenamiento. Ej.:
+    "Licencia médica: Esguince de tobillo (hasta 08/12)".
+    """
+    if not reportes:
+        return ""
+    # Solo el reporte más reciente, para que el motivo se lea claro
+    reciente = max(reportes, key=lambda r: (r.fecha_inicio, r.pk))
+    hasta = f" (hasta {reciente.fecha_fin:%d/%m})" if reciente.fecha_fin else ""
+    texto = f"{reciente.get_tipo_display()}: {reciente.descripcion}{hasta}"
+    otros = len(reportes) - 1
+    if otros:
+        texto += f" (+{otros} restricción{'es' if otros > 1 else ''} más)"
+    return texto[:LARGO_MAXIMO_JUSTIFICACION]
 # HU-08 FIN

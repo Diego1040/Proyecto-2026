@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Eliminar evento — Ayllu Basket{% endblock %}
+{% block contenido %}
+<section class="seccion">
+  <div class="wrap" style="max-width:640px">
+    <p><a class="enlace" href="{% url 'deportivo:calendario' %}">← Volver al calendario</a></p>
+    <p class="etiqueta-seccion">Calendario</p>
+    <h1>¿Eliminar este evento?</h1>
+    <div class="tarjeta" style="padding:20px;margin:16px 0">
+      <p style="margin:0 0 6px"><b>{{ evento.titulo }}</b></p>
+      <p style="margin:0 0 4px">{{ evento.get_tipo_display }} · {{ evento.categoria|default:"Todo el club" }}</p>
+      <p style="margin:0 0 4px">{{ evento.fecha|date:"l d \d\e F \d\e Y" }} · {{ evento.hora|time:"H:i" }} hrs</p>
+      <p style="margin:0">{{ evento.lugar }}</p>
+    </div>
+    <p class="texto-secundario">Las familias dejarán de verlo en su calendario. Esta acción no se puede deshacer.</p>
+    <form method="post" style="display:flex;gap:10px;flex-wrap:wrap">
+      {% csrf_token %}
+      <button class="boton" type="submit">Sí, eliminar</button>
+      <a class="boton-linea" href="{% url 'deportivo:calendario' %}" style="padding:10px 18px">Cancelar</a>
+    </form>
+  </div>
+</section>
+{% endblock %}
