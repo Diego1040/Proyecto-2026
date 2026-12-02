@@ -205,10 +205,10 @@ class PlanificarConservaDatosTest(TestCase):
         self.client.force_login(self.entrenador)
         url = reverse("deportivo:entrenamientos")
         lejana = (timezone.localdate() + timedelta(days=400)).isoformat()
-        respuesta = self.client.post(url, self.datos(categoria_id=self.u13.pk, tipo="Físico", fecha=lejana,
+        respuesta = self.client.post(url, self.datos(categoria_id=self.u15.pk, tipo="Físico", fecha=lejana,
                                                      hora_inicio="19:15", duracion=75, objetivo="Resistencia aeróbica"), follow=True)
         self.assertFalse(Entrenamiento.objects.exists())
-        self.assertContains(respuesta, f'<option value="{self.u13.pk}" selected>')
+        self.assertContains(respuesta, f'<option value="{self.u15.pk}" selected>')
         self.assertContains(respuesta, '<option value="Físico" selected>')
         self.assertContains(respuesta, 'value="19:15"')
         self.assertContains(respuesta, 'value="75"')

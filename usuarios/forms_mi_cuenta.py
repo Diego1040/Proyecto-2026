@@ -1,6 +1,6 @@
 from django import forms
 from .models import Usuario
-from .validators import ATRIBUTOS_TELEFONO, validar_nombre_persona, validar_telefono
+from .validators import ATRIBUTOS_TELEFONO, TelefonoInput, validar_nombre_persona, validar_telefono
 
 PARTICULAS_APELLIDO = {"de", "del", "la", "las", "los", "y", "san", "santa", "van", "von", "da", "di", "mac", "mc"}
 
@@ -57,7 +57,7 @@ class MiCuentaForm(forms.ModelForm):
                 "autocomplete": "email",
                 "placeholder": "nombre@correo.cl",
             }),
-            "telefono": forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
+            "telefono": TelefonoInput(),
         }
 
     def __init__(self, *args, **kwargs):
