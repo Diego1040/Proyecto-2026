@@ -1,0 +1,14 @@
+<form method="get" class="tarjeta cat-filtros{% if form.rama %} cat-filtros-listado{% endif %}" aria-label="Filtrar resultados">
+  {% if volver %}<input type="hidden" name="volver" value="{{ volver }}">{% endif %}
+  {% for campo in form %}
+    <div class="cat-campo{% if campo.name == 'q' %} cat-busqueda{% elif campo.name == 'tipo' %} cat-tipo{% endif %}">
+      {{ campo.label_tag }}{{ campo }}{{ campo.errors }}
+    </div>
+  {% endfor %}
+  <div class="cat-botones">
+    <button class="btn" type="submit">Filtrar</button>
+    {% if request.GET.q or request.GET.categoria or request.GET.rama or request.GET.tipo or request.GET.origen or request.GET.destino or request.GET.desde or request.GET.hasta %}
+      <a class="cat-enlace" href="{{ request.path }}{% if volver %}?volver={{ volver|urlencode:'' }}{% endif %}">Limpiar filtros</a>
+    {% endif %}
+  </div>
+</form>

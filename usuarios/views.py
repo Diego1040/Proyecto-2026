@@ -4,7 +4,7 @@ from django.contrib.auth.views import PasswordResetConfirmView, INTERNAL_RESET_S
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.views.decorators.http import require_GET, require_POST
-from django.db.models import Prefetch, Q  # <<< NUEVO (HU-05)
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import format_html
@@ -18,9 +18,7 @@ from .forms import (
 from .services import (
     inscribir_jugador,
     aprobar_solicitud_inscripcion,
-    cambiar_categoria_manual, destinos_excepcion_categoria, reglas_excepcion_categoria, tiene_excepcion_manual,
     marcar_solicitud_en_revision,
-    obtener_categoria_automatica,
     rechazar_solicitud_inscripcion,
     registrar_auditoria,
     completar_activacion,
@@ -34,7 +32,6 @@ from .models import (
     AlertaSalud,
     Apoderado,
     ApoderadoJugador,
-    Categoria,
     HistorialCategoria,
     Jugador,
     SolicitudInscripcion,
@@ -135,147 +132,6 @@ def validar_fichas(request):
         return redirect("panel")
     return redirect("solicitudes_administracion")
 
-
-@login_required
-def categorias_jugadores(request):
-
-    usuario = request.user
-
-    if not es_administracion(usuario):
-        messages.error(
-            request,
-            "No tienes permiso para cambiar categorías."
-        )
-        return redirect("panel")
-
-    # -----------------------------------------------------
-    # REGISTRAR EXCEPCION MANUAL
-    # -----------------------------------------------------
-    if request.method == "POST":
-
-        jugador = get_object_or_404(
-            Jugador,
-            pk=request.POST.get("jugador_id"),
-        )
-        nueva_categoria = get_object_or_404(
-            Categoria,
-            pk=request.POST.get("categoria_id"),
-            activa=True,
-        )
-        motivo = request.POST.get("motivo", "")
-
-        try:
-            cambiar_categoria_manual(jugador, nueva_categoria, usuario, motivo)
-
-            tipo = "excepción manual" if tiene_excepcion_manual(jugador) else "vuelve a su categoría por edad"
-            messages.success(
-                request,
-                f"{jugador.nombres} {jugador.apellidos} quedó en "
-                f"{nueva_categoria} ({tipo})."
-            )
-
-        except ValidationError as error:
-            messages.error(request, " ".join(error.messages))
-
-        return redirect("categorias_jugadores")
-
-    # -----------------------------------------------------
-    # LISTADO DE JUGADORES
-    # -----------------------------------------------------
-    busqueda = request.GET.get("q", "").strip()
-
-    jugadores = (
-        Jugador.objects
-        .exclude(estado=Jugador.Estado.INACTIVO)
-        .select_related("categoria_actual")
-        .prefetch_related("historial_categorias")
-        .order_by("apellidos", "nombres")
-    )
-
-    if busqueda:
-        jugadores = jugadores.filter(
-            Q(nombres__icontains=busqueda)
-            | Q(apellidos__icontains=busqueda)
-            | Q(rut__icontains=busqueda)
-        )
-
-    categorias_filtro = Categoria.objects.filter(activa=True).order_by("orden", "nombre")
-    filtro_categoria = request.GET.get("categoria", "")
-    if filtro_categoria.isdigit():
-        jugadores = jugadores.filter(categoria_actual_id=int(filtro_categoria))
-    else:
-        filtro_categoria = ""
-
-    filtro_rama = request.GET.get("rama", "")
-    if filtro_rama in Jugador.Rama.values:
-        jugadores = jugadores.filter(rama=filtro_rama)
-    else:
-        filtro_rama = ""
-
-    filtro_tipo = request.GET.get("tipo", "")
-    if filtro_tipo not in ("excepcion", "edad"):
-        filtro_tipo = ""
-
-    filas = []
-    reglas = reglas_excepcion_categoria()
-
-    for jugador in jugadores:
-
-        try:
-            calculada = obtener_categoria_automatica(
-                fecha_nacimiento=jugador.fecha_nacimiento,
-                rama=jugador.rama,
-            )
-        except ValidationError:
-            calculada = None
-
-        historial = list(jugador.historial_categorias.all())
-        ultimo = historial[0] if historial else None
-
-        filas.append({
-            "jugador": jugador,
-            "calculada": calculada,
-            "destinos": destinos_excepcion_categoria(jugador, reglas),
-            "es_excepcion": (
-                ultimo is not None
-                and ultimo.tipo_cambio
-                == HistorialCategoria.TipoCambio.EXCEPCION_MANUAL
-            ),
-            "motivo_excepcion": ultimo.motivo if ultimo else "",
-        })
-
-    if filtro_tipo == "excepcion":
-        filas = [fila for fila in filas if fila["es_excepcion"]]
-    elif filtro_tipo == "edad":
-        filas = [fila for fila in filas if not fila["es_excepcion"]]
-
-    cambios_recientes = (
-        HistorialCategoria.objects
-        .filter(tipo_cambio=HistorialCategoria.TipoCambio.EXCEPCION_MANUAL)
-        .select_related(
-            "jugador",
-            "categoria_anterior",
-            "categoria_nueva",
-            "cambiado_por",
-        )
-        .order_by("-fecha")[:10]
-    )
-
-    return render(
-        request,
-        "usuarios/categorias_jugadores.html",
-        {
-            "filas": filas,
-            "cambios_recientes": cambios_recientes,
-            "busqueda": busqueda,
-            "categorias_filtro": categorias_filtro,
-            "ramas_filtro": Jugador.Rama.choices,
-            "filtro_categoria": filtro_categoria,
-            "filtro_rama": filtro_rama,
-            "filtro_tipo": filtro_tipo,
-            "hay_filtros": bool(busqueda or filtro_categoria or filtro_rama or filtro_tipo),
-        },
-    )
 
 def _agregar_error_validacion(form, exc):
     if isinstance(exc, IntegrityError):

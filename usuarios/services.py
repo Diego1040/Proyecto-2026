@@ -380,22 +380,28 @@ def reglas_excepcion_categoria():
     }
 
 
-def destinos_excepcion_categoria(jugador, reglas):
-    origen = reglas.get(jugador.categoria_actual_id)
-    if origen is None or jugador.fecha_nacimiento > timezone.localdate():
+def ascensos_por_edad(jugador, natural, reglas):
+    """El tramo inmediato se determina antes de descartar ramas o categorías inactivas."""
+    origen = reglas.get(natural.pk) if natural else None
+    if not origen or origen.edad_max is None:
         return []
-    # El orden visual distingue Damas y Varones incluso dentro del mismo tramo.
-    edad = calcular_edad_deportiva(jugador.fecha_nacimiento, origen.temporada)
-    destinos = [
-        regla.categoria for regla in reglas.values()
-        if regla.activa and regla.categoria.activa
-        and regla.edad_min > max(origen.edad_min, edad)
-        and regla.categoria.rama in (jugador.rama, Categoria.Rama.MIXTO)
+    siguiente = min((r.edad_min for r in reglas.values() if r.edad_min > origen.edad_max), default=None)
+    return [
+        r.categoria for r in reglas.values()
+        if r.edad_min == siguiente and r.activa and r.categoria.activa
+        and r.categoria.rama in (Categoria.Rama.MIXTO, jugador.rama)
     ]
-    natural = categoria_natural(jugador, origen.temporada)
-    if natural and natural.pk != jugador.categoria_actual_id and natural not in destinos:
-        destinos.insert(0, natural)
-    return destinos
+
+
+def destinos_excepcion_categoria(jugador, reglas):
+    natural = categoria_natural(jugador)
+    if not natural or not jugador.categoria_actual_id:
+        return []
+    if jugador.categoria_actual_id != natural.pk:
+        return [natural]
+    if jugador.estado != Jugador.Estado.ACTIVO:
+        return []
+    return ascensos_por_edad(jugador, natural, reglas)
 
 
 def categoria_natural(jugador, temporada=None):
@@ -413,10 +419,13 @@ def cambiar_categoria_manual(
     nueva_categoria,
     usuario,
     motivo,
+    *,
+    revision=None,
+    accion=None,
 ):
     if not motivo or not motivo.strip():
         raise ValidationError(
-            "La excepcion manual requiere un motivo."
+            "Escribe el motivo del cambio."
         )
 
     if usuario is None or not usuario.is_active or not es_administracion(usuario):
@@ -424,10 +433,17 @@ def cambiar_categoria_manual(
 
     jugador.refresh_from_db(from_queryset=Jugador.objects.select_for_update())
     categoria_anterior = jugador.categoria_actual
-    if nueva_categoria not in destinos_excepcion_categoria(jugador, reglas_excepcion_categoria()):
-        raise ValidationError("Solo se permite ascender a una categoría superior activa de la rama del jugador o mixta, o volver a su categoría por edad.")
-
+    ultimo_id = jugador.historial_categorias.order_by("-fecha", "-pk").values_list("pk", flat=True).first()
+    if revision is not None and revision != (ultimo_id or 0):
+        raise ValidationError("La asignación cambió desde que abriste el formulario. Revisa la ficha.")
     vuelve_a_natural = nueva_categoria == categoria_natural(jugador)
+    if not vuelve_a_natural and jugador.estado != Jugador.Estado.ACTIVO:
+        raise ValidationError("Solo un jugador activo puede recibir una nueva excepción.")
+    if accion is not None and accion != ("restaurar" if vuelve_a_natural else "ascender"):
+        raise ValidationError("El destino ya no corresponde a la acción seleccionada.")
+    if nueva_categoria not in destinos_excepcion_categoria(jugador, reglas_excepcion_categoria()):
+        raise ValidationError("Solo se permite ascender un tramo desde la categoría por edad o restaurar esa categoría.")
+
     jugador.categoria_actual = nueva_categoria
     jugador.save(update_fields=["categoria_actual"])
 
@@ -436,7 +452,7 @@ def cambiar_categoria_manual(
         categoria_anterior=categoria_anterior,
         categoria_nueva=nueva_categoria,
         tipo_cambio=(
-            HistorialCategoria.TipoCambio.AUTOMATICO
+            HistorialCategoria.TipoCambio.RESTAURACION
             if vuelve_a_natural
             else HistorialCategoria.TipoCambio.EXCEPCION_MANUAL
         ),
@@ -452,6 +468,7 @@ def cambiar_categoria_manual(
         entidad="Jugador",
         entidad_id=jugador.pk,
         detalle={
+            "historial_id": historial.pk,
             "categoria_anterior": (
                 str(categoria_anterior)
                 if categoria_anterior else None
