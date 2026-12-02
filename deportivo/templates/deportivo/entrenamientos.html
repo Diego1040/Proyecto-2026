@@ -34,7 +34,7 @@
         <label class="campo">Categoría
           <select name="categoria_id" required>
             {% for categoria in categorias_propias %}
-              <option value="{{ categoria.pk }}" {% if previo and previo.categoria_id == categoria.pk|stringformat:"s" %}selected{% endif %}>{{ categoria }}</option>
+              <option value="{{ categoria.pk }}" {% if categoria.pk not in categorias_con_jugadores %}disabled{% elif previo and previo.categoria_id == categoria.pk|stringformat:"s" %}selected{% endif %}>{{ categoria }}{% if categoria.pk not in categorias_con_jugadores %} (sin jugadores){% endif %}</option>
             {% endfor %}
           </select>
         </label>
@@ -134,7 +134,7 @@
           <a class="btn gris chico" href="{% url 'deportivo:editar_planificacion' e.pk %}">Ver detalle</a>
           {% if fila.registradas %}
             <a class="btn gris chico" href="{% url 'deportivo:tomar_asistencia' e.pk %}">{% if fila.editable %}Ver o editar lista{% else %}Ver lista{% endif %}</a>
-          {% elif fila.tiene_jugadores %}
+          {% elif fila.tiene_jugadores and fila.editable %}
             <a class="btn chico" href="{% url 'deportivo:tomar_asistencia' e.pk %}">Pasar lista</a>
           {% endif %}
         </span>

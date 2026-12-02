@@ -338,6 +338,12 @@ def validar_planificacion(*, categoria, nombre, fecha, hora_inicio, duracion, ob
 
     if categoria is None:
         errores.append("Elige una categoría válida.")
+    elif excluir_pk is None and not categorias_con_jugadores([categoria]):
+        # Sin jugadores activos no habría a quién pasar lista (observación del profe)
+        errores.append(
+            f"{categoria} todavía no tiene jugadores activos. "
+            "Planifica cuando la categoría tenga jugadores inscritos."
+        )
 
     if not nombre:
         errores.append("Elige el tipo de entrenamiento (o escribe uno en «Otro»).")

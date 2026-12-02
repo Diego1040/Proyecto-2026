@@ -188,7 +188,7 @@ def entrenamientos(request):
         .order_by("first_name", "last_name", "rut")
     )
 
-    return render(request, "deportivo/entrenamientos.html", {"previo": previo, "nombre_previo": nombre_previo, "filas": filas, "pagina": pagina, "parametros": parametros, "total_anteriores": len(anteriores), "proximos": proximos, "responsables": responsables, "categorias": categorias, "hoy": hoy, "rol": "Administración" if es_administracion(usuario) else "Entrenador", "elige_responsable": es_administracion(usuario), "puede_crear": puede_crear_deportivo(usuario), "categorias_propias": categorias_propias(usuario), **_reglas_planificacion()})
+    return render(request, "deportivo/entrenamientos.html", {"previo": previo, "nombre_previo": nombre_previo, "filas": filas, "pagina": pagina, "parametros": parametros, "total_anteriores": len(anteriores), "proximos": proximos, "responsables": responsables, "categorias": categorias, "hoy": hoy, "rol": "Administración" if es_administracion(usuario) else "Entrenador", "elige_responsable": es_administracion(usuario), "puede_crear": puede_crear_deportivo(usuario), "categorias_propias": categorias_propias(usuario), "categorias_con_jugadores": categorias_con_jugadores(categorias_propias(usuario)), **_reglas_planificacion()})
 
 @login_required
 def tomar_asistencia(request, pk):
