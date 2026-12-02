@@ -1,0 +1,15 @@
+{% extends "usuarios/categorias/base.html" %}
+{% block titulo %}Detalle del cambio · Ayllu Basket{% endblock %}
+{% block modulo %}
+<a class="cat-volver" href="{{ volver }}">← Volver al historial</a>
+<header class="cat-cabecera"><div><h1>{{ etiqueta }}</h1>
+<p class="sub">{{ registro.jugador.nombres }} {{ registro.jugador.apellidos }} · RUT {{ registro.jugador.rut }}</p></div></header>
+<article class="tarjeta cat-formulario">
+  <div class="cat-trayecto"><div><small>Categoría de origen</small><strong>{{ registro.categoria_anterior|default:"Sin asignar" }}</strong></div>
+  <span class="cat-flecha" aria-hidden="true">→</span><div><small>Categoría de destino</small><strong>{{ registro.categoria_nueva }}</strong></div></div>
+  <dl class="cat-datos"><dt>Fecha y hora</dt><dd>{{ registro.fecha|date:"d/m/Y · H:i" }}</dd>
+  <dt>Responsable</dt><dd>{% if registro.cambiado_por %}{{ registro.cambiado_por.get_full_name|default:registro.cambiado_por.rut }}{% else %}Sin responsable registrado{% endif %}</dd>
+  <dt>Motivo</dt><dd>{{ registro.motivo|default:"Sin motivo registrado"|linebreaksbr }}</dd></dl>
+  {% if registro.tipo_visible != registro.tipo_cambio %}<p class="cat-nota">{% if registro.tipo_visible == 'RESTAURACION' %}La auditoría confirma la restauración. El historial original la guardó como automática.{% else %}El registro original figura como automático. La evidencia disponible no permite precisar el tipo de cambio.{% endif %}</p>{% endif %}
+</article>
+{% endblock %}

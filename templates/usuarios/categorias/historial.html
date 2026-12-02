@@ -1,0 +1,20 @@
+{% extends "usuarios/categorias/base.html" %}
+{% block titulo %}Historial de categorías · Ayllu Basket{% endblock %}
+{% block modulo %}
+<a class="cat-volver" href="{{ volver }}">← Volver a {% if jugador %}la ficha{% else %}categorías{% endif %}</a>
+<header class="cat-cabecera"><div><h1>Historial de categorías</h1><p class="sub">{% if jugador %}{{ jugador.nombres }} {{ jugador.apellidos }} · RUT {{ jugador.rut }}{% else %}Consulta cuándo cambió una asignación y quién registró el cambio.{% endif %}</p></div></header>
+{% include "usuarios/categorias/filtros.html" %}
+<h2 class="cat-contador">{{ pagina.paginator.count }} cambio{{ pagina.paginator.count|pluralize:"s" }} registrado{{ pagina.paginator.count|pluralize:"s" }}</h2>
+<div class="tarjeta cat-lista">
+  <div class="cat-fila cat-columnas" aria-hidden="true"><span>Jugador y fecha</span><span>Origen → destino</span><span>Tipo de cambio</span><span></span></div>
+  {% for r in pagina %}
+  <div class="cat-fila">
+    <div><strong>{{ r.jugador.nombres }} {{ r.jugador.apellidos }}</strong><small>{{ r.fecha|date:"d/m/Y · H:i" }}</small></div>
+    <div>{{ r.categoria_anterior|default:"Sin asignar" }} → {{ r.categoria_nueva }}</div>
+    <div>{% if r.tipo_visible == 'EXCEPCION_MANUAL' %}<span class="cat-distintivo">{{ r.etiqueta }}</span>{% else %}{{ r.etiqueta }}{% endif %}</div>
+    <a class="btn gris chico" href="{% url 'detalle_cambio_categoria' r.pk %}?volver={{ request.get_full_path|urlencode:'' }}">Ver detalle</a>
+  </div>
+  {% empty %}<p class="vacio">No se encontraron cambios con estos filtros.</p>{% endfor %}
+</div>
+{% include "usuarios/categorias/paginacion.html" %}
+{% endblock %}

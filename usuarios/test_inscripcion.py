@@ -469,7 +469,7 @@ class InscripcionPublicaSprint2Test(TestCase):
         self.assertFalse(Jugador.objects.exists())
 
     def test_crear_solicitud_preserva_excepcion_manual(self):
-        from .services import cambiar_categoria_manual
+        from .models import HistorialCategoria
         formulario = InscripcionJugadorForm(self.datos_menor())
         self.assertTrue(formulario.is_valid())
         solicitud = inscribir_jugador(datos=formulario.cleaned_data)
@@ -477,7 +477,12 @@ class InscripcionPublicaSprint2Test(TestCase):
         actor = Usuario.objects.create_user(rut="20347119-K")
         actor.groups.add(Group.objects.get_or_create(name="Administración")[0])
         categoria = Categoria.objects.get(nombre="U17 Varones")
-        cambiar_categoria_manual(jugador, categoria, actor, "Autorización deportiva")
+        # Una inscripción pendiente puede conservar una excepción creada bajo las reglas antiguas.
+        HistorialCategoria.objects.create(jugador=jugador, categoria_anterior=jugador.categoria_actual,
+            categoria_nueva=categoria, tipo_cambio=HistorialCategoria.TipoCambio.EXCEPCION_MANUAL,
+            motivo="Autorización deportiva anterior", cambiado_por=actor)
+        jugador.categoria_actual = categoria
+        jugador.save(update_fields=["categoria_actual"])
         historial = list(jugador.historial_categorias.order_by("pk").values())
         crear_solicitud_inscripcion(jugador=jugador, consentimiento=True)
         jugador.refresh_from_db()

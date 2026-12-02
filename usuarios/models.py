@@ -762,10 +762,11 @@ class SolicitudInscripcion(models.Model):
 
 class HistorialCategoria(models.Model):
     class TipoCambio(models.TextChoices):
-        AUTOMATICO = "AUTOMATICO", "Automatico"
+        AUTOMATICO = "AUTOMATICO", "Asignación automática"
+        RESTAURACION = "RESTAURACION", "Restauración"
         EXCEPCION_MANUAL = (
             "EXCEPCION_MANUAL",
-            "Excepcion manual",
+            "Excepción deportiva",
         )
         CAMBIO_TEMPORADA = (
             "CAMBIO_TEMPORADA",
@@ -831,16 +832,16 @@ class HistorialCategoria(models.Model):
         errores = {}
 
         if (
-            self.tipo_cambio == self.TipoCambio.EXCEPCION_MANUAL
+            self.tipo_cambio in (self.TipoCambio.EXCEPCION_MANUAL, self.TipoCambio.RESTAURACION)
         ):
             if not self.motivo.strip():
                 errores["motivo"] = (
-                    "Una excepcion manual requiere motivo."
+                    "Indica el motivo del cambio."
                 )
 
             if not self.cambiado_por:
                 errores["cambiado_por"] = (
-                    "Debe indicar quien realizo la excepcion."
+                    "Indica quién realizó el cambio."
                 )
 
         if (
