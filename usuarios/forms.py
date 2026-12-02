@@ -14,6 +14,7 @@ from .validators import (
     ERROR_IDENTIDAD_INSCRIPCION, normalizar_rut, validar_identidad_perfil,
     validar_relacion_apoderado_jugador, validar_reutilizacion_apoderado, validar_rut,
     ATRIBUTOS_TELEFONO,
+    TelefonoInput,
     OPCIONES_PARENTESCO,
     PATRON_NOMBRE_HTML,
     normalizar_parentesco,
@@ -133,36 +134,51 @@ class InscripcionForm(forms.Form):
         ),
     )
 
+    # Rangos reales para jugadores de 4 a 60 años (un niño de 4 años pesa ~15 kg y mide ~100 cm)
     peso_kg = forms.DecimalField(
     label="Peso (kg)",
-    max_digits=5,
-    decimal_places=2,
-    min_value=1,
-    max_value=300,
+    max_digits=4,
+    decimal_places=1,
+    min_value=12,
+    max_value=150,
     required=False,
+    error_messages={
+        "min_value": "Revisa el peso: debe estar entre 12 y 150 kg.",
+        "max_value": "Revisa el peso: debe estar entre 12 y 150 kg.",
+        "max_decimal_places": "Escribe el peso con un decimal como máximo (ej: 58.5).",
+        "max_digits": "Revisa el peso: debe estar entre 12 y 150 kg.",
+        "invalid": "Escribe el peso en kilos, solo con números (ej: 58.5).",
+    },
     widget=forms.NumberInput(
         attrs={
             "placeholder": "Ej: 58.5",
-            "step": "0.01",
-            "min": "1",
-            "max": "300",
+            "step": "0.1",
+            "min": "12",
+            "max": "150",
         }
     ),
 )
 
     talla_cm = forms.DecimalField(
     label="Talla (cm)",
-    max_digits=5,
-    decimal_places=2,
-    min_value=40,
-    max_value=250,
+    max_digits=3,
+    decimal_places=0,
+    min_value=90,
+    max_value=230,
     required=False,
+    error_messages={
+        "min_value": "Revisa la talla: debe estar entre 90 y 230 cm.",
+        "max_value": "Revisa la talla: debe estar entre 90 y 230 cm.",
+        "max_decimal_places": "Escribe la talla en centímetros, sin decimales (ej: 165).",
+        "max_digits": "Revisa la talla: debe estar entre 90 y 230 cm.",
+        "invalid": "Escribe la talla en centímetros, solo con números (ej: 165).",
+    },
     widget=forms.NumberInput(
         attrs={
             "placeholder": "Ej: 165",
-            "step": "0.01",
-            "min": "40",
-            "max": "250",
+            "step": "1",
+            "min": "90",
+            "max": "230",
         }
     ),
 )
@@ -270,7 +286,7 @@ class InscripcionJugadorForm(InscripcionForm):
         label="Teléfono del jugador",
         max_length=20,
         required=False,
-        widget=forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
+        widget=TelefonoInput(),
     )
 
     email = forms.EmailField(
@@ -289,7 +305,7 @@ class InscripcionJugadorForm(InscripcionForm):
         label="Teléfono del contacto de emergencia",
         max_length=20,
         required=False,
-        widget=forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
+        widget=TelefonoInput(),
     )
 
     rut_apoderado = forms.CharField(
@@ -321,7 +337,7 @@ class InscripcionJugadorForm(InscripcionForm):
         label="Teléfono del apoderado",
         max_length=20,
         required=False,
-        widget=forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
+        widget=TelefonoInput(),
     )
 
     email_apoderado = forms.EmailField(
@@ -714,7 +730,7 @@ class TelefonoJugadorForm(forms.ModelForm):
             "telefono": "Teléfono",
         }
         widgets = {
-            "telefono": forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
+            "telefono": TelefonoInput(),
         }
 
 
@@ -727,7 +743,7 @@ class ContactoApoderadoForm(forms.ModelForm):
         fields = ("telefono", "email")
         labels = {"telefono": "Teléfono", "email": "Correo de contacto"}
         widgets = {
-            "telefono": forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
+            "telefono": TelefonoInput(),
             "email": forms.EmailInput(attrs={"autocomplete": "email"}),
         }
 
@@ -800,7 +816,7 @@ class RegistroApoderadoForm(forms.Form):
     )
     telefono = forms.CharField(
         label="Teléfono", max_length=20,
-        widget=forms.TextInput(attrs=ATRIBUTOS_TELEFONO),
+        widget=TelefonoInput(),
     )
     email = forms.EmailField(
         label="Correo electrónico",

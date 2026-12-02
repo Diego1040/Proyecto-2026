@@ -856,6 +856,23 @@ def reportes_para_revisar(usuario):
     )
  
  
+def situacion_reporte(reporte, hoy=None):
+    """
+    Cómo leer un reporte hoy: (clave, texto).
+    pendiente · vigente (validado y sin terminar) · terminada · rechazado.
+    """
+    hoy = hoy or timezone.localdate()
+    if reporte.estado == ReporteLesion.Estado.PENDIENTE:
+        return "pendiente", "Pendiente de revisión"
+    if reporte.estado == ReporteLesion.Estado.RECHAZADO:
+        return "rechazado", "Rechazado"
+    if reporte.fecha_fin and reporte.fecha_fin < hoy:
+        return "terminada", "Terminada"
+    if reporte.fecha_inicio > hoy:
+        return "vigente", "Validado · desde el " + reporte.fecha_inicio.strftime("%d/%m")
+    return "vigente", "Vigente"
+
+
 def crear_reporte_lesion(
     *,
     usuario,

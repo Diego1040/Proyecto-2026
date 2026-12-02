@@ -83,3 +83,33 @@ class TelefonoSeGuardaNormalizadoTest(SimpleTestCase):
         form = ContactoApoderadoForm(data={"telefono": "987654321", "email": "apoderado@example.com"})
         form.is_valid()
         self.assertEqual(form.cleaned_data.get("telefono"), "+56 9 8765 4321")
+
+
+class TelefonoPrefijoTest(TestCase):
+    """Observación 1 del profe: +56 9 por defecto y solo 8 dígitos."""
+
+    def test_todos_los_formularios_usan_el_campo_con_prefijo(self):
+        from .forms import InscripcionJugadorForm, RegistroApoderadoForm
+        from .forms_mi_cuenta import MiCuentaForm
+        from .validators import TelefonoInput
+        campos = [
+            InscripcionJugadorForm().fields[n]
+            for n in ("telefono", "telefono_contacto_emergencia", "telefono_apoderado")
+        ] + [RegistroApoderadoForm().fields["telefono"], MiCuentaForm().fields["telefono"]]
+        for campo in campos:
+            self.assertIsInstance(campo.widget, TelefonoInput)
+
+    def test_el_navegador_fija_el_prefijo(self):
+        from .validators import TelefonoInput
+        html = TelefonoInput().render("telefono", "")
+        self.assertIn('data-telefono="cl"', html)
+        self.assertIn('"+56 9 "', html)
+        self.assertIn("d=d.slice(0,8)", html)
+        # El script se incluye una sola vez aunque haya varios teléfonos en la página
+        self.assertIn("window.aylluTelefono", html)
+
+    def test_servidor_sigue_validando_y_normaliza(self):
+        from .validators import validar_telefono
+        self.assertEqual(validar_telefono("912345678"), "+56 9 1234 5678")
+        with self.assertRaises(ValidationError):
+            validar_telefono("53930905390539035093")

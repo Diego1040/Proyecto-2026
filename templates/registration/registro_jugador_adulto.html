@@ -88,7 +88,7 @@
 
           {% for campo in form %}
             {% if campo.name == "rama" or campo.name == "procedencia" or campo.name == "club_anterior" or campo.name == "peso_kg" or campo.name == "talla_cm" %}
-              <div class="campo">
+              <div class="campo"{% if campo.name == "club_anterior" %} id="bloque-club-anterior"{% endif %}>
                 {{ campo.label_tag }}
                 {{ campo }}
 
@@ -192,4 +192,22 @@
 
 {% block extra_js %}
 <script src="{% static 'js/rut.js' %}" defer></script>
+<script>
+// "Club anterior" solo se muestra (y es obligatorio) si viene de otro club; igual que en la inscripción.
+(function () {
+  const procedencia = document.getElementById("id_procedencia");
+  const bloque = document.getElementById("bloque-club-anterior");
+  const club = document.getElementById("id_club_anterior");
+  if (!procedencia || !bloque || !club) return;
+  function actualizar() {
+    const otroClub = procedencia.value === "OTRO_CLUB";
+    bloque.hidden = !otroClub;
+    club.disabled = !otroClub;
+    club.required = otroClub;
+    if (!otroClub) club.value = "";
+  }
+  procedencia.addEventListener("change", actualizar);
+  actualizar();
+})();
+</script>
 {% endblock %}r

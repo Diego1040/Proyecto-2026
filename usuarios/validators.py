@@ -1,6 +1,8 @@
 import re
 
+from django import forms
 from django.conf import settings
+from django.utils.safestring import mark_safe
 from django.core.exceptions import ValidationError
 
 
@@ -62,9 +64,34 @@ ATRIBUTOS_TELEFONO = {
     "inputmode": "tel",
     "placeholder": "+56 9 1234 5678",
     "pattern": PATRON_TELEFONO_HTML,
-    "title": "Celular chileno: +56 9 1234 5678",
-    "maxlength": "20",
+    "title": "Celular chileno: +56 9 y 8 dígitos",
+    "maxlength": "15",
+    "data-telefono": "cl",
 }
+
+# Observación del profe: el teléfono viene con +56 9 y solo se escriben los 8 dígitos.
+# El navegador deja fijo "+56 9 ", acepta solo números y formatea +56 9 1234 5678.
+# El servidor vuelve a validar con validar_telefono (por si el navegador no ejecuta JS).
+_SCRIPT_TELEFONO = """<script>(function(){if(window.aylluTelefono)return;window.aylluTelefono=1;
+function f(v){var d=(v||"").replace(/\\D/g,"");function q(x){if(x.indexOf("569")===0)return x.slice(3);if(x.indexOf("56")===0)return x.slice(2);return x;}
+d=q(d);if(d.length>8)d=q(d);if(d.length>8&&d.charAt(0)==="9")d=d.slice(1);d=d.slice(0,8);
+return "+56 9 "+(d.length>4?d.slice(0,4)+" "+d.slice(4):d);}
+function iniciar(i){if(i.value)i.value=f(i.value);
+i.addEventListener("focus",function(){if(!i.value)i.value="+56 9 ";});
+i.addEventListener("input",function(){i.value=f(i.value);});
+i.addEventListener("blur",function(){if(i.value.replace(/\\D/g,"")==="569")i.value="";});}
+function todos(){document.querySelectorAll("input[data-telefono]").forEach(iniciar);}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",todos);else todos();})();</script>"""
+
+
+class TelefonoInput(forms.TextInput):
+    """Campo de celular chileno con +56 9 fijo (se usa en todos los formularios con teléfono)."""
+
+    def __init__(self, attrs=None):
+        super().__init__(attrs={**ATRIBUTOS_TELEFONO, **(attrs or {})})
+
+    def render(self, name, value, attrs=None, renderer=None):
+        return mark_safe(super().render(name, value, attrs, renderer) + _SCRIPT_TELEFONO)
 
 
 def validar_telefono(valor: str) -> str:
