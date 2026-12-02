@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% load static %}
+{% block titulo %}Cuerpo técnico · Ayllu Basket{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/cuerpo-tecnico.css' %}">{% endblock %}
+{% block contenido %}<main class="pagina-operativa ct"><div class="wrap">{% block tecnico %}{% endblock %}</div></main>{% endblock %}

@@ -1,0 +1,23 @@
+.ct header,.ct .acciones {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.ct header {justify-content:space-between;margin:20px 0}
+.ct .tarjeta,.ct .acciones {margin:16px 0}
+.ct .ct-estrecho {max-width:620px}
+.ct h2 {margin-bottom:12px}
+.ct a:not(.btn) {color:var(--accion);text-decoration:underline;font-weight:600}
+.ct label,.ct dt {display:block;font-weight:600}
+.ct select,.ct input:not([type=checkbox],[type=hidden]) {width:100%;min-width:0;padding:10px;border:1px solid #aaa39b;border-radius:6px;font:inherit;background:white}
+.ct select:disabled,.ct .btn:disabled {background:#e4e1dd;color:#655f5a;cursor:not-allowed}
+.ct-grid,.ct-filtros,.ct-datos {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ct-grid {margin-top:16px}.ct-filtros {padding:18px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.ct-filtros .acciones {grid-column:1/-1;margin:0}
+.ct-fila {display:grid;grid-template-columns:1.3fr 1.25fr 1fr auto;align-items:center;gap:14px;padding:16px}
+.ct small {display:block;color:#615b55}.ct dd {margin:0;overflow-wrap:anywhere}
+.ct-fila+.ct-fila,.ct-linea {border-top:1px solid var(--linea)}.ct-linea {padding:10px 0}
+.ct .estado {padding:3px 10px;border-radius:6px;width:fit-content;background:#eeeae6;font-weight:600}
+.ct .activa {color:#175e40;background:#e1f2e9}.ct .pendiente {color:#655105;background:#fff4cd}.ct .vencida {color:#842e17;background:#ffe5da}
+.ct-asignacion {border:1px solid var(--linea);border-radius:8px;padding:14px}.ct-asignacion label+label {font-size:.9rem;margin:8px 0 4px}
+.ct .errorlist {color:var(--rojo);padding-left:18px}.ct summary {cursor:pointer;font-weight:650}
+@media(max-width:700px){.ct-filtros,.ct-datos {grid-template-columns:repeat(2,minmax(0,1fr))}.ct-grid,.ct-fila {grid-template-columns:1fr}.ct-fila {gap:7px}.ct-fila .btn {justify-self:start}.ct-filtros label:first-child {grid-column:1/-1}}
+
+.ct .ct-error {color:var(--rojo)}
+@media(max-width:440px){.ct .ct-datos {grid-template-columns:1fr}}
