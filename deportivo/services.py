@@ -222,11 +222,22 @@ def registrar_asistencia(*, entrenamiento, usuario, estados, motivo="", justific
 
     return guardadas
 
+def porcentaje_asistencia(presentes, ausentes):
+    """
+    % de asistencia sin contar las inasistencias justificadas.
+    Un jugador con licencia médica no se castiga por esos días.
+    None si no hay entrenamientos que contar.
+    """
+    contables = presentes + ausentes
+    return round(presentes * 100 / contables) if contables else None
+
+
 def resumen_asistencia_mes(jugador, hoy=None):
     """
-    Asistencia del jugador en el mes actual.
+    Asistencia del jugador en el mes actual (apoderado y jugador adulto).
 
-    Cuenta solo los entrenamientos en que se paso lista.
+    Cuenta solo los entrenamientos en que se pasó lista. Las justificadas
+    se muestran con su motivo y no bajan el porcentaje (igual que en la nómina).
     """
     if hoy is None:
         hoy = timezone.localdate()
@@ -241,6 +252,7 @@ def resumen_asistencia_mes(jugador, hoy=None):
     presentes = registros.filter(estado=Asistencia.Estado.PRESENTE).count()
     justificadas = registros.filter(estado=Asistencia.Estado.JUSTIFICADO).count()
     ausentes = registros.filter(estado=Asistencia.Estado.AUSENTE).count()
+    porcentaje = porcentaje_asistencia(presentes, ausentes)
 
     detalle = [
         {
@@ -248,6 +260,7 @@ def resumen_asistencia_mes(jugador, hoy=None):
             "entrenamiento": registro.entrenamiento.nombre,
             "estado": registro.estado,
             "estado_texto": registro.get_estado_display(),
+            "justificacion": registro.justificacion,
         }
         for registro in registros.select_related("entrenamiento").order_by("-entrenamiento__fecha")
     ]
@@ -257,7 +270,7 @@ def resumen_asistencia_mes(jugador, hoy=None):
         "presentes": presentes,
         "ausentes": ausentes,
         "justificadas": justificadas,
-        "porcentaje": round(presentes * 100 / total) if total else None,
+        "porcentaje": porcentaje,
         "detalle": detalle,
     }
 
@@ -621,11 +634,10 @@ def asistencia_reciente(jugador, dias=DIAS_ASISTENCIA_NOMINA, hoy=None):
         entrenamiento__fecha__gt=hoy - timedelta(days=dias),
         entrenamiento__fecha__lte=hoy,
     )
-    total = registros.count()
-    if not total:
-        return None
     presentes = registros.filter(estado=Asistencia.Estado.PRESENTE).count()
-    return round(presentes * 100 / total)
+    ausentes = registros.filter(estado=Asistencia.Estado.AUSENTE).count()
+    # Las justificadas (licencia, certificado) no bajan el porcentaje
+    return porcentaje_asistencia(presentes, ausentes)
 
 
 def candidatos_nomina(categoria, fecha=None):

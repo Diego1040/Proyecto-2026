@@ -127,13 +127,13 @@
         <span class="acciones">
           <span class="pill cat">{{ e.categoria }}</span>
           {% if fila.registradas %}
-            <span class="pill ok">{{ fila.presentes }}/{{ fila.registradas }}</span>
+            <span class="pill ok">{{ fila.presentes }}/{{ fila.registradas }} presentes</span>
           {% else %}
             <span class="pill esp">Sin lista</span>
           {% endif %}
           <a class="btn gris chico" href="{% url 'deportivo:editar_planificacion' e.pk %}">Ver detalle</a>
           {% if fila.registradas %}
-            <a class="btn gris chico" href="{% url 'deportivo:tomar_asistencia' e.pk %}">Ver o editar lista</a>
+            <a class="btn gris chico" href="{% url 'deportivo:tomar_asistencia' e.pk %}">{% if fila.editable %}Ver o editar lista{% else %}Ver lista{% endif %}</a>
           {% elif fila.tiene_jugadores %}
             <a class="btn chico" href="{% url 'deportivo:tomar_asistencia' e.pk %}">Pasar lista</a>
           {% endif %}
