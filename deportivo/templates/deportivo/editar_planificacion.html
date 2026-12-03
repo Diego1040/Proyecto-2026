@@ -60,7 +60,9 @@ fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:14px}
         </label>
       </div>
       <label class="campo">Duración (minutos)
-        <input type="number" name="duracion" value="{% if previo %}{{ previo.duracion }}{% else %}{{ entrenamiento.duracion }}{% endif %}" min="{{ duracion_min }}" max="{{ duracion_max }}" step="1" required>
+        <input type="number" name="duracion" value="{% if previo %}{{ previo.duracion }}{% else %}{{ entrenamiento.duracion }}{% endif %}" min="{{ duracion_min }}" max="{{ duracion_max }}" step="1" inputmode="numeric"
+            onkeydown="return !['e','E','+','-','.',','].includes(event.key)"
+            oninput="this.value=this.value.slice(0,3)" required>
         <small>Entre {{ duracion_min }} y {{ duracion_max }} minutos.</small>
         {% for error in errores_campo.duracion %}<span class="yerro">{{ error }}</span>{% endfor %}
       </label>
