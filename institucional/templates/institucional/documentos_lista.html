@@ -1,16 +1,16 @@
-{% extends "institucional/base.html" %}
-{% block titulo %}Reglamentos y normativas — Ayllu Basket{% endblock %}
-{% block institucional %}
-<div class="cab-institucional"><div><p class="etiqueta-seccion">Documentación del club</p><h1 id="titulo-normativa">Reglamentos y normativas</h1></div>
-{% if institucional_accesos.gestionar_normativa %}<a class="boton" href="{% url 'institucional:documento_nuevo' %}">Nuevo documento</a>{% endif %}</div>
-{% if not institucional_accesos.gestionar_normativa %}<p>Se muestran únicamente las versiones vigentes.{% if not institucional_accesos.normativa %} Los documentos internos requieren una cuenta habilitada del club.{% endif %}</p>{% endif %}
-<div class="tarjeta tarjeta-tabla">
-  <p class="ayuda-tabla" id="ayuda-normativa">← Desliza la tabla para ver todas las columnas y acciones →</p>
-  <div class="tabla-contenedor" role="region" tabindex="0" aria-labelledby="titulo-normativa" aria-describedby="ayuda-normativa">
-    <table class="tabla-ayllu tabla-normativa">
-      <thead><tr><th scope="col">Documento</th><th scope="col">Tipo</th><th scope="col">Versión</th><th scope="col">Fecha</th><th scope="col">Vigencia</th><th scope="col">Visibilidad</th><th scope="col">Acciones</th></tr></thead>
-      <tbody>{% for version in versiones %}<tr><td class="col-titulo">{{ version.titulo }}<small>{{ version.documento.codigo }}</small></td><td>{{ version.documento.get_tipo_display }}</td><td class="col-breve">{{ version.version }}</td><td class="col-fecha">{{ version.fecha_documento|date:"d/m/Y" }}</td><td class="col-breve"><span class="pill estado-{{ version.estado|lower }}">{{ version.get_estado_display }}</span>{% if version.estado == 'VIGENTE' %}<small>Desde {{ version.vigente_desde|date:"d/m/Y" }}</small>{% endif %}</td><td class="col-breve">{{ version.get_visibilidad_display }}</td><td class="col-acciones"><a class="enlace" href="{% url 'institucional:documento_detalle' version.documento_id %}">Consultar</a></td></tr>{% empty %}<tr><td colspan="7">No hay documentos disponibles.</td></tr>{% endfor %}</tbody>
-    </table>
-  </div>
-</div>
+{% extends "institucional/normativa_base.html" %}
+{% block acta %}
+<header class="cab-institucional"><div><p class="etiqueta-seccion">Documentación del club</p><h1>Reglamentos y normativas</h1>
+<p>{% if institucional_accesos.gestionar_normativa %}Gestiona las publicaciones y versiones de la normativa.{% elif institucional_accesos.normativa %}Consulta la normativa pública e interna vigente.{% else %}Consulta la normativa pública vigente. Los documentos internos requieren una cuenta habilitada.{% endif %}</p></div>
+{% if institucional_accesos.gestionar_normativa %}<a class="boton" href="{% url 'institucional:documento_nuevo' %}{% querystring %}">Nuevo documento</a>{% endif %}</header>
+<form method="get" class="tarjeta formulario-institucional filtros-acta">{% for campo in filtros %}<div>{% include "institucional/campo_formulario.html" %}</div>{% endfor %}
+<div class="acciones-filtro"><button class="boton">Buscar</button><a class="enlace" href="{% url 'institucional:documentos' %}">Limpiar filtros</a></div></form>
+<section class="tarjeta tarjeta-tabla"><h2>{{ pagina.paginator.count }} documento{{ pagina.paginator.count|pluralize:"s" }}</h2>
+{% if pagina %}<div class="tabla-contenedor" role="region" tabindex="0" aria-label="Resultados de normativa"><table class="tabla-ayllu"><thead><tr><th>Documento</th><th>Tipo</th><th>Versión y vigencia</th><th>Visibilidad</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+{% for v in pagina %}<tr><td><small>{{ v.documento.codigo }}</small><strong>{{ v.titulo }}</strong></td><td>{{ v.documento.get_tipo_display }}</td><td>V{{ v.numero }}<small>Desde {{ v.vigente_desde|date:"d/m/Y" }}</small></td>
+<td>{{ v.get_visibilidad_display }}</td><td>{% if v.estado == 'VIGENTE' and v.pendiente %}<span class="pill estado-borrador">Actualización pendiente</span><small>V{{ v.numero }} sigue vigente</small>{% else %}<span class="pill estado-{{ v.estado|lower }}">{{ v.get_estado_display }}</span>{% endif %}</td>
+<td><a class="enlace" href="{% url 'institucional:documento_detalle' v.documento_id %}{% querystring %}">Consultar</a></td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p>No hay documentos disponibles con estos filtros.</p>{% endif %}
+{% if pagina.has_other_pages %}<nav class="paginacion-actas" aria-label="Páginas de normativa">{% if pagina.has_previous %}<a href="{% querystring page=pagina.previous_page_number %}">← Anterior</a>{% endif %}
+Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}{% if pagina.has_next %}<a href="{% querystring page=pagina.next_page_number %}">Siguiente →</a>{% endif %}</nav>{% endif %}</section>
 {% endblock %}

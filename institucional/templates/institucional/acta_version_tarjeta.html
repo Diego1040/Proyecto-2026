@@ -1,0 +1,14 @@
+<article class="tarjeta ficha-acta {% if es_borrador %}ficha-borrador{% endif %}">
+<header><span class="pill {% if es_borrador %}estado-borrador{% else %}estado-vigente{% endif %}">{% if es_borrador %}{% if vigente %}Corrección pendiente{% else %}Borrador inicial{% endif %}{% else %}Vigente{% endif %} · V{{ v.numero }}</span>
+<h2>{{ v.titulo }}</h2></header>
+{% if es_borrador %}<p class="nota-institucional">{% if vigente %}La versión V{{ vigente.numero }} continúa vigente mientras preparas esta corrección.{% else %}Solo Secretaría puede consultar este borrador.{% endif %}</p>{% endif %}
+{% include "institucional/acta_contenido.html" %}
+{% if es_borrador %}
+<details class="adjuntar-acta" {% if not v.archivo %}open{% endif %}><summary>{% if v.archivo %}Gestionar PDF del borrador{% else %}Adjuntar PDF{% endif %}</summary>
+<form method="post" enctype="multipart/form-data" action="{% url 'institucional:acta_pdf' v.pk %}{% querystring %}" data-adjunto>{% csrf_token %}
+<label for="pdf-borrador">Selecciona un documento PDF</label><input id="pdf-borrador" type="file" name="archivo" accept=".pdf,application/pdf" required>
+<small>Hasta 5 MiB y 200 páginas.</small><button class="boton boton-secundario" disabled>{% if v.archivo %}Reemplazar PDF{% else %}Guardar PDF{% endif %}</button></form>
+{% if v.archivo %}<form method="post" action="{% url 'institucional:acta_pdf' v.pk %}{% querystring %}" data-confirmar="¿Quitar el PDF de este borrador? Necesitarás un documento válido para publicar.">{% csrf_token %}
+<button class="boton boton-secundario destructiva" name="accion" value="quitar">Quitar PDF</button></form>{% endif %}
+</details>{% endif %}
+</article>

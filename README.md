@@ -119,7 +119,4 @@ python manage.py test deportivo
 ## Datos personales
 
 El sistema maneja datos de menores de edad (Ley 19.628 y Ley 21.719). **No se suben al repositorio** bases de datos (`*.sqlite3`) ni planillas del club (`*.xlsx`); ambas están en `.gitignore`. Para demostraciones se usan datos ficticios.
-
-## Antes de producción
-
 El despliegue propuesto es un VPS en AWS Lightsail (Ubuntu 24.04, Nginx, Gunicorn y HTTPS). Antes de publicar se debe mover `SECRET_KEY` a una variable de entorno, desactivar `DEBUG`, definir `ALLOWED_HOSTS`, configurar el correo de envío (variables `AYLLU_EMAIL_*`) y usar las credenciales comerciales de Transbank.

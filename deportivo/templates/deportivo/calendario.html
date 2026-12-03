@@ -44,7 +44,7 @@
  
     {% if puede_publicar %}
       <details class="desplegable"{% if errores %} open{% endif %}><summary>Publicar evento</summary>
-      <form method="post" class="tarjeta formulario-ayllu form-evento" style="padding:20px;margin-top:20px">
+      <form method="post" class="tarjeta formulario-ayllu form-evento" novalidate style="padding:20px;margin-top:20px">
         {% csrf_token %}
         {% include "deportivo/_form_evento.html" %}
         <button class="boton" type="submit">Publicar evento</button>
