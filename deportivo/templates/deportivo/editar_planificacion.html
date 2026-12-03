@@ -15,7 +15,7 @@ fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:14px}
 <main class="pagina-operativa"><div class="wrap">
  
   <div class="cabecera">
-    <a href="{% url 'deportivo:entrenamientos' %}" class="volver">← Entrenamientos</a>
+    <a href="{% url 'deportivo:entrenamientos' %}" class="btn gris chico">← Volver a entrenamientos</a>
     <h1 style="margin-top:8px">{{ entrenamiento.nombre }}</h1>
     <p class="sub">{{ entrenamiento.categoria }} · {{ entrenamiento.fecha|date:"l d/m/Y" }}</p>
   </div>
@@ -75,6 +75,7 @@ fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:14px}
         <div><button type="submit" class="btn">Guardar cambios</button></div>
       {% endif %}
     </fieldset>
+    <p style="margin:14px 0 0"><a href="{% url 'deportivo:entrenamientos' %}" class="btn gris">Volver a entrenamientos</a></p>
   </form>
  
   <h2>Historial de la planificación</h2>

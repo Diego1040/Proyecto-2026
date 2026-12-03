@@ -37,7 +37,7 @@ fieldset:disabled .opciones input:checked + label{opacity:1}
 <main class="pagina-operativa"><div class="wrap">
 
   <div class="cabecera">
-    <a href="{% url 'deportivo:entrenamientos' %}" class="volver">← Entrenamientos</a>
+    <a href="{% url 'deportivo:entrenamientos' %}" class="btn gris chico">← Volver a entrenamientos</a>
     <p class="etiqueta-seccion">{% if not puede_modificar %}Lista (solo lectura){% elif ya_registrada %}Editar lista{% else %}Pasar lista{% endif %}</p>
     <h1>{{ entrenamiento.nombre }}</h1>
     <p class="sub">{{ entrenamiento.categoria }} · {{ entrenamiento.fecha|date:"l d/m/Y" }}{% if entrenamiento.hora_inicio %} · {{ entrenamiento.hora_inicio|time:"H:i" }}{% endif %} · {{ entrenamiento.duracion }} min</p>
