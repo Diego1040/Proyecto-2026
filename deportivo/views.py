@@ -773,6 +773,7 @@ def nueva_nomina(request):
     candidatos = candidatos_nomina(categoria, fecha_partido) if categoria else []
     return render(request, "deportivo/nueva_nomina.html", {
         "categorias": categorias,
+        "categorias_con_jugadores": categorias_con_jugadores(categorias),
         "partidos": partidos,
         "categoria": categoria,
         "evento": evento,

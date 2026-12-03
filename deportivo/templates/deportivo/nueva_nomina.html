@@ -63,7 +63,7 @@
     <form method="get" class="tarjeta pad paso">
       <label class="campo">Categoría
         <select name="categoria" required>
-          {% for c in categorias %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}
+          {% for c in categorias %}<option value="{{ c.pk }}" {% if c.pk not in categorias_con_jugadores %}disabled{% endif %}>{{ c }}{% if c.pk not in categorias_con_jugadores %} (sin jugadores){% endif %}</option>{% endfor %}
         </select>
       </label>
       <button class="btn" type="submit">Continuar</button>
