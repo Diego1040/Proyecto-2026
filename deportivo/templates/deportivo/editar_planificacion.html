@@ -61,7 +61,7 @@ fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:14px}
         <small>Entre {{ duracion_min }} y {{ duracion_max }} minutos.</small>
       </label>
       <label class="campo">Objetivo
-        <textarea name="objetivo" required maxlength="{{ largo_objetivo }}">{{ entrenamiento.objetivo }}</textarea>
+        <textarea name="objetivo" required minlength="{{ largo_minimo_objetivo }}" maxlength="{{ largo_objetivo }}">{{ entrenamiento.objetivo }}</textarea>
       </label>
       {% if puede_editar %}
         <div><button type="submit" class="btn">Guardar cambios</button></div>
