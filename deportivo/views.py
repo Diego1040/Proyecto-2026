@@ -103,11 +103,13 @@ def entrenamientos(request):
 
         #HU-06
         datos = _leer_planificacion(request.POST, usuario)
-        errores = validar_planificacion(categoria=categoria, **datos)
+        errores_campo = {}
+        errores = validar_planificacion(categoria=categoria, por_campo=errores_campo, **datos)
 
         if errores:
-            for error in errores:
-                messages.error(request, error)
+            # Cada error se muestra debajo de su campo; arriba solo un aviso general
+            messages.error(request, AVISO_REVISAR_CAMPOS)
+            request.session["planificacion_errores"] = errores_campo
             # Se guarda lo escrito para no perderlo al volver al formulario
             request.session["planificacion_previa"] = {
                 clave: request.POST.get(clave, "")[:600]
@@ -135,6 +137,7 @@ def entrenamientos(request):
 
     # Datos del último intento con error (se muestran una sola vez)
     previo = request.session.pop("planificacion_previa", None)
+    errores_campo = request.session.pop("planificacion_errores", {})
     nombre_previo = ""
     if previo:
         nombre_previo = previo["tipo"] if previo["tipo"] in TIPOS_ENTRENAMIENTO else previo["nombre"]
@@ -190,7 +193,7 @@ def entrenamientos(request):
         .order_by("first_name", "last_name", "rut")
     )
 
-    return render(request, "deportivo/entrenamientos.html", {"previo": previo, "nombre_previo": nombre_previo, "filas": filas, "pagina": pagina, "parametros": parametros, "total_anteriores": len(anteriores), "proximos": proximos, "responsables": responsables, "categorias": categorias, "hoy": hoy, "rol": "Administración" if es_administracion(usuario) else "Entrenador", "elige_responsable": es_administracion(usuario), "puede_crear": puede_crear_deportivo(usuario), "categorias_propias": categorias_propias(usuario), "categorias_con_jugadores": categorias_con_jugadores(categorias_propias(usuario)), **_reglas_planificacion()})
+    return render(request, "deportivo/entrenamientos.html", {"previo": previo, "nombre_previo": nombre_previo, "errores_campo": errores_campo, "filas": filas, "pagina": pagina, "parametros": parametros, "total_anteriores": len(anteriores), "proximos": proximos, "responsables": responsables, "categorias": categorias, "hoy": hoy, "rol": "Administración" if es_administracion(usuario) else "Entrenador", "elige_responsable": es_administracion(usuario), "puede_crear": puede_crear_deportivo(usuario), "categorias_propias": categorias_propias(usuario), "categorias_con_jugadores": categorias_con_jugadores(categorias_propias(usuario)), **_reglas_planificacion()})
 
 @login_required
 def tomar_asistencia(request, pk):
@@ -348,17 +351,22 @@ def editar_planificacion(request, pk):
 
     if request.method == "POST":
         datos = _leer_planificacion(request.POST, usuario, entrenamiento)
+        errores_campo = {}
         errores = validar_planificacion(
             categoria=entrenamiento.categoria,
             permitir_pasado=es_administracion(usuario),
             excluir_pk=entrenamiento.pk,
+            por_campo=errores_campo,
             **datos,
         )
 
         if errores:
-            for error in errores:
-                messages.error(request, error)
-            return redirect("deportivo:editar_planificacion", pk=pk)
+            # Se vuelve a mostrar el formulario con lo escrito y cada error bajo su campo
+            messages.error(request, AVISO_REVISAR_CAMPOS)
+            return _render_editar_planificacion(
+                request, entrenamiento, puede_editar,
+                previo=request.POST, errores_campo=errores_campo,
+            )
 
         try:
             cambios = actualizar_planificacion(
@@ -376,6 +384,17 @@ def editar_planificacion(request, pk):
             messages.success(request, "No había cambios que guardar.")
         return redirect("deportivo:editar_planificacion", pk=pk)
 
+    return _render_editar_planificacion(request, entrenamiento, puede_editar)
+
+
+def _nombre_previo(previo):
+    """Tipo elegido en el formulario, o el nombre escrito en «Otro»."""
+    tipo = previo.get("tipo", "")
+    return tipo if tipo in TIPOS_ENTRENAMIENTO else previo.get("nombre", "")
+
+
+def _render_editar_planificacion(request, entrenamiento, puede_editar, previo=None, errores_campo=None):
+    usuario = request.user
     return render(request, "deportivo/editar_planificacion.html", {
         "entrenamiento": entrenamiento,
         "responsables": responsables_posibles(entrenamiento.categoria),
@@ -383,6 +402,9 @@ def editar_planificacion(request, pk):
         "puede_editar": puede_editar,
         "rol": "Administración" if es_administracion(usuario) else "Entrenador",
         "elige_responsable": es_administracion(usuario),
+        "previo": previo,
+        "nombre_actual": _nombre_previo(previo) if previo else entrenamiento.nombre,
+        "errores_campo": errores_campo or {},
         **_reglas_planificacion(),
     })
 
@@ -466,6 +488,7 @@ def _contexto_form_evento(usuario, previo=None, evento=None):
 
 
 TIPO_FILTRO_ENTRENAMIENTO = "ENTRENAMIENTO"
+AVISO_REVISAR_CAMPOS = "Revisa los campos marcados: cada uno indica qué corregir."
 POR_PAGINA = 20  # Todos los listados muestran 20 registros por página
 
 
@@ -750,6 +773,7 @@ def nueva_nomina(request):
     candidatos = candidatos_nomina(categoria, fecha_partido) if categoria else []
     return render(request, "deportivo/nueva_nomina.html", {
         "categorias": categorias,
+        "categorias_con_jugadores": categorias_con_jugadores(categorias),
         "partidos": partidos,
         "categoria": categoria,
         "evento": evento,

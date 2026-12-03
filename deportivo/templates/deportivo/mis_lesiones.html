@@ -50,7 +50,7 @@
     </nav>
 
     {% if vista == "reportar" %}
-    <form method="post" class="tarjeta formulario-ayllu form-lesion" style="padding:20px;margin-top:20px">
+    <form method="post" class="tarjeta formulario-ayllu form-lesion" novalidate style="padding:20px;margin-top:20px">
       {% csrf_token %}
       <h2 style="margin-top:0">Nuevo reporte</h2>
       {% if errores %}<div class="aviso" role="alert"><ul>{% for error in errores %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}

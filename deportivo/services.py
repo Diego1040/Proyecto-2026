@@ -326,72 +326,79 @@ def nombre_desde_tipo(tipo, nombre_otro):
 
 
 def validar_planificacion(*, categoria, nombre, fecha, hora_inicio, duracion, objetivo, responsable,
-                          permitir_pasado=False, excluir_pk=None):
+                          permitir_pasado=False, excluir_pk=None, por_campo=None):
     """
     Revisa los datos de HU-06 y devuelve la lista de errores.
 
     - fecha y hora_inicio llegan ya convertidas (date / time) o None si eran inválidas.
     - permitir_pasado: solo Administración puede dejar un entrenamiento en una fecha pasada.
     - excluir_pk: al editar, el propio entrenamiento no cuenta como choque de horario.
+    - por_campo: diccionario opcional que se llena con los errores de cada campo,
+      para mostrarlos debajo del campo en el formulario.
     """
     errores = []
     hoy = timezone.localdate()
 
+    def agregar(campo, mensaje):
+        errores.append(mensaje)
+        if por_campo is not None:
+            por_campo.setdefault(campo, []).append(mensaje)
+
     if categoria is None:
-        errores.append("Elige una categoría válida.")
+        agregar("categoria_id", "Elige una categoría válida.")
     elif excluir_pk is None and not categorias_con_jugadores([categoria]):
         # Sin jugadores activos no habría a quién pasar lista (observación del profe)
-        errores.append(
+        agregar("categoria_id",
             f"{categoria} todavía no tiene jugadores activos. "
             "Planifica cuando la categoría tenga jugadores inscritos."
         )
 
     if not nombre:
-        errores.append("Elige el tipo de entrenamiento (o escribe uno en «Otro»).")
+        agregar("tipo", "Elige el tipo de entrenamiento (o escribe uno en «Otro»).")
     elif len(nombre) > LARGO_MAXIMO_NOMBRE_ENTRENAMIENTO:
-        errores.append(f"El nombre puede tener como máximo {LARGO_MAXIMO_NOMBRE_ENTRENAMIENTO} caracteres.")
+        agregar("tipo", f"El nombre puede tener como máximo {LARGO_MAXIMO_NOMBRE_ENTRENAMIENTO} caracteres.")
 
     if not fecha:
-        errores.append("Indica una fecha válida para el entrenamiento.")
+        agregar("fecha", "Indica una fecha válida para el entrenamiento.")
     elif fecha < hoy and not permitir_pasado:
-        errores.append("No se puede planificar un entrenamiento en una fecha pasada.")
+        agregar("fecha", "No se puede planificar un entrenamiento en una fecha pasada.")
     elif fecha < hoy - timedelta(days=365):
-        errores.append("No se puede dejar un entrenamiento con fecha de hace más de un año.")
+        agregar("fecha", "No se puede dejar un entrenamiento con fecha de hace más de un año.")
     elif fecha > hoy + timedelta(days=DIAS_MAXIMOS_PLANIFICACION):
-        errores.append("La fecha está demasiado lejos. Planifica como máximo con un año de anticipación.")
+        agregar("fecha", "La fecha está demasiado lejos. Planifica como máximo con un año de anticipación.")
 
     if not hora_inicio:
-        errores.append("Indica una hora de inicio válida.")
+        agregar("hora_inicio", "Indica una hora de inicio válida.")
     elif fecha == hoy and not permitir_pasado and hora_inicio <= timezone.localtime().time().replace(second=0, microsecond=0):
-        errores.append("Esa hora de hoy ya pasó. Elige una hora posterior o otro día.")
+        agregar("hora_inicio", "Esa hora de hoy ya pasó. Elige una hora posterior o otro día.")
 
     if duracion is None:
-        errores.append("Indica la duración en minutos (solo números).")
+        agregar("duracion", "Indica la duración en minutos (solo números).")
     elif not DURACION_MINIMA_ENTRENAMIENTO <= duracion <= DURACION_MAXIMA_ENTRENAMIENTO:
-        errores.append(
+        agregar("duracion",
             f"La duración debe estar entre {DURACION_MINIMA_ENTRENAMIENTO} y "
             f"{DURACION_MAXIMA_ENTRENAMIENTO} minutos."
         )
     elif hora_inicio:
         inicio = datetime.combine(hoy, hora_inicio)
         if (inicio + timedelta(minutes=duracion)).date() != hoy:
-            errores.append("El entrenamiento debe terminar el mismo día (antes de medianoche).")
+            agregar("hora_inicio", "El entrenamiento debe terminar el mismo día (antes de medianoche).")
 
     if not objetivo:
-        errores.append("Escribe el objetivo del entrenamiento.")
+        agregar("objetivo", "Escribe el objetivo del entrenamiento.")
     elif len(objetivo) < LARGO_MINIMO_OBJETIVO:
-        errores.append(f"El objetivo debe tener al menos {LARGO_MINIMO_OBJETIVO} caracteres.")
+        agregar("objetivo", f"El objetivo debe tener al menos {LARGO_MINIMO_OBJETIVO} caracteres.")
     elif len(objetivo) > LARGO_MAXIMO_OBJETIVO:
-        errores.append(f"El objetivo puede tener como máximo {LARGO_MAXIMO_OBJETIVO} caracteres.")
+        agregar("objetivo", f"El objetivo puede tener como máximo {LARGO_MAXIMO_OBJETIVO} caracteres.")
 
     if responsable is None:
-        errores.append("Elige el entrenador responsable.")
+        agregar("responsable_id", "Elige el entrenador responsable.")
     elif categoria is not None and not responsables_posibles(categoria).filter(pk=responsable.pk).exists():
-        errores.append("El responsable debe ser un entrenador de esa categoría.")
+        agregar("responsable_id", "El responsable debe ser un entrenador de esa categoría.")
 
     # Dos entrenamientos de la misma categoría no pueden cruzarse en el horario
     if not errores and _choca_con_otro_entrenamiento(categoria, fecha, hora_inicio, duracion, excluir_pk):
-        errores.append("Esa categoría ya tiene un entrenamiento que se cruza con ese horario.")
+        agregar("hora_inicio", "Esa categoría ya tiene un entrenamiento que se cruza con ese horario.")
 
     return errores
 

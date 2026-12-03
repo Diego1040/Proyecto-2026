@@ -28,7 +28,7 @@
   
   {% if puede_crear and categorias_propias %}
     <details class="desplegable"{% if previo %} open{% endif %}><summary>Planificar entrenamiento</summary>
-    <form method="post" class="tarjeta pad" style="display:grid;gap:14px">
+    <form method="post" class="tarjeta pad" style="display:grid;gap:14px" novalidate>
       {% csrf_token %}
       <div class="fila">
         <label class="campo">Categoría
@@ -37,21 +37,27 @@
               <option value="{{ categoria.pk }}" {% if categoria.pk not in categorias_con_jugadores %}disabled{% elif previo and previo.categoria_id == categoria.pk|stringformat:"s" %}selected{% endif %}>{{ categoria }}{% if categoria.pk not in categorias_con_jugadores %} (sin jugadores){% endif %}</option>
             {% endfor %}
           </select>
+          {% for error in errores_campo.categoria_id %}<span class="yerro">{{ error }}</span>{% endfor %}
         </label>
         {% include "deportivo/_tipo_entrenamiento.html" with nombre_actual=nombre_previo %}
       </div>
       <div class="fila">
         <label class="campo">Fecha
           <input type="date" name="fecha" value="{% if previo.fecha %}{{ previo.fecha }}{% else %}{{ hoy|date:'Y-m-d' }}{% endif %}" min="{{ hoy|date:'Y-m-d' }}" required>
+          {% for error in errores_campo.fecha %}<span class="yerro">{{ error }}</span>{% endfor %}
         </label>
         <label class="campo">Hora de inicio
           <input type="time" name="hora_inicio" value="{{ previo.hora_inicio|default:'' }}" required>
+          {% for error in errores_campo.hora_inicio %}<span class="yerro">{{ error }}</span>{% endfor %}
         </label>
       </div>
       <div class="fila">
         <label class="campo">Duración (minutos)
-          <input type="number" name="duracion" value="{{ previo.duracion|default:'90' }}" min="{{ duracion_min }}" max="{{ duracion_max }}" step="1" required>
+          <input type="number" name="duracion" value="{{ previo.duracion|default:'90' }}" min="{{ duracion_min }}" max="{{ duracion_max }}" step="1" inputmode="numeric"
+            onkeydown="return !['e','E','+','-','.',','].includes(event.key)"
+            oninput="this.value=this.value.slice(0,3)" required>
           <small>Entre {{ duracion_min }} y {{ duracion_max }} minutos.</small>
+          {% for error in errores_campo.duracion %}<span class="yerro">{{ error }}</span>{% endfor %}
         </label>
         {% if elige_responsable %}
         <label class="campo">Responsable
@@ -61,6 +67,7 @@
               <option value="{{ r.pk }}" {% if previo and previo.responsable_id %}{% if previo.responsable_id == r.pk|stringformat:"s" %}selected{% endif %}{% elif r == user %}selected{% endif %}>{{ r.get_full_name|default:r.rut }}</option>
             {% endfor %}
           </select>
+          {% for error in errores_campo.responsable_id %}<span class="yerro">{{ error }}</span>{% endfor %}
         </label>
         {% else %}
         <div class="campo">Responsable
@@ -70,6 +77,8 @@
       </div>
       <label class="campo">Objetivo
         <textarea name="objetivo" required minlength="{{ largo_minimo_objetivo }}" maxlength="{{ largo_objetivo }}" placeholder="Ej: defensa en zona y transición rápida.">{{ previo.objetivo|default:'' }}</textarea>
+        <small>Mínimo {{ largo_minimo_objetivo }} caracteres.</small>
+        {% for error in errores_campo.objetivo %}<span class="yerro">{{ error }}</span>{% endfor %}
       </label>
       <div><button type="submit" class="btn">Planificar</button></div>
     </form>
