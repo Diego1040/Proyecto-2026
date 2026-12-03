@@ -295,6 +295,7 @@ DURACION_MINIMA_ENTRENAMIENTO = getattr(settings, "AYLLU_DURACION_MINIMA_ENTRENA
 DURACION_MAXIMA_ENTRENAMIENTO = getattr(settings, "AYLLU_DURACION_MAXIMA_ENTRENAMIENTO", 180)
 DIAS_MAXIMOS_PLANIFICACION = getattr(settings, "AYLLU_DIAS_MAXIMOS_PLANIFICACION", 365)
 LARGO_MAXIMO_NOMBRE_ENTRENAMIENTO = 100
+LARGO_MINIMO_OBJETIVO = getattr(settings, "AYLLU_LARGO_MINIMO_OBJETIVO", 5)
 LARGO_MAXIMO_OBJETIVO = 500
 
 # Tipos de entrenamiento estandarizados. El club puede ajustarlos en settings.py
@@ -378,6 +379,8 @@ def validar_planificacion(*, categoria, nombre, fecha, hora_inicio, duracion, ob
 
     if not objetivo:
         errores.append("Escribe el objetivo del entrenamiento.")
+    elif len(objetivo) < LARGO_MINIMO_OBJETIVO:
+        errores.append(f"El objetivo debe tener al menos {LARGO_MINIMO_OBJETIVO} caracteres.")
     elif len(objetivo) > LARGO_MAXIMO_OBJETIVO:
         errores.append(f"El objetivo puede tener como máximo {LARGO_MAXIMO_OBJETIVO} caracteres.")
 
