@@ -1,0 +1,7 @@
+<dl class="metadatos-acta"><div><dt>Fecha de reunión</dt><dd>{{ v.fecha_reunion|date:"d/m/Y" }}</dd></div>
+{% if v.publicado_en %}<div><dt>Publicación</dt><dd>{{ v.publicado_en|date:"d/m/Y H:i" }}</dd></div>{% endif %}</dl>
+<h3>Acuerdos de la reunión</h3><div class="texto-largo">{{ v.acuerdos }}</div>
+{% if v.motivo_cambio %}<h3>Justificación de la corrección</h3><p class="texto-largo">{{ v.motivo_cambio }}</p>{% endif %}
+<div class="documento-acta"><div><strong>Documento PDF</strong>
+<small>{% if v.archivo %}{{ v.archivo_nombre }}{% elif v.estado == 'PUBLICADA' %}Esta versión se publicó sin un PDF asociado.{% else %}Sin documento adjunto.{% endif %}</small></div>
+{% if v.archivo %}<a class="boton boton-secundario" href="{% url 'institucional:acta_descargar' v.pk %}">Descargar PDF</a>{% endif %}</div>
