@@ -18,7 +18,7 @@
     {% if nominas_asociadas %}
       <div class="aviso warning" role="note" style="margin:12px 0">Este evento tiene {{ nominas_asociadas }} nómina{{ nominas_asociadas|pluralize }} asociada{{ nominas_asociadas|pluralize }}. Si cambias la fecha, revisa la nómina.</div>
     {% endif %}
-    <form method="post" class="tarjeta formulario-ayllu form-evento" style="padding:20px;margin-top:20px">
+    <form method="post" class="tarjeta formulario-ayllu form-evento" novalidate style="padding:20px;margin-top:20px">
       {% csrf_token %}
       {% include "deportivo/_form_evento.html" %}
       <div style="display:flex;gap:10px;flex-wrap:wrap">

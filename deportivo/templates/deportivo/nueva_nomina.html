@@ -71,7 +71,7 @@
 
   {% else %}
     {# PASO 2: datos del partido y selección de jugadores #}
-    <form method="post">
+    <form method="post" novalidate>
       {% csrf_token %}
       <input type="hidden" name="categoria" value="{{ categoria.pk }}">
       {% if evento %}<input type="hidden" name="evento" value="{{ evento.pk }}">{% endif %}

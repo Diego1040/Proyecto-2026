@@ -65,7 +65,7 @@ fieldset:disabled .opciones input:checked + label{opacity:1}
     </div>
   {% endif %}
 
-  <form method="post" id="form-asistencia">
+  <form method="post" id="form-asistencia" novalidate>
     {% csrf_token %}
     <fieldset {% if not puede_modificar %}disabled{% endif %}>
 
