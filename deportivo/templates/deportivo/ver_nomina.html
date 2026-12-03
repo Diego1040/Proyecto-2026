@@ -16,7 +16,7 @@ tr:last-child td{border-bottom:0}
 <main class="pagina-operativa"><div class="wrap">
  
   <div class="cabecera">
-    <a href="{% url 'deportivo:nominas' %}{% if volver_query %}?{{ volver_query }}{% endif %}" class="volver">← Nóminas</a>
+    <a href="{% url 'deportivo:nominas' %}{% if volver_query %}?{{ volver_query }}{% endif %}" class="btn gris chico">← Volver a nóminas</a>
     <h1 style="margin-top:8px">{{ nomina.titulo }}</h1>
     <p class="sub">{{ nomina.categoria }} · {{ nomina.fecha|date:"d/m/Y" }}{% if nomina.lugar %} · {{ nomina.lugar }}{% endif %}</p>
   </div>

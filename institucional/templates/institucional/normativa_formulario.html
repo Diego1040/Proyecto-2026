@@ -1,0 +1,20 @@
+{% extends "institucional/normativa_base.html" %}
+{% block acta %}
+<header class="cab-institucional"><div><p class="etiqueta-seccion">Administración del club</p><h1>{% if modo == 'crear' %}Nuevo documento normativo{% elif version %}Editar borrador normativo{% else %}Nueva versión normativa{% endif %}</h1></div>
+<a class="boton boton-secundario" href="{{ volver }}">← Volver {% if documento %}al documento{% else %}a normativa{% endif %}</a></header>
+{% if modo == 'actualizar' %}<p class="nota-institucional">La V{{ vigente.numero }} conservará su vigencia y visibilidad hasta publicar la actualización.</p>{% endif %}
+<form method="post" enctype="multipart/form-data" class="tarjeta formulario-institucional form-acta" data-normativa data-modo="{{ modo }}" {% if version.archivo and vigente.archivo and version.archivo.name == vigente.archivo.name %}data-pdf-compartido{% endif %}>
+{% csrf_token %}{% if version %}<input type="hidden" name="revision" value="{{ version.actualizada_en.isoformat }}">{% elif vigente %}<input type="hidden" name="origen_id" value="{{ vigente.pk }}">{% endif %}
+{{ form.non_field_errors }}{% for campo in form.hidden_fields %}{{ campo }}{% endfor %}
+<p class="ayuda-formulario">Los campos con asterisco (*) son obligatorios.</p><div class="rejilla-institucional">
+<div><strong>Código del documento</strong><div class="numero-acta">{{ codigo }}</div>{% if not documento %}<small>Referencial. El código definitivo se asigna al guardar.</small>{% endif %}</div>
+<div><strong>Versión</strong><div class="numero-acta">V{{ numero }}</div>{% if documento %}<small>{{ documento.get_tipo_display }}</small>{% endif %}</div>
+{% for campo in form.visible_fields %}<div class="{% if campo.name != 'fecha_documento' and campo.name != 'vigente_desde' %}campo-amplio{% endif %}">
+{% if campo.name == 'conservar_pdf' or campo.name == 'quitar_pdf' %}<label class="opcion-pdf">{{ campo }} {{ campo.label }}</label>{{ campo.errors }}
+{% if campo.name == 'conservar_pdf' %}<a class="enlace" href="{% url 'institucional:documento_visualizar' vigente.pk %}" target="_blank" rel="noopener">Consultar PDF vigente</a>{% endif %}
+{% else %}{% include "institucional/campo_formulario.html" %}{% endif %}
+{% if campo.name == 'fecha_documento' or campo.name == 'vigente_desde' %}<small class="campo-obligatorio" aria-live="polite" data-error-fecha="{{ campo.name }}"></small>{% endif %}
+{% if campo.name == 'archivo' and version.archivo %}<small>PDF actual · {{ version.archivo_nombre }}</small>{% endif %}</div>{% endfor %}</div>
+<p class="estado-form" aria-live="polite"></p><div class="acciones-form"><a class="boton boton-secundario" href="{{ volver }}">Cancelar</a>
+<button class="boton" type="submit" disabled>{% if modo == 'crear' %}Guardar borrador{% elif version %}Guardar cambios{% else %}Crear borrador de nueva versión{% endif %}</button></div>
+</form>{{ inicial|json_script:"acta-inicial" }}{% endblock %}

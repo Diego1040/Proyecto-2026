@@ -1,22 +1,29 @@
-{% extends "institucional/base.html" %}
-{% block institucional %}
-<p class="etiqueta-seccion">Acta {{ acta.codigo }}</p><h1>Actas y acuerdos</h1>
+{% extends "institucional/acta_base.html" %}
+{% block acta %}
+<header class="cab-institucional"><div><p class="etiqueta-seccion">{{ acta.codigo }}</p><h1>{{ principal.titulo }}</h1></div>
+<a class="boton boton-secundario" href="{% url 'institucional:actas' %}{% querystring %}">← Volver a actas</a></header>
+<div class="{% if institucional_accesos.gestionar_actas %}detalle-acta{% endif %}">
+<div class="versiones-acta">
+{% if borrador %}{% include "institucional/acta_version_tarjeta.html" with v=borrador es_borrador=True %}{% endif %}
+{% if vigente %}{% include "institucional/acta_version_tarjeta.html" with v=vigente %}{% endif %}
+</div>
 {% if institucional_accesos.gestionar_actas %}
-  {% if hay_borrador %}<p class="nota-institucional">Hay un borrador pendiente. Edítalo o publícalo antes de crear otra corrección.</p>
-  {% else %}<p><a class="enlace" href="{% url 'institucional:acta_version_nueva' acta.pk %}">Crear corrección justificada</a></p>{% endif %}
-{% endif %}
-{% for version in versiones %}<article class="tarjeta version-institucional">
-  <div class="cab-institucional"><h2>{{ version.titulo }}</h2><span class="pill estado-{{ version.estado|lower }}">{{ version.get_estado_display }} · Versión {{ version.numero }}</span></div>
-  {% if version.estado == 'PUBLICADA' %}<p class="indicador-version">{% if version.pk == ultima_publicada.pk %}Última versión publicada{% else %}Publicación anterior · Se conserva como antecedente{% endif %}</p>{% endif %}
-  <p>Reunión del {{ version.fecha_reunion|date:"d/m/Y" }}{% if version.publicado_en %} · Publicada el {{ version.publicado_en|date:"d/m/Y H:i" }}{% endif %}</p>
-  <h3>Acuerdos</h3><div class="texto-largo">{{ version.acuerdos }}</div>
-  {% if version.motivo_cambio %}<p><b>Justificación de la corrección:</b> {{ version.motivo_cambio|linebreaksbr }}</p>{% endif %}
-  <div class="acciones-form">
-    {% if version.archivo %}<a class="boton boton-secundario" href="{% url 'institucional:acta_descargar' version.pk %}">Descargar PDF</a>{% endif %}
-    {% if institucional_accesos.gestionar_actas and version.estado == 'BORRADOR' %}<a class="enlace" href="{% url 'institucional:acta_editar' version.pk %}">Editar borrador</a>{% endif %}
-    {% if institucional_accesos.publicar_actas and version.estado == 'BORRADOR' %}<form method="post" action="{% url 'institucional:acta_publicar' version.pk %}">{% csrf_token %}<button class="boton" type="submit">Publicar acta</button></form>{% endif %}
-  </div>
-</article>{% endfor %}
-{% include "institucional/historial_documental.html" %}
-<a class="enlace" href="{% url 'institucional:actas' %}">Volver a actas</a>
+<aside class="tarjeta acciones-acta"><h2>Acciones del acta</h2>
+{% if borrador %}
+<a class="boton boton-secundario" href="{% url 'institucional:acta_editar' borrador.pk %}{% querystring %}">Editar borrador</a>
+{% if institucional_accesos.publicar_actas %}<form method="post" action="{% url 'institucional:acta_publicar' borrador.pk %}{% querystring %}" data-confirmar="Los miembros autorizados podrán consultar esta versión y descargar su PDF. Los cambios posteriores requerirán una nueva versión.">
+{% csrf_token %}<button class="boton" {% if bloqueo %}disabled aria-describedby="motivo-bloqueo"{% endif %}>{% if vigente %}Publicar corrección{% else %}Publicar acta{% endif %}</button></form>
+{% if bloqueo %}<small id="motivo-bloqueo">{{ bloqueo }}</small>{% endif %}{% endif %}
+<form method="post" action="{% url 'institucional:acta_descartar' borrador.pk %}{% querystring %}" data-confirmar="{% if vigente %}Se eliminará el borrador de corrección. La publicación vigente y su documento se conservarán.{% else %}Se eliminará este borrador. Su número quedará reservado.{% endif %}">
+{% csrf_token %}<button class="boton boton-secundario destructiva" name="confirmar" value="si">Descartar borrador</button></form>
+{% else %}<a class="boton" href="{% url 'institucional:acta_version_nueva' acta.pk %}{% querystring %}">Crear corrección</a>{% endif %}
+</aside>{% endif %}
+</div>
+{% if anteriores %}<details class="tarjeta historial-acta"><summary>Versiones anteriores ({{ anteriores|length }})</summary>
+{% for v in anteriores %}<details class="antecedente"><summary>V{{ v.numero }} · {{ v.titulo }} <small>Versión anterior · Publicada el {{ v.publicado_en|date:"d/m/Y H:i" }} · Ver detalle</small></summary>
+{% include "institucional/acta_contenido.html" %}</details>{% endfor %}</details>{% endif %}
+{% if institucional_accesos.gestionar_actas %}<details class="tarjeta historial-acta"><summary>Historial de gestión ({{ historial|length }})</summary>
+<ul>{% for registro, accion, numero in historial %}<li><strong>{{ accion }}{% if numero %} · V{{ numero }}{% endif %}</strong>
+<small>{{ registro.fecha|date:"d/m/Y H:i" }} · {{ registro.usuario.get_full_name|default:registro.usuario|default:"Responsable sin registrar" }}</small></li>
+{% empty %}<li>No hay acciones registradas.</li>{% endfor %}</ul></details>{% endif %}
 {% endblock %}

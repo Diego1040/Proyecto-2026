@@ -13,6 +13,7 @@
          placeholder="Escribe el tipo de entrenamiento" maxlength="{{ largo_nombre }}"
          value="{% if nombre_actual and nombre_actual not in tipos_entrenamiento %}{{ nombre_actual }}{% endif %}"
          style="margin-top:8px">
+  {% for error in errores_campo.tipo %}<span class="yerro">{{ error }}</span>{% endfor %}
 </div>
 <script>
 (function () {

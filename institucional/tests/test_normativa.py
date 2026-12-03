@@ -39,7 +39,7 @@ class NormativaTest(BaseInstitucionalTest):
         services.publicar_documento(usuario=self.admin, version_id=version.pk)
         self.client.force_login(self.miembro)
         respuesta = self.client.get(reverse("institucional:documento_detalle", args=[version.documento_id]))
-        for texto in ("Reglamento del club", "1.0", "Vigente", timezone.localdate().strftime("%d/%m/%Y")):
+        for texto in ("Reglamento del club", "V1", "Vigente desde", timezone.localdate().strftime("%d/%m/%Y")):
             self.assertContains(respuesta, texto)
         descarga = self.client.get(reverse("institucional:documento_descargar", args=[version.pk]))
         self.assertEqual(descarga.status_code, 200)
@@ -165,3 +165,118 @@ class NormativaTest(BaseInstitucionalTest):
             archivo.write(pdf().read() + b"\n% modificado fuera de la aplicacion\n")
         self.client.force_login(self.miembro)
         self.assertEqual(self.client.get(reverse("institucional:documento_descargar", args=[version.pk])).status_code, 404)
+
+    def test_codigo_general_reservado_y_version_independiente_de_etiquetas_antiguas(self):
+        v = self.crear()
+        self.assertEqual((v.documento.codigo, v.numero, v.version), ("NOR-001", 1, "1"))
+        services.descartar_documento(usuario=self.admin, version_id=v.pk)
+        v = services.crear_documento(usuario=self.admin, tipo="PROTOCOLO", datos=self.datos_documento(), archivo=pdf())
+        self.assertEqual(v.documento.codigo, "NOR-002")
+        # Una etiqueta manual histórica podía coincidir con el próximo número.
+        VersionDocumentoNormativo.objects.filter(pk=v.pk).update(version="2")
+        services.publicar_documento(usuario=self.admin, version_id=v.pk)
+        b = services.nueva_version_documento(usuario=self.admin, documento_id=v.documento_id,
+                                            datos=self.datos_documento(titulo="Nueva edición", motivo_cambio="Revisión"))
+        self.assertEqual((b.numero, b.version, b.documento.codigo), (2, "2", "NOR-002"))
+        self.assertEqual(VersionDocumentoNormativo.objects.get(pk=v.pk).version, "2")
+
+    def test_sin_cambios_no_actualiza_fecha_ni_auditoria(self):
+        v = self.crear()
+        services.editar_documento(usuario=self.admin, version_id=v.pk, datos=self.datos_documento(version="inventada"))
+        despues = VersionDocumentoNormativo.objects.get(pk=v.pk)
+        self.assertEqual(despues.actualizada_en, v.actualizada_en)
+        self.assertEqual(despues.version, "1")
+        self.assertFalse(Auditoria.objects.filter(accion="NORMATIVA_BORRADOR_MODIFICADO").exists())
+
+    def test_justificacion_y_reutilizacion_no_bastan_para_actualizar(self):
+        v = self.crear()
+        services.publicar_documento(usuario=self.admin, version_id=v.pk)
+        args = dict(usuario=self.admin, documento_id=v.documento_id, conservar_pdf=True)
+        datos = self.datos_documento(motivo_cambio="Precisar el texto")
+        with self.assertRaises(ValidationError):
+            services.nueva_version_documento(**args, datos=datos)
+        b = services.nueva_version_documento(**args, datos={**datos, "titulo": "Precisión"})
+        services.editar_documento(usuario=self.admin, version_id=b.pk, datos=datos)
+        with self.assertRaises(ValidationError):
+            services.publicar_documento(usuario=self.admin, version_id=b.pk)
+        with self.captureOnCommitCallbacks(execute=True):
+            services.editar_documento(usuario=self.admin, version_id=b.pk, archivo=pdf("nuevo.pdf"))
+        services.publicar_documento(usuario=self.admin, version_id=b.pk)
+        self.assertTrue(v.archivo.storage.exists(v.archivo.name))
+
+    def test_cambio_de_visibilidad_reconfirma_pdf_y_reserva_historia(self):
+        v = self.crear()
+        services.publicar_documento(usuario=self.admin, version_id=v.pk)
+        datos = self.datos_documento(titulo="Reglas revisadas", motivo_cambio="Difundir la revisión")
+        b = services.nueva_version_documento(usuario=self.admin, documento_id=v.documento_id, datos=datos, conservar_pdf=True)
+        args = dict(usuario=self.admin, version_id=b.pk, datos={**datos, "visibilidad": "PUBLICO"})
+        with self.assertRaises(ValidationError):
+            services.editar_documento(**args)
+        services.editar_documento(**args, conservar_pdf=True)
+        url = lambda version: reverse("institucional:documento_visualizar", args=[version.pk])
+        self.assertEqual(self.client.get(url(b)).status_code, 404)
+        services.publicar_documento(usuario=self.admin, version_id=b.pk)
+        self.assertEqual(self.client.get(url(v)).status_code, 404)
+        respuesta = self.client.get(url(b))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn("inline", respuesta["Content-Disposition"])
+        self.assertIn("no-store", respuesta["Cache-Control"])
+        self.assertTrue(b"".join(respuesta.streaming_content).startswith(b"%PDF-"))
+        interna = services.nueva_version_documento(usuario=self.admin, documento_id=v.documento_id,
+                                                    datos=datos, conservar_pdf=True)
+        services.publicar_documento(usuario=self.admin, version_id=interna.pk)
+        for version in (v, b, interna):
+            for nombre in ("documento_visualizar", "documento_descargar"):
+                self.assertEqual(self.client.get(reverse("institucional:" + nombre, args=[version.pk])).status_code, 404)
+
+    def test_pdf_directo_descarte_y_permisos(self):
+        v = self.crear()
+        services.publicar_documento(usuario=self.admin, version_id=v.pk)
+        b = services.nueva_version_documento(usuario=self.admin, documento_id=v.documento_id, conservar_pdf=True,
+                                            datos=self.datos_documento(titulo="Nuevo título", motivo_cambio="Corrección"))
+        self.client.force_login(self.miembro)
+        for nombre in ("documento_editar", "documento_pdf", "documento_descartar", "documento_publicar"):
+            self.assertEqual(self.client.post(reverse("institucional:" + nombre, args=[b.pk])).status_code, 403)
+        self.client.force_login(self.admin)
+        url = reverse("institucional:documento_pdf", args=[b.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, {"accion": "quitar"})
+        b.refresh_from_db()
+        self.assertFalse(b.archivo)
+        self.assertTrue(v.archivo.storage.exists(v.archivo.name))
+        self.client.post(url, {"archivo": pdf("revision.pdf")})
+        b.refresh_from_db()
+        self.assertEqual(b.archivo_nombre, "revision.pdf")
+        descarte = reverse("institucional:documento_descartar", args=[b.pk])
+        self.client.post(descarte)
+        self.assertTrue(VersionDocumentoNormativo.objects.filter(pk=b.pk).exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(descarte, {"confirmar": "si"})
+        self.assertFalse(b.archivo.storage.exists(b.archivo.name))
+        self.assertTrue(v.archivo.storage.exists(v.archivo.name))
+        self.assertContains(self.client.get(reverse("institucional:documento_detalle", args=[v.documento_id])), "Borrador descartado")
+
+    def test_una_fila_filtros_por_rol_y_retorno_a_la_segunda_pagina(self):
+        self.client.force_login(self.admin)
+        for i in range(9):
+            services.crear_documento(usuario=self.admin, tipo="PROTOCOLO", datos=self.datos_documento(titulo=f"Taller {i}"))
+        url = reverse("institucional:documentos")
+        filtros = {"q": "Taller", "tipo": "PROTOCOLO", "estado": "BORRADOR", "visibilidad": "INTERNO", "page": 2}
+        pagina = self.client.get(url, filtros).context["pagina"]
+        self.assertEqual((pagina.paginator.count, len(pagina), pagina.number), (9, 1, 2))
+        detalle = self.client.get(reverse("institucional:documento_detalle", args=[pagina[0].documento_id]), filtros)
+        self.assertContains(detalle, "q=Taller&amp;tipo=PROTOCOLO&amp;estado=BORRADOR&amp;visibilidad=INTERNO&amp;page=2")
+        v = self.crear()
+        services.publicar_documento(usuario=self.admin, version_id=v.pk)
+        services.nueva_version_documento(usuario=self.admin, documento_id=v.documento_id,
+                                         datos=self.datos_documento(visibilidad="PUBLICO", motivo_cambio="Difundir"))
+        seleccion = self.client.get(url, {"q": v.documento.codigo, "estado": "PENDIENTE"}).context["pagina"]
+        self.assertEqual([fila.pk for fila in seleccion], [v.pk])
+        self.client.force_login(self.miembro)
+        respuesta = self.client.get(url)
+        self.assertEqual(respuesta.context["pagina"].paginator.count, 1)
+        self.assertNotIn("estado", respuesta.context["filtros"].fields)
+        self.client.logout()
+        respuesta = self.client.get(url)
+        self.assertEqual(respuesta.context["pagina"].paginator.count, 0)
+        self.assertNotIn("visibilidad", respuesta.context["filtros"].fields)

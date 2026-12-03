@@ -12,16 +12,31 @@ from pypdf.errors import PdfReadError
 from ayllubasket.fechas import INICIO_CLUB
 
 
-# La normativa puede proceder de un archivo anterior a la fundación del club.
-FECHA_MINIMA_DOCUMENTO = date(1800, 1, 1)
-
-
 def validar_fecha_registro(fecha, campo, minima=INICIO_CLUB, maxima=None):
     if not isinstance(fecha, date):
         return  # DateField informa los valores ausentes o con formato inválido.
     maxima = maxima or timezone.localdate()
     if not minima <= fecha <= maxima:
         raise ValidationError({campo: f"Indica una fecha entre {minima:%d/%m/%Y} y {maxima:%d/%m/%Y}."})
+
+
+def limite_vigencia_normativa(hoy):
+    return date(hoy.year + 100, 12, 31)
+
+
+def validar_fechas_normativa(emision, vigencia):
+    hoy = timezone.localdate()
+    errores = {}
+    for campo, fecha, maxima in (("fecha_documento", emision, hoy),
+                                 ("vigente_desde", vigencia, limite_vigencia_normativa(hoy))):
+        try:
+            validar_fecha_registro(fecha, campo, maxima=maxima)
+        except ValidationError as error:
+            errores.update(error.message_dict)
+    if isinstance(emision, date) and isinstance(vigencia, date) and vigencia < emision and "vigente_desde" not in errores:
+        errores["vigente_desde"] = "La vigencia no puede comenzar antes de la fecha del documento."
+    if errores:
+        raise ValidationError(errores)
 
 
 def validar_pdf(archivo):

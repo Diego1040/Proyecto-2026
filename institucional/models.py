@@ -1,13 +1,13 @@
-from datetime import date
-
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
-from django.utils import timezone
-
 from .storage import almacenamiento_privado, ruta_documento
-from .validators import FECHA_MINIMA_DOCUMENTO, validar_fecha_registro
+from .validators import validar_fecha_registro, validar_fechas_normativa
+
+
+class CorrelativoNormativa(models.Model):
+    ultimo = models.PositiveBigIntegerField(default=0)
 
 
 class DocumentoNormativo(models.Model):
@@ -67,7 +67,6 @@ class VersionDocumentoNormativo(models.Model):
         indexes = [models.Index(fields=["estado", "vigente_desde"], name="inst_normativa_estado_fecha")]
         constraints = [
             models.UniqueConstraint(fields=["documento", "numero"], name="inst_documento_numero_unico"),
-            models.UniqueConstraint(fields=["documento", "version"], name="inst_documento_version_unica"),
             models.UniqueConstraint(fields=["documento"], condition=models.Q(estado="VIGENTE"), name="inst_documento_un_vigente"),
             models.CheckConstraint(condition=models.Q(numero__gte=1), name="inst_documento_numero_positivo"),
             models.CheckConstraint(condition=(models.Q(estado="BORRADOR", publicado_en__isnull=True, publicado_por__isnull=True) | models.Q(estado__in=["VIGENTE", "HISTORICA"], publicado_en__isnull=False, publicado_por__isnull=False)), name="inst_documento_publicacion_coherente"),
@@ -75,13 +74,7 @@ class VersionDocumentoNormativo(models.Model):
 
     def clean(self):
         super().clean()
-        validar_fecha_registro(self.fecha_documento, "fecha_documento", minima=FECHA_MINIMA_DOCUMENTO)
-        # Un borrador admite vigencia futura. La publicación mantiene su propio control.
-        horizonte = date(timezone.localdate().year + 100, 12, 31)
-        validar_fecha_registro(self.vigente_desde, "vigente_desde", maxima=horizonte)
-        if isinstance(self.fecha_documento, date) and isinstance(self.vigente_desde, date):
-            if self.vigente_desde < self.fecha_documento:
-                raise ValidationError({"vigente_desde": "La vigencia no puede comenzar antes de la fecha del documento."})
+        validar_fechas_normativa(self.fecha_documento, self.vigente_desde)
 
     def save(self, *args, **kwargs):
         if self.pk:
@@ -102,6 +95,12 @@ class VersionDocumentoNormativo(models.Model):
 
     def __str__(self):
         return f"{self.documento.codigo} · {self.version}"
+
+
+class CorrelativoActa(models.Model):
+    """Una fila reserva los números de actas dentro de la transacción de alta."""
+
+    ultimo = models.PositiveBigIntegerField(default=0)
 
 
 class Acta(models.Model):

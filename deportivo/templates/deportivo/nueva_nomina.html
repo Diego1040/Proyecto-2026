@@ -33,7 +33,7 @@
 <main class="pagina-operativa"><div class="wrap">
 
   <div class="cabecera">
-    <a href="{% url 'deportivo:nominas' %}" class="volver">← Nóminas</a>
+    <a href="{% url 'deportivo:nominas' %}" class="btn gris chico">← Volver a nóminas</a>
     <h1 style="margin-top:8px">Nueva nómina</h1>
     <p class="sub">
     Elige a los jugadores para el partido. Los que tienen una lesión o licencia vigente
@@ -63,7 +63,7 @@
     <form method="get" class="tarjeta pad paso">
       <label class="campo">Categoría
         <select name="categoria" required>
-          {% for c in categorias %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}
+          {% for c in categorias %}<option value="{{ c.pk }}" {% if c.pk not in categorias_con_jugadores %}disabled{% endif %}>{{ c }}{% if c.pk not in categorias_con_jugadores %} (sin jugadores){% endif %}</option>{% endfor %}
         </select>
       </label>
       <button class="btn" type="submit">Continuar</button>
@@ -71,7 +71,7 @@
 
   {% else %}
     {# PASO 2: datos del partido y selección de jugadores #}
-    <form method="post">
+    <form method="post" novalidate>
       {% csrf_token %}
       <input type="hidden" name="categoria" value="{{ categoria.pk }}">
       {% if evento %}<input type="hidden" name="evento" value="{{ evento.pk }}">{% endif %}
