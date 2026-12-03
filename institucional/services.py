@@ -2,12 +2,12 @@
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import F, Max
 from django.utils import timezone
 
 from usuarios.services import registrar_auditoria
 
-from .models import Acta, DocumentoNormativo, EventoDisciplinario, Sancion, VersionActa, VersionDocumentoNormativo
+from .models import Acta, CorrelativoActa, DocumentoNormativo, EventoDisciplinario, Sancion, VersionActa, VersionDocumentoNormativo
 from .permisos import (
     GRUPO_MIEMBROS, puede_gestionar_miembros, puede_gestionar_normativa,
     puede_publicar_normativa,
@@ -89,7 +89,10 @@ def _guardar_version(version, archivo, usuario, accion, antes=None, campos_modif
             version.archivo.storage.delete(nuevo)
         raise
     if nuevo and anterior and anterior != nuevo:
-        transaction.on_commit(lambda: version.archivo.storage.delete(anterior))
+        if isinstance(version, VersionActa):
+            _liberar_pdf_acta(version, anterior)
+        else:
+            transaction.on_commit(lambda: version.archivo.storage.delete(anterior))
     return version
 
 
@@ -187,65 +190,152 @@ def autorizar_miembro(*, usuario, destinatario, autorizar, motivo):
                         detalle={"grupo": GRUPO_MIEMBROS, "antes": antes, "despues": autorizar, "motivo": motivo})
 
 
-@transaction.atomic
-def crear_acta(*, usuario, codigo, datos, archivo=None):
+CAMPOS_ACTA = ("titulo", "fecha_reunion", "acuerdos")
+
+
+def numero_referencial_acta():
+    return f"ACT-{CorrelativoActa.objects.get(pk=1).ultimo + 1:03d}"
+
+
+def _liberar_pdf_acta(version, nombre):
+    def limpiar():
+        if nombre and not VersionActa.objects.filter(archivo=nombre).exists():
+            version.archivo.storage.delete(nombre)
+    transaction.on_commit(limpiar)
+
+
+def _valor_acta(valor):
+    return valor.replace("\r\n", "\n").strip() if isinstance(valor, str) else valor
+
+
+def _contenido_acta(datos):
+    return {campo: _valor_acta(datos[campo]) for campo in (*CAMPOS_ACTA, "motivo_cambio")}
+
+
+def crear_acta(*, usuario, datos, archivo=None, codigo=None):
     exigir(puede_gestionar_actas(usuario))
-    acta = Acta(codigo=codigo, creado_por=usuario)
-    acta.full_clean()
-    acta.save()
-    return nueva_version_acta(usuario=usuario, acta_id=acta.pk, datos=datos, archivo=archivo)
+    # Primero escribir: SQLite serializa las reservas sin promocionar un bloqueo de lectura.
+    with transaction.atomic():
+        CorrelativoActa.objects.filter(pk=1).update(ultimo=F("ultimo") + 1)
+        numero = CorrelativoActa.objects.get(pk=1).ultimo
+        acta = Acta.objects.create(codigo=f"ACT-{numero:03d}", creado_por=usuario)
+        version = VersionActa(acta=acta, numero=1, creada_por=usuario, **_contenido_acta(datos))
+        return _guardar_version(version, archivo, usuario, "ACTA_BORRADOR_CREADO")
 
 
-@transaction.atomic
-def nueva_version_acta(*, usuario, acta_id, datos, archivo=None):
+def _contenido_distinto(version, anterior):
+    return any(_valor_acta(getattr(version, campo)) != _valor_acta(getattr(anterior, campo)) for campo in CAMPOS_ACTA)
+
+
+def _vigente(acta_id):
+    return VersionActa.objects.filter(acta_id=acta_id, estado=VersionActa.Estado.PUBLICADA).first()
+
+
+def nueva_version_acta(*, usuario, acta_id, datos, archivo=None, conservar_pdf=False, origen_id=None):
     exigir(puede_gestionar_actas(usuario))
-    acta = Acta.objects.select_for_update().get(pk=acta_id)
-    numero = (acta.versiones.aggregate(n=Max("numero"))["n"] or 0) + 1
-    if numero > 1 and not datos.get("motivo_cambio", "").strip():
-        raise ValidationError("La corrección de un acta requiere justificación.")
-    if acta.versiones.filter(estado=VersionActa.Estado.BORRADOR).exists():
-        raise ValidationError("Primero termina el borrador existente.")
-    version = VersionActa(acta=acta, numero=numero, creada_por=usuario,
-                          **{campo: datos[campo] for campo in ("titulo", "fecha_reunion", "acuerdos", "motivo_cambio")})
-    return _guardar_version(version, archivo, usuario, "ACTA_BORRADOR_CREADO",
-                            campos_modificados=["titulo", "fecha_reunion", "acuerdos", "motivo_cambio"])
+    with transaction.atomic():
+        # También serializa la creación de dos correcciones sobre SQLite.
+        Acta.objects.filter(pk=acta_id).update(codigo=F("codigo"))
+        if VersionActa.objects.filter(acta_id=acta_id, estado=VersionActa.Estado.BORRADOR).exists():
+            raise ValidationError("Primero termina el borrador existente.")
+        anterior = _vigente(acta_id)
+        if not anterior:
+            raise ValidationError("La corrección requiere una versión publicada.")
+        if origen_id is not None and str(anterior.pk) != str(origen_id):
+            raise ValidationError("Se publicó otra versión mientras preparabas la corrección. Vuelve al acta y revisa la vigente.")
+        version = VersionActa(acta_id=acta_id, numero=anterior.numero + 1, creada_por=usuario, **_contenido_acta(datos))
+        if not version.motivo_cambio:
+            raise ValidationError({"motivo_cambio": "Explica por qué se corrige la publicación."})
+        if not archivo and not _contenido_distinto(version, anterior):
+            raise ValidationError("Modifica el contenido o adjunta otro PDF. La justificación por sí sola no cambia el acta.")
+        if conservar_pdf:
+            _conservar_pdf(version, anterior, archivo)
+        return _guardar_version(version, archivo, usuario, "ACTA_BORRADOR_CREADO")
 
 
-@transaction.atomic
-def editar_acta(*, usuario, version_id, datos, archivo=None):
+def _conservar_pdf(version, anterior, archivo):
+    if archivo or not anterior or not anterior.archivo:
+        raise ValidationError("Selecciona un único documento disponible para la corrección.")
+    verificar_adjunto(anterior, obligatorio=True)
+    for campo in ("archivo", "archivo_nombre", "archivo_sha256", "archivo_tamano"):
+        setattr(version, campo, getattr(anterior, campo))
+
+
+def _bloquear_borrador(version_id):
+    borradores = VersionActa.objects.filter(pk=version_id, estado=VersionActa.Estado.BORRADOR)
+    if not borradores.update(numero=F("numero")):
+        raise ValidationError("Este borrador ya no está disponible. Consulta la versión vigente.")
+    return borradores.get()
+
+
+def editar_acta(*, usuario, version_id, datos=None, archivo=None, quitar_pdf=False, conservar_pdf=False):
     exigir(puede_gestionar_actas(usuario))
-    version = VersionActa.objects.select_for_update().get(pk=version_id)
-    if version.estado != version.Estado.BORRADOR:
-        raise ValidationError("Para corregir una publicación crea una nueva versión.")
-    antes = _foto_version(version)
-    campos = ("titulo", "fecha_reunion", "acuerdos", "motivo_cambio")
-    modificados = [campo for campo in campos if getattr(version, campo) != datos[campo]]
-    for campo in campos:
-        setattr(version, campo, datos[campo])
-    if version.numero > 1 and not version.motivo_cambio.strip():
-        raise ValidationError("La corrección requiere justificación.")
-    return _guardar_version(version, archivo, usuario, "ACTA_BORRADOR_MODIFICADO", antes, modificados)
+    with transaction.atomic():
+        version = _bloquear_borrador(version_id)
+        antes = _foto_version(version)
+        anterior = version.archivo.name
+        modificados = []
+        if datos is not None:
+            for campo, valor in _contenido_acta(datos).items():
+                if valor != _valor_acta(getattr(version, campo)):
+                    setattr(version, campo, valor)
+                    modificados.append(campo)
+        if version.numero > 1 and not version.motivo_cambio.strip():
+            raise ValidationError({"motivo_cambio": "Explica por qué se corrige la publicación."})
+        if sum(map(bool, (archivo, quitar_pdf, conservar_pdf))) > 1:
+            raise ValidationError("Elige una sola acción para el PDF.")
+        if quitar_pdf and anterior:
+            version.archivo = version.archivo_nombre = version.archivo_sha256 = ""
+            version.archivo_tamano = 0
+        if conservar_pdf:
+            if version.numero == 1:
+                raise ValidationError("Solo una corrección puede conservar el PDF publicado.")
+            _conservar_pdf(version, _vigente(version.acta_id), archivo)
+        if anterior != version.archivo.name:
+            modificados.append("archivo")
+        if not archivo and not modificados:
+            return version
+        resultado = _guardar_version(version, archivo, usuario, "ACTA_BORRADOR_MODIFICADO", antes, modificados)
+        if anterior and (quitar_pdf or conservar_pdf):
+            _liberar_pdf_acta(version, anterior)
+        return resultado
 
 
-@transaction.atomic
+def validar_publicacion_acta(version):
+    verificar_adjunto(version, obligatorio=True)
+    if version.numero > 1:
+        anterior = _vigente(version.acta_id)
+        if not version.motivo_cambio.strip():
+            raise ValidationError("La corrección requiere justificación.")
+        if anterior and not _contenido_distinto(version, anterior) and anterior.archivo.name == version.archivo.name:
+            raise ValidationError("La corrección requiere un cambio de contenido o el reemplazo del PDF.")
+
+
 def publicar_acta(*, usuario, version_id):
     exigir(puede_publicar_actas(usuario))
-    version = VersionActa.objects.select_for_update().get(pk=version_id)
-    Acta.objects.select_for_update().get(pk=version.acta_id)
-    if version.estado != version.Estado.BORRADOR:
-        raise ValidationError("Esta versión ya está publicada.")
-    if version.numero > 1 and not version.motivo_cambio.strip():
-        raise ValidationError("La corrección requiere justificación.")
-    verificar_adjunto(version)
-    antes = _foto_version(version)
-    version.estado = version.Estado.PUBLICADA
-    version.publicado_en = timezone.now()
-    version.publicado_por = usuario
-    version.full_clean()
-    version.save()
-    registrar_auditoria(usuario=usuario, accion="ACTA_PUBLICADA", entidad="VersionActa", entidad_id=version.pk,
-                        detalle=_detalle_version(version, antes, ["estado", "publicado_por", "publicado_en"]))
-    return version
+    with transaction.atomic():
+        version = _bloquear_borrador(version_id)
+        validar_publicacion_acta(version)
+        antes = _foto_version(version)
+        version.estado = version.Estado.PUBLICADA
+        version.publicado_en = timezone.now()
+        version.publicado_por = usuario
+        version.full_clean()
+        version.save()
+        registrar_auditoria(usuario=usuario, accion="ACTA_PUBLICADA", entidad="VersionActa", entidad_id=version.pk,
+                            detalle=_detalle_version(version, antes, ["estado", "publicado_por", "publicado_en"]))
+        return version
+
+
+def descartar_acta(*, usuario, version_id):
+    exigir(puede_gestionar_actas(usuario))
+    with transaction.atomic():
+        version = _bloquear_borrador(version_id)
+        registrar_auditoria(usuario=usuario, accion="ACTA_BORRADOR_DESCARTADO", entidad="VersionActa",
+                            entidad_id=version.pk, detalle=_detalle_version(version, campos_modificados=[]))
+        VersionActa.objects.filter(pk=version.pk, estado=VersionActa.Estado.BORRADOR).delete()
+        _liberar_pdf_acta(version, version.archivo.name)
+        return version
 
 
 def _foto_sancion(sancion):

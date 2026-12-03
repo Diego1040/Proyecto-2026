@@ -22,7 +22,7 @@ class ActasTest(BaseInstitucionalTest):
     def crear(self, archivo=None):
         return services.crear_acta(usuario=self.secretaria, codigo="2026-01", datos=self.datos(), archivo=archivo)
 
-    def test_secretaria_crea_edita_y_publica_sin_pdf(self):
+    def test_secretaria_crea_y_edita_sin_pdf_pero_publicar_requiere_adjunto(self):
         self.client.force_login(self.secretaria)
         datos = self.datos()
         datos["codigo"] = "2026-01"
@@ -31,8 +31,9 @@ class ActasTest(BaseInstitucionalTest):
         services.editar_acta(usuario=self.secretaria, version_id=version.pk, datos=self.datos(acuerdos="Acuerdo revisado"))
         self.assertEqual(self.client.post(reverse("institucional:acta_publicar", args=[version.pk])).status_code, 302)
         version.refresh_from_db()
-        self.assertEqual(version.estado, "PUBLICADA")
-        self.assertEqual(version.publicado_por, self.secretaria)
+        self.assertEqual(version.estado, "BORRADOR")
+        self.assertIsNone(version.publicado_por)
+        self.assertEqual(version.acta.codigo, "ACT-001")
         self.assertFalse(version.archivo)
         registro = Auditoria.objects.get(accion="ACTA_BORRADOR_MODIFICADO")
         self.assertEqual(registro.detalle["campos_modificados"], ["acuerdos"])
@@ -68,7 +69,7 @@ class ActasTest(BaseInstitucionalTest):
         primera = self.crear(pdf("acta.pdf"))
         services.publicar_acta(usuario=self.secretaria, version_id=primera.pk)
         nombre = primera.archivo.name
-        segunda = services.nueva_version_acta(usuario=self.secretaria, acta_id=primera.acta_id, datos=self.datos(acuerdos="Acuerdo corregido", motivo_cambio="Se corrigió una transcripción"))
+        segunda = services.nueva_version_acta(usuario=self.secretaria, acta_id=primera.acta_id, conservar_pdf=True, datos=self.datos(acuerdos="Acuerdo corregido", motivo_cambio="Se corrigió una transcripción"))
         services.publicar_acta(usuario=self.secretaria, version_id=segunda.pk)
         primera.refresh_from_db()
         self.assertEqual(primera.acuerdos, "Aprobar actividades del club.")
@@ -81,7 +82,7 @@ class ActasTest(BaseInstitucionalTest):
         self.assertContains(respuesta, "Aprobar actividades del club.")
 
     def test_no_se_modifica_publicada_y_correccion_exige_motivo(self):
-        version = self.crear()
+        version = self.crear(pdf())
         services.publicar_acta(usuario=self.secretaria, version_id=version.pk)
         with self.assertRaises(ValidationError):
             services.editar_acta(usuario=self.secretaria, version_id=version.pk, datos=self.datos())
@@ -102,7 +103,7 @@ class ActasTest(BaseInstitucionalTest):
         self.assertEqual(self.client.post(reverse("institucional:acta_publicar", args=[version.pk])).status_code, 403)
 
     def test_publicacion_requiere_post_csrf_y_no_duplica(self):
-        version = self.crear()
+        version = self.crear(pdf())
         self.client.force_login(self.secretaria)
         url = reverse("institucional:acta_publicar", args=[version.pk])
         self.assertEqual(self.client.get(url).status_code, 405)
@@ -115,7 +116,7 @@ class ActasTest(BaseInstitucionalTest):
         self.assertEqual(Auditoria.objects.filter(accion="ACTA_PUBLICADA").count(), 1)
 
     def test_error_auditoria_revierte_publicacion_y_creacion(self):
-        version = self.crear()
+        version = self.crear(pdf())
         with patch("institucional.services.registrar_auditoria", side_effect=RuntimeError("Fallo")):
             with self.assertRaises(RuntimeError):
                 services.publicar_acta(usuario=self.secretaria, version_id=version.pk)
@@ -125,7 +126,7 @@ class ActasTest(BaseInstitucionalTest):
             with self.assertRaises(RuntimeError):
                 services.crear_acta(usuario=self.secretaria, codigo="2026-02", datos=self.datos(), archivo=pdf())
         self.assertEqual(Acta.objects.count(), 1)
-        self.assertEqual(list(self.raiz.rglob("*.pdf")), [])
+        self.assertEqual(list(self.raiz.rglob("*.pdf")), [self.raiz / version.archivo.name])
 
     def test_pdf_adjunto_perdido_no_se_publica_como_si_estuviera_disponible(self):
         version = self.crear(pdf())
@@ -161,9 +162,9 @@ class ActasTest(BaseInstitucionalTest):
     def test_publicacion_y_correccion_conservan_versiones_sin_copiar_acuerdos_en_auditoria(self):
         inicial = "ACUERDO_PUBLICADO_ORIGINAL_3851"
         correccion = "ACUERDO_PUBLICADO_CORREGIDO_9532"
-        primera = services.crear_acta(usuario=self.secretaria, codigo="2026-HISTORIAL", datos=self.datos(acuerdos=inicial))
+        primera = services.crear_acta(usuario=self.secretaria, codigo="2026-HISTORIAL", archivo=pdf(), datos=self.datos(acuerdos=inicial))
         services.publicar_acta(usuario=self.secretaria, version_id=primera.pk)
-        segunda = services.nueva_version_acta(usuario=self.secretaria, acta_id=primera.acta_id, datos=self.datos(acuerdos=correccion, motivo_cambio="Corrección de transcripción"))
+        segunda = services.nueva_version_acta(usuario=self.secretaria, acta_id=primera.acta_id, conservar_pdf=True, datos=self.datos(acuerdos=correccion, motivo_cambio="Corrección de transcripción"))
         services.publicar_acta(usuario=self.secretaria, version_id=segunda.pk)
         registros = Auditoria.objects.filter(entidad="VersionActa", entidad_id__in=[primera.pk, segunda.pk])
         detalle = json.dumps(list(registros.values_list("detalle", flat=True)))
@@ -172,3 +173,132 @@ class ActasTest(BaseInstitucionalTest):
         self.assertEqual(registros.filter(accion="ACTA_PUBLICADA").count(), 2)
         self.assertEqual(VersionActa.objects.get(pk=primera.pk).acuerdos, inicial)
         self.assertEqual(VersionActa.objects.get(pk=segunda.pk).acuerdos, correccion)
+
+    def test_fechas_limites_y_codigo_referencial_no_editable(self):
+        from datetime import date, timedelta
+        self.client.force_login(self.secretaria)
+        url = reverse("institucional:acta_nueva")
+        form = self.client.get(url).context["form"]
+        self.assertNotIn("codigo", form.fields)
+        self.assertEqual(form.fields["fecha_reunion"].widget.attrs["max"], timezone.localdate().isoformat())
+        for fecha in (date(2013, 12, 31), timezone.localdate() + timedelta(days=1)):
+            respuesta = self.client.post(url, self.datos(fecha_reunion=fecha))
+            self.assertIn("fecha_reunion", respuesta.context["form"].errors)
+        for fecha in (date(2014, 1, 1), timezone.localdate()):
+            self.assertEqual(self.client.post(url, self.datos(fecha_reunion=fecha)).status_code, 302)
+
+    def test_editar_sin_cambios_conserva_fecha_y_auditoria(self):
+        v = self.crear()
+        fecha = v.actualizada_en
+        services.editar_acta(usuario=self.secretaria, version_id=v.pk, datos=self.datos(titulo=" Reunión de octubre "))
+        v.refresh_from_db()
+        self.assertEqual(v.actualizada_en, fecha)
+        self.assertFalse(Auditoria.objects.filter(accion="ACTA_BORRADOR_MODIFICADO").exists())
+
+    def test_saltos_de_linea_de_un_acta_historica_no_cuentan_como_cambio(self):
+        v = self.crear(pdf())
+        VersionActa.objects.filter(pk=v.pk).update(acuerdos="Uno\r\nDos")
+        datos = self.datos(acuerdos="Uno\nDos")
+        services.editar_acta(usuario=self.secretaria, version_id=v.pk, datos=datos)
+        self.assertFalse(Auditoria.objects.filter(accion="ACTA_BORRADOR_MODIFICADO").exists())
+        services.publicar_acta(usuario=self.secretaria, version_id=v.pk)
+        with self.assertRaises(ValidationError):
+            services.nueva_version_acta(usuario=self.secretaria, acta_id=v.acta_id, conservar_pdf=True,
+                                        datos={**datos, "motivo_cambio": "Justificación sola"})
+
+    def test_correccion_no_reutiliza_una_publicacion_que_cambio_desde_el_formulario(self):
+        v = self.crear(pdf())
+        services.publicar_acta(usuario=self.secretaria, version_id=v.pk)
+        args = dict(usuario=self.secretaria, acta_id=v.acta_id, origen_id=v.pk, conservar_pdf=True)
+        b = services.nueva_version_acta(**args, datos=self.datos(titulo="Precisión", motivo_cambio="Primera corrección"))
+        services.publicar_acta(usuario=self.secretaria, version_id=b.pk)
+        with self.assertRaises(ValidationError):
+            services.nueva_version_acta(**args, datos=self.datos(titulo="Otro asunto", motivo_cambio="Formulario anterior"))
+        self.assertFalse(VersionActa.objects.filter(estado="BORRADOR").exists())
+
+    def test_descarte_confirmado_reserva_numero_y_cierra_accesos(self):
+        v = self.crear(pdf())
+        self.client.force_login(self.secretaria)
+        url = reverse("institucional:acta_descartar", args=[v.pk])
+        self.client.post(url)
+        self.assertTrue(VersionActa.objects.filter(pk=v.pk).exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, {"confirmar": "si"})
+        self.assertFalse(v.archivo.storage.exists(v.archivo.name))
+        self.assertEqual(self.client.get(reverse("institucional:acta_detalle", args=[v.acta_id])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("institucional:acta_version_nueva", args=[v.acta_id])).status_code, 404)
+        self.assertEqual(self.crear().acta.codigo, "ACT-002")
+
+    def test_correccion_requiere_cambio_real_al_crear_y_al_publicar(self):
+        v = self.crear(pdf())
+        services.publicar_acta(usuario=self.secretaria, version_id=v.pk)
+        datos = self.datos(motivo_cambio="Precisión de redacción")
+        args = dict(usuario=self.secretaria, acta_id=v.acta_id)
+        for conservar in (True, False):
+            with self.assertRaises(ValidationError):
+                services.nueva_version_acta(**args, datos=datos, conservar_pdf=conservar)
+        b = services.nueva_version_acta(**args, datos={**datos, "titulo": "Título revisado"}, conservar_pdf=True)
+        services.editar_acta(usuario=self.secretaria, version_id=b.pk, datos=datos)
+        with self.assertRaises(ValidationError):
+            services.publicar_acta(usuario=self.secretaria, version_id=b.pk)
+        with self.captureOnCommitCallbacks(execute=True):
+            services.editar_acta(usuario=self.secretaria, version_id=b.pk, archivo=pdf("reemplazo.pdf"))
+        services.publicar_acta(usuario=self.secretaria, version_id=b.pk)
+        b.refresh_from_db()
+        self.assertNotEqual(b.archivo.name, v.archivo.name)
+        self.assertTrue(v.archivo.storage.exists(v.archivo.name))
+
+    def test_adjunto_directo_quitar_y_descartar_correccion_preserva_original(self):
+        self.client.force_login(self.secretaria)
+        v = self.crear()
+        url = reverse("institucional:acta_pdf", args=[v.pk])
+        self.client.post(url, {"archivo": pdf("vigente.pdf")})
+        services.publicar_acta(usuario=self.secretaria, version_id=v.pk)
+        v.refresh_from_db()
+        self.assertEqual(self.client.post(url, {"accion": "quitar"}).status_code, 404)
+        b = services.nueva_version_acta(usuario=self.secretaria, acta_id=v.acta_id, conservar_pdf=True,
+                                        datos=self.datos(titulo="Corrección", motivo_cambio="Aclarar el título"))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("institucional:acta_pdf", args=[b.pk]), {"accion": "quitar"})
+        b.refresh_from_db()
+        self.assertFalse(b.archivo)
+        self.assertTrue(v.archivo.storage.exists(v.archivo.name))
+        self.client.post(reverse("institucional:acta_descartar", args=[b.pk]), {"confirmar": "si"})
+        self.assertContains(self.client.get(reverse("institucional:acta_detalle", args=[v.acta_id])), "Borrador descartado")
+        self.assertEqual(VersionActa.objects.get(acta_id=v.acta_id).pk, v.pk)
+
+    def test_rutas_de_gestion_y_documento_de_correccion_reservados(self):
+        v = self.crear(pdf())
+        services.publicar_acta(usuario=self.secretaria, version_id=v.pk)
+        b = services.nueva_version_acta(usuario=self.secretaria, acta_id=v.acta_id, archivo=pdf("privado.pdf"),
+                                        datos=self.datos(titulo="Título reservado", motivo_cambio="Actualizar el PDF"))
+        self.client.force_login(self.miembro)
+        for nombre in ("acta_pdf", "acta_descartar", "acta_publicar", "acta_editar"):
+            self.assertEqual(self.client.post(reverse("institucional:" + nombre, args=[b.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("institucional:acta_descargar", args=[b.pk])).status_code, 404)
+        for url in (reverse("institucional:actas"), reverse("institucional:acta_detalle", args=[v.acta_id])):
+            respuesta = self.client.get(url)
+            for oculto in (b.titulo, b.archivo_nombre, "Historial de gestión", "Editar borrador", "Corrección pendiente"):
+                self.assertNotContains(respuesta, oculto)
+
+    def test_filtros_una_fila_por_acta_pagina_y_retorno(self):
+        from datetime import date
+        self.client.force_login(self.secretaria)
+        for i in range(9):
+            services.crear_acta(usuario=self.secretaria, datos=self.datos(titulo=f"Jornada {i}", fecha_reunion=date(2020, 1, 2)))
+        v = self.crear(pdf())
+        services.publicar_acta(usuario=self.secretaria, version_id=v.pk)
+        services.nueva_version_acta(usuario=self.secretaria, acta_id=v.acta_id,
+                                    datos=self.datos(titulo="Borrador reservado", motivo_cambio="Ajustar el título"))
+        url = reverse("institucional:actas")
+        self.assertEqual(self.client.get(url).context["pagina"].paginator.count, 10)
+        for estado in ("vigente", "pendiente"):
+            pagina = self.client.get(url, {"estado": estado, "q": v.acta.codigo}).context["pagina"]
+            self.assertEqual([fila.pk for fila in pagina], [v.pk])
+        params = {"q": "Jornada", "estado": "borrador", "desde": "2020-01-02", "hasta": "2020-01-02", "page": "2"}
+        respuesta = self.client.get(url, params)
+        pagina = respuesta.context["pagina"]
+        self.assertEqual((pagina.paginator.count, len(pagina), pagina.number), (9, 1, 2))
+        detalle = self.client.get(reverse("institucional:acta_detalle", args=[pagina[0].acta_id]), params)
+        self.assertContains(detalle, "q=Jornada&amp;estado=borrador&amp;desde=2020-01-02&amp;hasta=2020-01-02&amp;page=2")
+        self.assertIn("hasta", self.client.get(url, {"desde":"2020-02-01", "hasta":"2020-01-01"}).context["filtros"].errors)

@@ -1,0 +1,41 @@
+.rf-actas .cab-institucional h1 { margin: 4px 0 8px; }
+.rf-actas .cab-institucional h2 { margin: 0; }
+.rf-actas .filtros-acta { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); align-items: start; gap: 16px; max-width: none; }
+.acciones-filtro, .paginacion-actas, .documento-acta { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.acciones-filtro { align-self: end; }
+.paginacion-actas { justify-content: center; margin-top: 20px; }
+.detalle-acta { display: grid; grid-template-columns: minmax(0,1fr) minmax(210px,260px); gap: 20px; align-items: start; }
+.rf-actas .tarjeta { overflow-wrap: anywhere; }
+.rf-actas .ficha-acta { border-top: 4px solid #27724e; }
+.rf-actas .ficha-borrador { border-top-color: var(--naranja); }
+.ficha-acta h2 { margin: 12px 0; }
+.rf-actas .metadatos-acta { display: flex; flex-wrap: wrap; gap: 14px 32px; margin: 16px 0 20px; }
+.metadatos-acta dt, .estado-form { color: var(--gris); font-size: .92rem; }
+.metadatos-acta dd { margin: 2px 0 0; font-weight: 600; }
+.documento-acta { justify-content: space-between; padding: 14px; background: var(--papel); border-radius: var(--radio); }
+.rf-actas summary { cursor: pointer; font-weight: 600; }
+.rf-actas details[open] > summary { margin-bottom: 14px; }
+.historial-acta ul { list-style: none; padding: 0; }
+.antecedente, .historial-acta li { border-top: 1px solid var(--linea); padding: 12px 0; }
+.acciones-acta, .adjuntar-acta form { display: grid; gap: 12px; }
+.acciones-acta .boton { display: block; width: 100%; }
+.rf-actas .destructiva { color: #953423; }
+.adjuntar-acta { margin-top: 16px; }
+.adjuntar-acta form { justify-items: start; margin: 12px 0; }
+.adjuntar-acta input { max-width: 100%; }
+.rf-actas .form-acta { max-width: 900px; }
+.numero-acta { background: var(--papel); padding: 10px; font-weight: 600; margin: 5px 0; }
+.rf-actas .opcion-pdf { display: flex; align-items: baseline; gap: 8px; }
+.rf-actas .opcion-pdf input { width: auto; }
+.estado-form { margin-top: 20px; }
+.rf-actas .tabla-ayllu { margin-top: 14px; }
+@media (max-width: 760px) {
+  .detalle-acta, .rf-actas .rejilla-institucional { grid-template-columns: minmax(0,1fr); gap: 0; }
+  .rf-actas .rejilla-institucional { gap: 15px; }
+  .rf-actas .tabla-ayllu { min-width: 0; width: 100%; }
+  .rf-actas .tabla-ayllu thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rf-actas .tabla-ayllu tr { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; padding: 14px 0; border-top: 1px solid var(--linea); }
+  .rf-actas .tabla-ayllu td { border: 0; padding: 0; min-width: 0; }
+  .rf-actas .tabla-ayllu td:first-child { width: 100%; }
+  .rf-actas .tabla-ayllu td:last-child { margin-left: auto; }
+}

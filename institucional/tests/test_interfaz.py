@@ -26,7 +26,7 @@ class InterfazInstitucionalTest(BaseInstitucionalTest):
     def siguiente(self, tipo, version):
         if tipo == "acta":
             return services.nueva_version_acta(usuario=self.secretaria, acta_id=version.acta_id,
-                                               datos=self.datos_acta(motivo_cambio="Corrección justificada"))
+                                               datos=self.datos_acta(acuerdos="Acuerdos revisados.", motivo_cambio="Corrección justificada"))
         return services.nueva_version_documento(usuario=self.admin, documento_id=version.documento_id,
                                                 datos=self.datos_documento(version="2.0", motivo_cambio="Actualización justificada"))
 

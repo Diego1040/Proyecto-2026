@@ -104,6 +104,12 @@ class VersionDocumentoNormativo(models.Model):
         return f"{self.documento.codigo} · {self.version}"
 
 
+class CorrelativoActa(models.Model):
+    """Una fila reserva los números de actas dentro de la transacción de alta."""
+
+    ultimo = models.PositiveBigIntegerField(default=0)
+
+
 class Acta(models.Model):
     codigo = models.CharField("número de acta", max_length=60, unique=True)
     creado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")

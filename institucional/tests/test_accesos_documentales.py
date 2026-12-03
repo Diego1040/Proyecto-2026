@@ -20,7 +20,7 @@ class ConsultaActasHabilitadasTest(BaseInstitucionalTest):
     def setUp(self):
         super().setUp()
         datos = {"titulo": "Acta publicada para el club", "fecha_reunion": timezone.localdate(), "acuerdos": "Acuerdos publicados.", "motivo_cambio": ""}
-        self.publicada = services.crear_acta(usuario=self.secretaria, codigo="PUBLICADA-01", datos=datos)
+        self.publicada = services.crear_acta(usuario=self.secretaria, codigo="PUBLICADA-01", datos=datos, archivo=pdf())
         services.publicar_acta(usuario=self.secretaria, version_id=self.publicada.pk)
         self.borrador = services.crear_acta(usuario=self.secretaria, codigo="BORRADOR-01", datos={**datos, "titulo": "Borrador reservado", "acuerdos": "Acuerdos todavía reservados."})
 
