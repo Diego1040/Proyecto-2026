@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from usuarios.services import registrar_auditoria
 
-from .models import Acta, CorrelativoActa, DocumentoNormativo, EventoDisciplinario, Sancion, VersionActa, VersionDocumentoNormativo
+from .models import Acta, CorrelativoActa, CorrelativoNormativa, DocumentoNormativo, EventoDisciplinario, Sancion, VersionActa, VersionDocumentoNormativo
 from .permisos import (
     GRUPO_MIEMBROS, puede_gestionar_miembros, puede_gestionar_normativa,
     puede_publicar_normativa,
@@ -92,62 +92,159 @@ def _guardar_version(version, archivo, usuario, accion, antes=None, campos_modif
         if isinstance(version, VersionActa):
             _liberar_pdf_acta(version, anterior)
         else:
-            transaction.on_commit(lambda: version.archivo.storage.delete(anterior))
+            _liberar_pdf_normativa(version, anterior)
     return version
 
 
-@transaction.atomic
-def crear_documento(*, usuario, codigo, tipo, datos, archivo=None):
+CAMPOS_NORMATIVA = ("titulo", "visibilidad", "fecha_documento", "vigente_desde")
+
+
+def codigo_referencial_normativa():
+    return f"NOR-{CorrelativoNormativa.objects.get(pk=1).ultimo + 1:03d}"
+
+
+def _datos_normativa(datos, visibilidad):
+    return {
+        "titulo": datos["titulo"].strip(), "visibilidad": datos.get("visibilidad", visibilidad),
+        "fecha_documento": datos["fecha_documento"], "vigente_desde": datos["vigente_desde"],
+        "motivo_cambio": datos.get("motivo_cambio", "").replace("\r\n", "\n").strip(),
+    }
+
+
+def crear_documento(*, usuario, tipo, datos, archivo=None, codigo=None):
     exigir(puede_gestionar_normativa(usuario))
-    documento = DocumentoNormativo(codigo=codigo, tipo=tipo, creado_por=usuario)
-    documento.full_clean()
-    documento.save()
-    return nueva_version_documento(usuario=usuario, documento_id=documento.pk, datos=datos, archivo=archivo)
+    with transaction.atomic():
+        CorrelativoNormativa.objects.filter(pk=1).update(ultimo=F("ultimo") + 1)
+        numero = CorrelativoNormativa.objects.get(pk=1).ultimo
+        documento = DocumentoNormativo(codigo=f"NOR-{numero:03d}", tipo=tipo, creado_por=usuario)
+        documento.full_clean()
+        documento.save()
+        version = VersionDocumentoNormativo(documento=documento, numero=1, version="1", creada_por=usuario,
+                                            **_datos_normativa(datos, VersionDocumentoNormativo.Visibilidad.INTERNO))
+        return _guardar_version(version, archivo, usuario, "NORMATIVA_BORRADOR_CREADO")
 
 
-@transaction.atomic
-def nueva_version_documento(*, usuario, documento_id, datos, archivo=None):
+def _vigente_normativa(documento_id):
+    return VersionDocumentoNormativo.objects.filter(documento_id=documento_id, estado="VIGENTE").first()
+
+
+def _cambia_normativa(version, vigente):
+    return any(getattr(version, campo) != getattr(vigente, campo) for campo in CAMPOS_NORMATIVA)
+
+
+def _liberar_pdf_normativa(version, nombre):
+    def limpiar():
+        if nombre and not VersionDocumentoNormativo.objects.filter(archivo=nombre).exists():
+            version.archivo.storage.delete(nombre)
+    transaction.on_commit(limpiar)
+
+
+def nueva_version_documento(*, usuario, documento_id, datos, archivo=None, conservar_pdf=False, origen_id=None):
     exigir(puede_gestionar_normativa(usuario))
-    documento = DocumentoNormativo.objects.select_for_update().get(pk=documento_id)
-    numero = (documento.versiones.aggregate(n=Max("numero"))["n"] or 0) + 1
-    if numero > 1 and not datos.get("motivo_cambio", "").strip():
-        raise ValidationError("Justifica la creación de la nueva versión.")
-    if documento.versiones.filter(estado=VersionDocumentoNormativo.Estado.BORRADOR).exists():
-        raise ValidationError("Primero termina el borrador existente.")
-    version = VersionDocumentoNormativo(
-        documento=documento, numero=numero, creada_por=usuario,
-        visibilidad=datos.get("visibilidad", VersionDocumentoNormativo.Visibilidad.INTERNO),
-        **{campo: datos[campo] for campo in ("titulo", "version", "fecha_documento", "vigente_desde", "motivo_cambio")},
-    )
-    return _guardar_version(version, archivo, usuario, "NORMATIVA_BORRADOR_CREADO")
+    with transaction.atomic():
+        DocumentoNormativo.objects.filter(pk=documento_id).update(codigo=F("codigo"))
+        versiones = VersionDocumentoNormativo.objects.filter(documento_id=documento_id)
+        if versiones.filter(estado="BORRADOR").exists():
+            raise ValidationError("Primero termina el borrador existente.")
+        vigente = _vigente_normativa(documento_id)
+        if not vigente or (origen_id is not None and str(vigente.pk) != str(origen_id)):
+            raise ValidationError("Consulta la versión vigente antes de preparar la actualización.")
+        numero = versiones.aggregate(n=Max("numero"))["n"] + 1
+        version = VersionDocumentoNormativo(documento_id=documento_id, numero=numero, version=str(numero),
+                                            creada_por=usuario, **_datos_normativa(datos, vigente.visibilidad))
+        if not version.motivo_cambio:
+            raise ValidationError({"motivo_cambio": "Justifica la creación de la nueva versión."})
+        if not archivo and not _cambia_normativa(version, vigente):
+            raise ValidationError("Modifica un dato del documento o adjunta otro PDF.")
+        if conservar_pdf:
+            _conservar_pdf(version, vigente, archivo)
+        return _guardar_version(version, archivo, usuario, "NORMATIVA_BORRADOR_CREADO")
 
 
-@transaction.atomic
-def editar_documento(*, usuario, version_id, datos, archivo=None):
+def _borrador_normativa(version_id, revision=None):
+    borradores = VersionDocumentoNormativo.objects.filter(pk=version_id, estado="BORRADOR")
+    if not borradores.update(numero=F("numero")):
+        raise ValidationError("El borrador ya no está disponible.")
+    version = borradores.get()
+    if revision and revision != version.actualizada_en.isoformat():
+        raise ValidationError("El borrador cambió. Revisa la información actual antes de confirmar.")
+    return version
+
+
+def editar_documento(*, usuario, version_id, datos=None, archivo=None, quitar_pdf=False, conservar_pdf=False, revision=None):
     exigir(puede_gestionar_normativa(usuario))
-    version = VersionDocumentoNormativo.objects.select_for_update().get(pk=version_id)
-    if version.estado != version.Estado.BORRADOR:
-        raise ValidationError("Para corregir una publicación crea una nueva versión.")
-    antes = _foto_version(version)
-    for campo in ("titulo", "version", "fecha_documento", "vigente_desde", "motivo_cambio"):
-        setattr(version, campo, datos[campo])
-    if "visibilidad" in datos:
-        version.visibilidad = datos["visibilidad"]
-    if version.numero > 1 and not version.motivo_cambio.strip():
-        raise ValidationError("La nueva versión requiere justificación.")
-    return _guardar_version(version, archivo, usuario, "NORMATIVA_BORRADOR_MODIFICADO", antes)
+    with transaction.atomic():
+        version = _borrador_normativa(version_id, revision)
+        antes = _foto_version(version)
+        anterior = version.archivo.name
+        cambios = []
+        if datos is not None:
+            for campo, valor in _datos_normativa(datos, version.visibilidad).items():
+                if valor != getattr(version, campo):
+                    setattr(version, campo, valor)
+                    cambios.append(campo)
+        if version.numero > 1 and not version.motivo_cambio.strip():
+            raise ValidationError({"motivo_cambio": "La nueva versión requiere justificación."})
+        if sum(map(bool, (archivo, quitar_pdf, conservar_pdf))) > 1:
+            raise ValidationError("Elige una sola acción para el documento PDF.")
+        vigente = _vigente_normativa(version.documento_id)
+        if conservar_pdf:
+            _conservar_pdf(version, vigente, archivo)
+        elif quitar_pdf:
+            version.archivo = version.archivo_nombre = version.archivo_sha256 = ""
+            version.archivo_tamano = 0
+        elif not archivo and "visibilidad" in cambios and anterior and vigente and vigente.archivo.name == anterior:
+            raise ValidationError("Confirma que el PDF vigente es adecuado para la nueva visibilidad o reemplázalo.")
+        if version.archivo.name != anterior:
+            cambios.append("archivo")
+        if not archivo and not cambios:
+            return version
+        resultado = _guardar_version(version, archivo, usuario, "NORMATIVA_BORRADOR_MODIFICADO", antes, cambios)
+        if anterior and (conservar_pdf or quitar_pdf):
+            _liberar_pdf_normativa(version, anterior)
+        return resultado
 
 
-@transaction.atomic
-def publicar_documento(*, usuario, version_id):
-    exigir(puede_publicar_normativa(usuario))
-    version = VersionDocumentoNormativo.objects.select_for_update().get(pk=version_id)
-    DocumentoNormativo.objects.select_for_update().get(pk=version.documento_id)
-    if version.estado != version.Estado.BORRADOR:
-        raise ValidationError("Esta versión ya fue publicada.")
-    verificar_adjunto(version, obligatorio=True)
+def descartar_documento(*, usuario, version_id, revision=None):
+    exigir(puede_gestionar_normativa(usuario))
+    with transaction.atomic():
+        version = _borrador_normativa(version_id, revision)
+        registrar_auditoria(usuario=usuario, accion="NORMATIVA_BORRADOR_DESCARTADO", entidad="VersionDocumentoNormativo",
+                            entidad_id=version.pk, detalle=_detalle_version(version))
+        VersionDocumentoNormativo.objects.filter(pk=version.pk, estado="BORRADOR").delete()
+        _liberar_pdf_normativa(version, version.archivo.name)
+
+
+def validar_publicacion_normativa(version):
+    errores = []
+    try:
+        verificar_adjunto(version, obligatorio=True)
+    except ValidationError as error:
+        errores.extend(error.messages if version.archivo else ["Falta adjuntar el PDF obligatorio para publicar."])
     if version.vigente_desde > timezone.localdate():
-        raise ValidationError("No se permite publicación programada; la vigencia debe comenzar hoy o antes.")
+        errores.append(f"Podrás publicar desde el {version.vigente_desde:%d/%m/%Y}.")
+    try:
+        version.clean()
+    except ValidationError as error:
+        errores.extend(error.messages)
+    vigente = _vigente_normativa(version.documento_id)
+    if vigente and not version.motivo_cambio.strip():
+        errores.append("La nueva versión requiere justificación.")
+    if vigente and not _cambia_normativa(version, vigente) and version.archivo.name == vigente.archivo.name:
+        errores.append("Modifica un dato o reemplaza el PDF antes de publicar.")
+    if errores:
+        raise ValidationError(errores)
+
+
+def publicar_documento(*, usuario, version_id, revision=None):
+    exigir(puede_publicar_normativa(usuario))
+    with transaction.atomic():
+        version = _borrador_normativa(version_id, revision)
+        validar_publicacion_normativa(version)
+        return _publicar_normativa(version, usuario)
+
+
+def _publicar_normativa(version, usuario):
     antes = _foto_version(version)
     for vigente in version.documento.versiones.filter(estado=version.Estado.VIGENTE):
         antes_vigente = _foto_version(vigente)

@@ -28,7 +28,7 @@ class InterfazInstitucionalTest(BaseInstitucionalTest):
             return services.nueva_version_acta(usuario=self.secretaria, acta_id=version.acta_id,
                                                datos=self.datos_acta(acuerdos="Acuerdos revisados.", motivo_cambio="Corrección justificada"))
         return services.nueva_version_documento(usuario=self.admin, documento_id=version.documento_id,
-                                                datos=self.datos_documento(version="2.0", motivo_cambio="Actualización justificada"))
+                                                datos=self.datos_documento(version="2.0", titulo="Reglamento revisado", motivo_cambio="Actualización justificada"))
 
     def test_primera_version_sin_justificacion_y_justificacion_existente_preservada(self):
         for tipo in ("acta", "documento"):
@@ -94,15 +94,15 @@ class InterfazInstitucionalTest(BaseInstitucionalTest):
                 self.assertContains(respuesta, "Primero termina el borrador existente.")
                 self.assertEqual(type(version).objects.count(), 1)
 
-    def test_nueva_version_muestra_referencia_y_mantiene_interno_por_defecto(self):
+    def test_nueva_version_muestra_referencia_y_precarga_la_visibilidad_vigente(self):
         version = services.crear_documento(usuario=self.admin, codigo="PUB-UI", tipo="REGLAMENTO",
                                            archivo=pdf(), datos=self.datos_documento(visibilidad="PUBLICO"))
         services.publicar_documento(usuario=self.admin, version_id=version.pk)
         self.client.force_login(self.admin)
         respuesta = self.client.get(reverse("institucional:documento_version_nueva", args=[version.documento_id]))
-        self.assertContains(respuesta, "PUB-UI")
+        self.assertContains(respuesta, version.documento.codigo)
         self.assertContains(respuesta, version.titulo)
-        self.assertEqual(respuesta.context["form"]["visibilidad"].value(), "INTERNO")
+        self.assertEqual(respuesta.context["form"]["visibilidad"].value(), "PUBLICO")
 
     def test_pdf_faltante_desactiva_boton_pero_publicacion_directa_sigue_protegida(self):
         version = services.crear_documento(usuario=self.admin, codigo="SIN-PDF", tipo="REGLAMENTO",

@@ -124,7 +124,7 @@ class ConsultaNormativaPublicaTest(BaseInstitucionalTest):
         self.assertContains(portada, reverse("institucional:documentos"))
         self.assertContains(self.client.get(reverse("institucional:documentos")), version.titulo)
         detalle = self.client.get(reverse("institucional:documento_detalle", args=[version.documento_id]))
-        for texto in (version.titulo, "Público", "Vigente", "Publicación", "1.0"):
+        for texto in (version.titulo, "Público", "Vigente", "Publicación", "V1"):
             self.assertContains(detalle, texto)
         self.assertNotContains(detalle, version.archivo.name)
         self.assertNotContains(detalle, "Historial de gestión")
@@ -184,10 +184,10 @@ class ConsultaNormativaPublicaTest(BaseInstitucionalTest):
         registro = Auditoria.objects.get(accion="NORMATIVA_PUBLICADA", entidad_id=borrador.pk)
         self.assertEqual(registro.detalle["despues"]["visibilidad"], "PUBLICO")
 
-    def test_nueva_version_vuelve_a_interna_por_defecto_y_restringe_la_anterior(self):
+    def test_nueva_version_interna_restringe_la_anterior_publica(self):
         publica = self.crear()
         datos = self.datos_documento(version="2.0", motivo_cambio="Revisión para uso interno")
-        datos.pop("visibilidad")
+        datos["visibilidad"] = "INTERNO"
         interna = services.nueva_version_documento(usuario=self.admin, documento_id=publica.documento_id, datos=datos, archivo=pdf())
         self.assertEqual(interna.visibilidad, "INTERNO")
         services.publicar_documento(usuario=self.admin, version_id=interna.pk)

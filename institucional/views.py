@@ -15,7 +15,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from . import permisos, services
 from .forms import (
-    FiltrosActasForm, DocumentoNuevoForm, MiembroForm, SancionAnulacionForm,
+    FiltrosActasForm, FiltrosNormativaForm, DocumentoNuevoForm, MiembroForm, SancionAnulacionForm,
     SancionCorreccionForm, SancionNuevaForm, SancionResolucionForm,
     VersionActaForm, VersionDocumentoForm,
 )
@@ -67,90 +67,192 @@ def _normativa_visible(usuario):
     return versiones
 
 
+def _ruta_normativa(request, documento_id=None):
+    if documento_id:
+        return reverse("institucional:documento_detalle", args=[documento_id], query=request.GET)
+    return reverse("institucional:documentos", query=request.GET)
+
+
+def errores_normativa(vista):
+    @never_cache
+    @wraps(vista)
+    def respuesta(request, *args, **kwargs):
+        try:
+            return vista(request, *args, **kwargs)
+        except (Http404, PermissionDenied) as error:
+            return render(request, "institucional/normativa_no_disponible.html",
+                          status=403 if isinstance(error, PermissionDenied) else 404)
+    return respuesta
+
+
 @never_cache
 @require_GET
 def documentos(request):
-    versiones = _normativa_visible(request.user)
-    return render(request, "institucional/documentos_lista.html", {"versiones": versiones.order_by("documento__codigo", "-numero")})
+    gestion = permisos.puede_gestionar_normativa(request.user)
+    filtros = FiltrosNormativaForm(request.GET)
+    filas = _normativa_visible(request.user)
+    if gestion:
+        candidatas = VersionDocumentoNormativo.objects.filter(documento_id=OuterRef("documento_id")).exclude(estado="HISTORICA")
+        principal = candidatas.order_by("-estado", "-numero").values("pk")[:1]
+        borrador = candidatas.filter(estado="BORRADOR").values("numero")[:1]
+        filas = filas.filter(pk=Subquery(principal)).annotate(pendiente=Subquery(borrador))
+    else:
+        del filtros.fields["estado"]
+        if not permisos.puede_consultar_normativa(request.user):
+            del filtros.fields["visibilidad"]
+    if filtros.is_valid():
+        datos = filtros.cleaned_data
+        if datos["q"]:
+            filas = filas.filter(Q(documento__codigo__icontains=datos["q"]) | Q(titulo__icontains=datos["q"]))
+        if datos["tipo"]:
+            filas = filas.filter(documento__tipo=datos["tipo"])
+        if datos.get("visibilidad"):
+            filas = filas.filter(visibilidad=datos["visibilidad"])
+        estado = datos.get("estado")
+        if estado == "BORRADOR":
+            filas = filas.filter(estado=estado)
+        elif estado:
+            filas = filas.filter(estado="VIGENTE", pendiente__isnull=estado == "VIGENTE")
+    else:
+        filas = filas.none()
+    pagina = Paginator(filas.order_by("-documento_id"), 8).get_page(request.GET.get("page"))
+    return render(request, "institucional/documentos_lista.html", {"pagina": pagina, "filtros": filtros})
 
 
-@never_cache
+@errores_normativa
 @require_GET
 def documento_detalle(request, pk):
-    versiones = _normativa_visible(request.user).filter(documento_id=pk).select_related("publicado_por")
-    lista = list(versiones)
+    from usuarios.models import Auditoria
+
+    gestion = permisos.puede_gestionar_normativa(request.user)
+    lista = list(_normativa_visible(request.user).filter(documento_id=pk))
     if not lista:
         raise Http404
-    historial = _historial("VersionDocumentoNormativo", lista) if permisos.puede_gestionar_normativa(request.user) else []
+    vigente = next((v for v in lista if v.estado == "VIGENTE"), None)
+    borrador = next((v for v in lista if v.estado == "BORRADOR"), None)
+    historial = []
+    bloqueo = ""
+    if gestion:
+        if borrador:
+            try:
+                services.validar_publicacion_normativa(borrador)
+            except ValidationError as error:
+                bloqueo = " ".join(error.messages)
+        numeros = {v.pk: v.numero for v in lista}
+        acciones = {"NORMATIVA_BORRADOR_CREADO": "Borrador creado", "NORMATIVA_BORRADOR_MODIFICADO": "Borrador modificado",
+                    "NORMATIVA_PUBLICADA": "Versión publicada", "NORMATIVA_VIGENCIA_FINALIZADA": "Fin de vigencia",
+                    "NORMATIVA_BORRADOR_DESCARTADO": "Borrador descartado"}
+        registros = Auditoria.objects.filter(Q(detalle__despues__documento_id=pk) | Q(entidad_id__in=numeros),
+                                             entidad="VersionDocumentoNormativo").select_related("usuario").order_by("-fecha", "-pk")
+        for registro in registros:
+            numero = registro.detalle.get("despues", {}).get("numero", numeros.get(registro.entidad_id))
+            accion = acciones.get(registro.accion, registro.accion)
+            if registro.detalle.get("campos_modificados") == ["archivo"]:
+                accion = "PDF actualizado" if registro.detalle["despues"].get("archivo_sha256") else "PDF retirado"
+            historial.append((registro, accion, numero))
     return render(request, "institucional/documento_detalle.html", {
-        "documento": lista[0].documento, "versiones": lista, "historial": historial,
-        "hay_borrador": any(v.estado == v.Estado.BORRADOR for v in lista),
+        "documento": lista[0].documento, "principal": vigente or borrador or lista[0], "vigente": vigente,
+        "historicas": [v for v in lista if v.estado == "HISTORICA"], "borrador": borrador,
+        "bloqueo": bloqueo, "historial": historial, "gestion": gestion,
     })
 
 
-@acceso_requerido(permisos.puede_gestionar_normativa)
-@require_http_methods(["GET", "POST"])
-def documento_nuevo(request):
-    form = DocumentoNuevoForm(request.POST or None, request.FILES or None)
-    if request.method == "POST" and form.is_valid():
-        try:
-            version = services.crear_documento(usuario=request.user, codigo=form.cleaned_data["codigo"], tipo=form.cleaned_data["tipo"], datos=form.cleaned_data, archivo=form.cleaned_data.get("archivo"))
-        except (ValidationError, IntegrityError) as error:
-            _error_formulario(form, error)
-        else:
-            messages.success(request, "Borrador creado. Revisa y publica cuando esté listo.")
-            return redirect("institucional:documento_detalle", pk=version.documento_id)
-    return render(request, "institucional/formulario.html", {
-        "form": form, "titulo": "Nuevo documento normativo", "texto_boton": "Guardar borrador",
-        "volver_url": reverse("institucional:documentos"), "volver_texto": "Cancelar y volver a normativa",
-    })
-
-
+@errores_normativa
 @acceso_requerido(permisos.puede_gestionar_normativa)
 @require_http_methods(["GET", "POST"])
 def documento_version(request, pk=None, version_id=None):
-    version = get_object_or_404(VersionDocumentoNormativo, pk=version_id) if version_id else None
-    documento = version.documento if version else get_object_or_404(DocumentoNormativo, pk=pk)
-    if version and version.estado != version.Estado.BORRADOR:
+    version = get_object_or_404(VersionDocumentoNormativo, pk=version_id, estado="BORRADOR") if version_id else None
+    documento = version.documento if version else None
+    if pk:
+        documento = get_object_or_404(DocumentoNormativo, pk=pk)
+    vigente = documento.versiones.filter(estado="VIGENTE").first() if documento else None
+    referencia = version or vigente
+    inicial = {"fecha_documento": timezone.localdate(), "vigente_desde": timezone.localdate(),
+               "tipo": "REGLAMENTO", "visibilidad": "INTERNO", "motivo_cambio": ""}
+    if referencia:
+        inicial.update({c: getattr(referencia, c) for c in services.CAMPOS_NORMATIVA})
+        inicial["motivo_cambio"] = version.motivo_cambio if version else ""
+    if pk and not vigente and not documento.versiones.exists():
         raise Http404
-    inicial = {campo: getattr(version, campo) for campo in ("titulo", "version", "visibilidad", "fecha_documento", "vigente_desde", "motivo_cambio")} if version else {}
-    form = VersionDocumentoForm(request.POST or None, request.FILES or None, initial=inicial,
-                                requiere_justificacion=not version or version.numero > 1)
+    argumentos = {"data": request.POST if request.method == "POST" else None, "files": request.FILES or None, "initial": inicial}
+    if documento:
+        form = VersionDocumentoForm(**argumentos, vigente=vigente, borrador=version,
+                                    requiere_justificacion=not version or version.numero > 1)
+    else:
+        form = DocumentoNuevoForm(**argumentos)
     if request.method == "POST" and form.is_valid():
+        datos = form.cleaned_data
+        args = dict(usuario=request.user, datos=datos, archivo=datos.get("archivo"))
         try:
             if version:
-                services.editar_documento(usuario=request.user, version_id=version.pk, datos=form.cleaned_data, archivo=form.cleaned_data.get("archivo"))
+                resultado = services.editar_documento(**args, version_id=version.pk, conservar_pdf=datos.get("conservar_pdf"),
+                                                      quitar_pdf=datos.get("quitar_pdf"), revision=request.POST.get("revision"))
+            elif documento:
+                resultado = services.nueva_version_documento(**args, documento_id=pk, conservar_pdf=datos.get("conservar_pdf"),
+                                                             origen_id=request.POST.get("origen_id"))
             else:
-                services.nueva_version_documento(usuario=request.user, documento_id=documento.pk, datos=form.cleaned_data, archivo=form.cleaned_data.get("archivo"))
+                resultado = services.crear_documento(**args, tipo=datos["tipo"])
         except (ValidationError, IntegrityError) as error:
             _error_formulario(form, error)
         else:
-            messages.success(request, "Borrador guardado.")
-            return redirect("institucional:documento_detalle", pk=documento.pk)
-    return render(request, "institucional/formulario.html", {
-        "form": form, "titulo": "Editar borrador normativo" if version else "Nueva versión normativa",
-        "archivo_actual": version.archivo_nombre if version else "", "documento_original": documento,
-        "version_referencia": version or documento.versiones.first(),
-        "texto_boton": "Guardar borrador" if version else "Crear borrador de nueva versión",
-        "volver_url": reverse("institucional:documento_detalle", args=[documento.pk]),
-        "volver_texto": "Cancelar y volver al documento",
+            messages.success(request, "Borrador guardado." if form.has_changed() else "El borrador ya estaba actualizado.")
+            return redirect(_ruta_normativa(request, resultado.documento_id))
+    elif pk and request.method == "GET" and (not vigente or documento.versiones.filter(estado="BORRADOR").exists()):
+        raise Http404
+    siguiente = documento.versiones.order_by("-numero").first() if documento else None
+    return render(request, "institucional/normativa_formulario.html", {
+        "form": form, "inicial": inicial, "documento": documento, "version": version, "vigente": vigente,
+        "modo": "editar" if version else "actualizar" if documento else "crear",
+        "numero": version.numero if version else siguiente.numero + 1 if siguiente else 1,
+        "codigo": documento.codigo if documento else services.codigo_referencial_normativa(),
+        "volver": _ruta_normativa(request, documento.pk if documento else None),
     })
 
 
+@errores_normativa
 @acceso_requerido(permisos.puede_publicar_normativa)
 @require_POST
 def documento_publicar(request, version_id):
     version = get_object_or_404(VersionDocumentoNormativo, pk=version_id)
     try:
-        services.publicar_documento(usuario=request.user, version_id=version.pk)
+        services.publicar_documento(usuario=request.user, version_id=version.pk, revision=request.POST.get("revision"))
     except (ValidationError, IntegrityError) as error:
         messages.error(request, " ".join(error.messages) if isinstance(error, ValidationError) else "Otra versión cambió. Actualiza la página.")
     else:
         messages.success(request, "Documento publicado como versión vigente.")
-    return redirect("institucional:documento_detalle", pk=version.documento_id)
+    return redirect(_ruta_normativa(request, version.documento_id))
 
 
-def _descargar(version):
+@errores_normativa
+@acceso_requerido(permisos.puede_gestionar_normativa)
+@require_POST
+def documento_borrador(request, version_id, operacion):
+    version = get_object_or_404(VersionDocumentoNormativo, pk=version_id, estado="BORRADOR")
+    destino = version.documento_id
+    args = dict(usuario=request.user, version_id=version_id, revision=request.POST.get("revision"))
+    try:
+        if operacion == "descartar":
+            if request.POST.get("confirmar") != "si":
+                raise ValidationError("Confirma el descarte del borrador.")
+            services.descartar_documento(**args)
+            if version.numero == 1:
+                destino = None
+            mensaje = "Borrador descartado."
+        else:
+            quitar = request.POST.get("accion") == "quitar"
+            archivo = request.FILES.get("archivo")
+            if not archivo and not quitar:
+                raise ValidationError("Selecciona el PDF que deseas adjuntar.")
+            services.editar_documento(**args, archivo=archivo, quitar_pdf=quitar)
+            mensaje = "PDF retirado del borrador." if quitar else "PDF guardado."
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+    else:
+        messages.success(request, mensaje)
+    return redirect(_ruta_normativa(request, destino))
+
+
+def _descargar(version, *, adjunto=True):
     if not version.archivo:
         raise Http404
     try:
@@ -164,16 +266,19 @@ def _descargar(version):
     except ValidationError:
         archivo.close()
         raise Http404("Archivo no disponible.")
-    respuesta = FileResponse(archivo, as_attachment=True, filename=f"documento-{version.pk}.pdf", content_type="application/pdf")
+    respuesta = FileResponse(archivo, as_attachment=adjunto, filename=f"documento-{version.pk}.pdf", content_type="application/pdf")
     respuesta["X-Content-Type-Options"] = "nosniff"
     return respuesta
 
 
-@never_cache
+@errores_normativa
 @require_GET
-def documento_descargar(request, version_id):
+def documento_descargar(request, version_id, visualizar=False):
     versiones = _normativa_visible(request.user)
-    return _descargar(get_object_or_404(versiones, pk=version_id))
+    respuesta = _descargar(get_object_or_404(versiones, pk=version_id), adjunto=not visualizar)
+    if visualizar:
+        respuesta["Content-Security-Policy"] = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    return respuesta
 
 
 @acceso_requerido(permisos.puede_gestionar_miembros)
@@ -192,14 +297,6 @@ def miembros(request):
             return redirect("institucional:miembros")
     cuentas = Usuario.objects.filter(groups__name=permisos.GRUPO_MIEMBROS)
     return render(request, "institucional/miembros.html", {"form": form, "cuentas": cuentas})
-
-
-def _historial(entidad, versiones):
-    from usuarios.models import Auditoria
-
-    return [{"fecha": registro.fecha, "actor": registro.usuario,
-             "accion": registro.accion.replace("_", " ").capitalize()}
-            for registro in Auditoria.objects.filter(entidad=entidad, entidad_id__in=[v.pk for v in versiones]).select_related("usuario")]
 
 
 def _volver_acta(request, acta_id=None):

@@ -38,7 +38,7 @@
     });
   });
   const filtros = area.querySelector(".filtros-acta");
-  if (filtros) {
+  if (filtros?.elements.desde) {
     const actualizar = () => { filtros.elements.hasta.min = filtros.elements.desde.value; };
     filtros.addEventListener("input", actualizar);
     actualizar();
@@ -53,8 +53,17 @@
   let pendiente = false;
   let enviando = false;
 
+  const normativa = form.hasAttribute("data-normativa");
+  const nombres = normativa ? ["titulo", "fecha_documento", "vigente_desde", "visibilidad"] : ["titulo", "fecha_reunion", "acuerdos"];
+  if (campos.tipo) nombres.push("tipo");
   function actualizar() {
-    const nombres = ["titulo", "fecha_reunion", "acuerdos"];
+    if (normativa) {
+      campos.vigente_desde.min = campos.fecha_documento.value || campos.fecha_documento.min;
+      form.querySelectorAll("[data-error-fecha]").forEach(aviso => {
+        const campo = campos[aviso.dataset.errorFecha];
+        aviso.textContent = campo.value && !campo.validity.valid ? campo.validationMessage : "";
+      });
+    }
     const cambio = nombre => campos[nombre].value.trim() !== (inicial[nombre] || "").replace(/\r\n/g, "\n").trim();
     const contenido = nombres.some(cambio);
     const archivo = Boolean(campos.archivo.files.length);
@@ -62,19 +71,26 @@
     const quitar = Boolean(campos.quitar_pdf?.checked);
     for (const nombre of ["titulo", "acuerdos", "motivo_cambio"]) {
       const campo = campos[nombre];
+      if (!campo) continue;
       campo.setCustomValidity(campo.required && !campo.value.trim() ? "Completa este campo." : "");
     }
-    pendiente = contenido || cambio("motivo_cambio") || archivo || conservar || quitar;
+    const compartido = form.hasAttribute("data-pdf-compartido");
+    const reconfirmar = compartido && cambio("visibilidad") && !archivo && !quitar && !conservar;
+    pendiente = contenido || cambio("motivo_cambio") || archivo || (conservar && !compartido) || quitar;
     const opciones = Number(archivo) + Number(conservar) + Number(quitar);
-    const valido = form.checkValidity() && opciones <= 1;
-    const real = modo !== "corregir" || contenido || archivo;
+    const valido = form.checkValidity() && opciones <= 1 && !reconfirmar;
+    const real = !["corregir", "actualizar"].includes(modo) || contenido || archivo;
     confirmar.disabled = enviando || !valido || !pendiente || !real;
     form.querySelector(".estado-form").textContent = opciones > 1 ? "Elige una sola acción para el PDF."
+      : reconfirmar ? "Confirma el uso del PDF vigente para la nueva visibilidad o selecciona otro archivo."
       : !valido ? "Completa los campos obligatorios y revisa sus valores."
-      : !real ? "Modifica el contenido o adjunta otro PDF para crear la corrección."
+      : !real ? "Modifica el contenido o adjunta otro PDF para guardar la nueva versión."
       : pendiente ? "Hay cambios sin guardar." : "No hay cambios para guardar.";
   }
 
+  if (normativa && campos.conservar_pdf) {
+    campos.visibilidad.addEventListener("change", () => { campos.conservar_pdf.checked = false; });
+  }
   form.addEventListener("input", actualizar);
   form.addEventListener("change", actualizar);
   vigilarPDF(campos.archivo, actualizar);

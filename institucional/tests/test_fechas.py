@@ -31,6 +31,8 @@ class FechasInstitucionalesTest(BaseInstitucionalTest):
         self.assertIn("vigente_desde", self.client.post(url, datos).context["form"].errors)
         self.assertFalse(DocumentoNormativo.objects.exists())
         datos["vigente_desde"] = "2014-01-01"
+        self.assertIn("fecha_documento", self.client.post(url, datos).context["form"].errors)
+        datos["fecha_documento"] = "2014-01-01"
         self.assertEqual(self.client.post(url, datos).status_code, 302)
         version = DocumentoNormativo.objects.get().versiones.get()
         url = reverse("institucional:documento_editar", args=[version.pk])
@@ -41,7 +43,7 @@ class FechasInstitucionalesTest(BaseInstitucionalTest):
                 datos.update(fecha_documento=emision, vigente_desde=vigencia)
                 self.assertIn(campo, self.client.post(url, datos).context["form"].errors)
         version.refresh_from_db()
-        self.assertEqual(version.fecha_documento, date(1992, 5, 1))
+        self.assertEqual(version.fecha_documento, date(2014, 1, 1))
 
     def test_sancion_rechaza_fecha_extrema_sin_crear_eventos(self):
         jugador = self.jugador_aprobado()
