@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block titulo %}Sin acceso — Ayllu Basket{% endblock %}
+
+{% block contenido %}
+<section class="acceso"><div class="wrap">
+  <h1>No tienes acceso a esta sección</h1>
+  <p>Esta pantalla pertenece a otro rol del club. Si crees que deberías poder entrar, consulta con Administración.</p>
+  {% if user.is_authenticated %}
+    <a class="boton" href="{% url 'panel' %}">← Volver a mi panel</a>
+  {% else %}
+    <a class="boton" href="{% url 'login' %}">Iniciar sesión</a>
+  {% endif %}
+</div></section>
+{% endblock %}
