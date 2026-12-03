@@ -41,6 +41,7 @@ from .services import (
     DURACION_MINIMA_ENTRENAMIENTO,     #HU-06
     LARGO_MAXIMO_NOMBRE_ENTRENAMIENTO, #HU-06
     LARGO_MAXIMO_OBJETIVO,             #HU-06
+    LARGO_MINIMO_OBJETIVO,             #HU-06
     es_entrenamiento_antiguo,
     historial_planificacion,           #HU-06
     datos_de_cuidado,
@@ -324,6 +325,7 @@ def _reglas_planificacion():
         "duracion_max": DURACION_MAXIMA_ENTRENAMIENTO,
         "largo_nombre": LARGO_MAXIMO_NOMBRE_ENTRENAMIENTO,
         "largo_objetivo": LARGO_MAXIMO_OBJETIVO,
+        "largo_minimo_objetivo": LARGO_MINIMO_OBJETIVO,
         "tipos_entrenamiento": TIPOS_ENTRENAMIENTO,
         "tipo_otro": TIPO_ENTRENAMIENTO_OTRO,
     }

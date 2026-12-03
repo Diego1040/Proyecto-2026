@@ -69,7 +69,7 @@
         {% endif %}
       </div>
       <label class="campo">Objetivo
-        <textarea name="objetivo" required maxlength="{{ largo_objetivo }}" placeholder="Ej: defensa en zona y transición rápida.">{{ previo.objetivo|default:'' }}</textarea>
+        <textarea name="objetivo" required minlength="{{ largo_minimo_objetivo }}" maxlength="{{ largo_objetivo }}" placeholder="Ej: defensa en zona y transición rápida.">{{ previo.objetivo|default:'' }}</textarea>
       </label>
       <div><button type="submit" class="btn">Planificar</button></div>
     </form>
