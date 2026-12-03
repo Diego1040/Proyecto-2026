@@ -875,6 +875,111 @@ class GestionSolicitudesSprint2Test(TestCase):
         self.assertFalse(Auditoria.objects.filter(accion="SOLICITUD_APROBADA").exists())
 
 
+    def test_rf004_detalle_muestra_un_solo_formulario_de_resolucion(self):
+        self.client.force_login(self.administracion)
+        self.client.post(
+            reverse("solicitud_iniciar_revision", args=[self.solicitud.pk])
+        )
+        respuesta = self.client.get(
+            reverse("solicitud_detalle", args=[self.solicitud.pk])
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(respuesta.context["rechazo_form"].use_required_attribute)
+        self.assertContains(respuesta, 'id="form-resolver-solicitud"')
+        self.assertContains(respuesta, 'name="decision"')
+        self.assertContains(respuesta, 'value="APROBAR"')
+        self.assertContains(respuesta, 'value="RECHAZAR"')
+        self.assertContains(respuesta, 'id="campo-motivo-rechazo"')
+        self.assertContains(respuesta, "Confirmar")
+        self.assertContains(respuesta, reverse("solicitud_resolver", args=[self.solicitud.pk]))
+        self.assertNotContains(respuesta, reverse("solicitud_aprobar", args=[self.solicitud.pk]))
+        self.assertNotContains(respuesta, reverse("solicitud_rechazar", args=[self.solicitud.pk]))
+
+    def test_rf004_resolucion_unificada_rechazo_exige_motivo_y_guarda_trazabilidad(self):
+        self.client.force_login(self.administracion)
+        self.client.post(
+            reverse("solicitud_iniciar_revision", args=[self.solicitud.pk])
+        )
+        ruta = reverse("solicitud_resolver", args=[self.solicitud.pk])
+
+        respuesta_sin_motivo = self.client.post(
+            ruta,
+            {"decision": "RECHAZAR", "motivo": "   "},
+        )
+        self.assertRedirects(
+            respuesta_sin_motivo,
+            reverse("solicitud_detalle", args=[self.solicitud.pk]),
+        )
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudInscripcion.Estado.EN_REVISION)
+        self.assertEqual(self.solicitud.motivo_rechazo, "")
+
+        respuesta_valida = self.client.post(
+            ruta,
+            {"decision": "RECHAZAR", "motivo": "Antecedentes incompletos"},
+        )
+        self.assertRedirects(
+            respuesta_valida,
+            reverse("solicitud_detalle", args=[self.solicitud.pk]),
+        )
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudInscripcion.Estado.RECHAZADA)
+        self.assertEqual(self.solicitud.motivo_rechazo, "Antecedentes incompletos")
+        self.assertEqual(self.solicitud.revisado_por, self.administracion)
+        self.assertIsNotNone(self.solicitud.fecha_revision)
+
+        detalle = self.client.get(reverse("solicitud_detalle", args=[self.solicitud.pk]))
+        self.assertContains(detalle, "Solicitud rechazada")
+        self.assertContains(detalle, "Antecedentes incompletos")
+        self.assertContains(detalle, "Rechazada el")
+
+    def test_rf004_resolucion_unificada_aprobar_activa_jugador_y_muestra_responsable(self):
+        self.client.force_login(self.administracion)
+        self.client.post(
+            reverse("solicitud_iniciar_revision", args=[self.solicitud.pk])
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            respuesta = self.client.post(
+                reverse("solicitud_resolver", args=[self.solicitud.pk]),
+                {"decision": "APROBAR"},
+            )
+
+        self.assertRedirects(
+            respuesta,
+            reverse("solicitud_detalle", args=[self.solicitud.pk]),
+        )
+        self.solicitud.refresh_from_db()
+        self.jugador.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudInscripcion.Estado.APROBADA)
+        self.assertEqual(self.solicitud.revisado_por, self.administracion)
+        self.assertIsNotNone(self.solicitud.fecha_revision)
+        self.assertEqual(self.jugador.estado, Jugador.Estado.ACTIVO)
+
+        detalle = self.client.get(reverse("solicitud_detalle", args=[self.solicitud.pk]))
+        self.assertContains(detalle, "Solicitud aprobada")
+        self.assertContains(detalle, "Aprobada el")
+        self.assertContains(detalle, str(self.administracion))
+
+    def test_rf004_ruta_unificada_exige_csrf(self):
+        from django.test import Client
+
+        marcar_solicitud_en_revision(
+            solicitud=self.solicitud,
+            usuario=self.administracion,
+        )
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.force_login(self.administracion)
+        respuesta = cliente.post(
+            reverse("solicitud_resolver", args=[self.solicitud.pk]),
+            {"decision": "RECHAZAR", "motivo": "Motivo válido"},
+        )
+        self.assertEqual(respuesta.status_code, 403)
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudInscripcion.Estado.EN_REVISION)
+
+
 class CorreoSolicitudRecibidaTest(TestCase):
     """Al enviar la inscripción, el apoderado recibe el aviso de solicitud recibida."""
 

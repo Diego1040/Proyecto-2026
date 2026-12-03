@@ -279,7 +279,7 @@ def solicitud_detalle(request, pk):
         pk=pk,
     )
 
-    rechazo_form = RechazoSolicitudForm()
+    rechazo_form = RechazoSolicitudForm(use_required_attribute=False)
 
     return render(
         request,
@@ -318,10 +318,41 @@ def solicitud_iniciar_revision(request, pk):
 @require_POST
 @user_passes_test(es_administracion, login_url="login",)
 def solicitud_aprobar(request, pk):
+    # Resuelve la solicitud desde el formulario único de RF-004.
+    # La ruta antigua se conserva: POST heredados sin decision siguen aprobando.
+    if request.method != "POST":
+        return redirect("solicitud_detalle", pk=pk)
+
     solicitud = get_object_or_404(
         SolicitudInscripcion,
         pk=pk,
     )
+    decision = (request.POST.get("decision") or "APROBAR").strip().upper()
+
+    if decision == "RECHAZAR":
+        form = RechazoSolicitudForm(request.POST)
+        if not form.is_valid():
+            messages.error(
+                request,
+                "Debe indicar un motivo válido para rechazar la solicitud.",
+            )
+            return redirect("solicitud_detalle", pk=pk)
+
+        try:
+            rechazar_solicitud_inscripcion(
+                solicitud=solicitud,
+                usuario=request.user,
+                motivo=form.cleaned_data["motivo"],
+            )
+        except ValidationError as exc:
+            messages.error(request, " ".join(exc.messages))
+        else:
+            messages.success(request, "Solicitud rechazada.")
+        return redirect("solicitud_detalle", pk=pk)
+
+    if decision != "APROBAR":
+        messages.error(request, "Selecciona si deseas aprobar o rechazar la solicitud.")
+        return redirect("solicitud_detalle", pk=pk)
 
     try:
         aprobar_solicitud_inscripcion(
@@ -330,22 +361,17 @@ def solicitud_aprobar(request, pk):
             request=request,
         )
     except IntegrityError:
-        messages.error(request, "No fue posible preparar la cuenta. Solicita revisión de identidad.")
-    except ValidationError as exc:
         messages.error(
             request,
-            " ".join(exc.messages),
+            "No fue posible preparar la cuenta. Solicita revisión de identidad.",
         )
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
     else:
-        messages.success(
-            request,
-            "Solicitud aprobada correctamente.",
-        )
+        messages.success(request, "Solicitud aprobada correctamente.")
 
-    return redirect(
-        "solicitud_detalle",
-        pk=pk,
-    )
+    return redirect("solicitud_detalle", pk=pk)
+
 
 
 @require_POST
