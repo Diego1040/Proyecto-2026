@@ -838,7 +838,10 @@ def jugadores_que_puede_reportar(usuario):
             .values_list("jugador_id", flat=True)
         )
  
-    return Jugador.objects.filter(pk__in=ids).order_by("nombres", "apellidos")
+    # Solo jugadores aprobados: uno pendiente o rechazado todavía no es del club.
+    return Jugador.objects.filter(
+        pk__in=ids, estado__in=[Jugador.Estado.ACTIVO, Jugador.Estado.INACTIVO],
+    ).order_by("nombres", "apellidos")
  
  
 def puede_revisar_lesiones(usuario):
