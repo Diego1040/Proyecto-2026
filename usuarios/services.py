@@ -333,6 +333,20 @@ def rechazar_solicitud_inscripcion(
     solicitud.full_clean()
     solicitud.save()
 
+    jugador = Jugador.objects.select_for_update().get(pk=solicitud.jugador_id)
+    ultima_solicitud_id = (
+        SolicitudInscripcion.objects.filter(jugador_id=jugador.pk)
+        .order_by("-fecha_solicitud", "-pk")
+        .values_list("pk", flat=True)
+        .first()
+    )
+    if (
+        ultima_solicitud_id == solicitud.pk
+        and jugador.estado == Jugador.Estado.PENDIENTE
+    ):
+        jugador.estado = Jugador.Estado.RECHAZADO
+        jugador.save(update_fields=["estado", "updated_at"])
+
     registrar_auditoria(
         usuario=usuario,
         accion="SOLICITUD_RECHAZADA",
@@ -345,7 +359,6 @@ def rechazar_solicitud_inscripcion(
         },
     )
 
-    jugador = solicitud.jugador
     if calcular_edad(jugador.fecha_nacimiento) >= 18:
         correo = jugador.email
     else:
@@ -598,6 +611,11 @@ def crear_solicitud_inscripcion(
 
     solicitud.full_clean()
     solicitud.save()
+
+    # Una nueva solicitud reabre el estado de un jugador previamente rechazado.
+    if jugador.estado == Jugador.Estado.RECHAZADO:
+        jugador.estado = Jugador.Estado.PENDIENTE
+        jugador.save(update_fields=["estado", "updated_at"])
 
     return solicitud
 

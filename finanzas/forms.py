@@ -12,7 +12,10 @@ from django.db.models import Q
 
 
 class SeleccionJugadorCobranzaForm(forms.Form):
-    jugador = forms.ModelChoiceField(queryset=Jugador.objects.all(), empty_label="Selecciona un jugador")
+    jugador = forms.ModelChoiceField(
+        queryset=Jugador.objects.exclude(estado=Jugador.Estado.RECHAZADO),
+        empty_label="Selecciona un jugador",
+    )
 
 
 class AvisoCobranzaForm(forms.ModelForm):
@@ -137,7 +140,9 @@ class CuotaForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["jugador"].queryset = Jugador.objects.order_by(
+        self.fields["jugador"].queryset = Jugador.objects.exclude(
+            estado=Jugador.Estado.RECHAZADO,
+        ).order_by(
             "apellidos",
             "nombres",
         )

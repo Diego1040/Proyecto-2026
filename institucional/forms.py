@@ -157,10 +157,22 @@ class SancionNuevaForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Incluye jugadores inactivos: un expediente no depende de elegibilidad deportiva.
-        self.fields["jugador"].queryset = Jugador.objects.order_by("apellidos", "nombres")
+        self.fields["jugador"].queryset = Jugador.objects.exclude(
+            estado=Jugador.Estado.RECHAZADO,
+        ).order_by("apellidos", "nombres")
 
 
 class SancionCorreccionForm(SancionNuevaForm):
+    def __init__(self, *args, **kwargs):
+        inicial = kwargs.get("initial") or {}
+        jugador_actual = inicial.get("jugador")
+        super().__init__(*args, **kwargs)
+        if jugador_actual is not None:
+            jugador_id = getattr(jugador_actual, "pk", jugador_actual)
+            self.fields["jugador"].queryset = (
+                self.fields["jugador"].queryset
+                | Jugador.objects.filter(pk=jugador_id)
+            )
     resolucion = forms.CharField(label="Texto de resolución", required=False, widget=forms.Textarea(attrs={"rows": 4}), help_text="Corregir este texto no cambia el estado del expediente. Para cerrarlo, utiliza Resolver expediente.")
     justificacion = forms.CharField(label="Justificación de la corrección", widget=forms.Textarea(attrs={"rows": 3}))
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)

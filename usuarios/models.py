@@ -273,6 +273,7 @@ class Jugador(models.Model):
         PENDIENTE = "PENDIENTE", "Pendiente"
         ACTIVO = "ACTIVO", "Activo"
         INACTIVO = "INACTIVO", "Inactivo"
+        RECHAZADO = "RECHAZADO", "Rechazado"
 
     class Procedencia(models.TextChoices):
         INDEPENDIENTE = "INDEPENDIENTE", "Independiente"
@@ -1128,7 +1129,7 @@ class PeriodoInactividad(models.Model):
             )
 
         if self._state.adding and self.jugador_id:
-            if self.jugador.estado == Jugador.Estado.PENDIENTE:
+            if self.jugador.estado in (Jugador.Estado.PENDIENTE, Jugador.Estado.RECHAZADO):
                 errores["jugador"] = (
                     "Solo se puede registrar inactividad "
                     "para un jugador ya aprobado."

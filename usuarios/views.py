@@ -327,7 +327,7 @@ def solicitud_aprobar(request, pk):
         SolicitudInscripcion,
         pk=pk,
     )
-    decision = (request.POST.get("decision") or "APROBAR").strip().upper()
+    decision = (request.POST.get("decision") or "").strip().upper()
 
     if decision == "RECHAZAR":
         form = RechazoSolicitudForm(request.POST)

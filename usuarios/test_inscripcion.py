@@ -377,7 +377,10 @@ class InscripcionPublicaSprint2Test(TestCase):
         self.assertEqual(solicitud.estado, SolicitudInscripcion.Estado.EN_REVISION)
 
         with self.captureOnCommitCallbacks(execute=True):
-            respuesta = self.client.post(reverse("solicitud_aprobar", args=[solicitud.pk]))
+            respuesta = self.client.post(
+                reverse("solicitud_aprobar", args=[solicitud.pk]),
+                {"decision": "APROBAR"},
+            )
         self.assertRedirects(respuesta, detalle)
         solicitud.refresh_from_db()
         solicitud.jugador.refresh_from_db()
@@ -619,6 +622,7 @@ class GestionSolicitudesSprint2Test(TestCase):
 
         respuesta_aprobacion = self.client.post(
             reverse("solicitud_aprobar", args=[self.solicitud.pk]),
+            {"decision": "APROBAR"},
         )
         self.assertRedirects(
             respuesta_aprobacion,
@@ -688,7 +692,7 @@ class GestionSolicitudesSprint2Test(TestCase):
         )
         self.assertEqual(solicitud.revisado_por, self.administracion)
         self.assertIsNotNone(solicitud.fecha_revision)
-        self.assertEqual(jugador.estado, Jugador.Estado.PENDIENTE)
+        self.assertEqual(jugador.estado, Jugador.Estado.RECHAZADO)
         self.assertIsNone(jugador.usuario_id)
         self.assertIsNone(solicitud.usuario_autorizado_id)
         self.apoderado.refresh_from_db()
@@ -862,12 +866,46 @@ class GestionSolicitudesSprint2Test(TestCase):
         self.assertEqual(SolicitudInscripcion.objects.values().get(pk=self.solicitud.pk), anterior)
         self.assertFalse(Auditoria.objects.filter(accion="SOLICITUD_RECHAZADA").exists())
 
+    def test_rf004_post_sin_decision_no_aprueba(self):
+        self.client.force_login(self.administracion)
+        marcar_solicitud_en_revision(
+            solicitud=self.solicitud,
+            usuario=self.administracion,
+        )
+
+        for nombre_ruta in ("solicitud_resolver", "solicitud_aprobar"):
+            with self.subTest(ruta=nombre_ruta):
+                respuesta = self.client.post(
+                    reverse(nombre_ruta, args=[self.solicitud.pk]),
+                    {},
+                )
+                self.assertRedirects(
+                    respuesta,
+                    reverse("solicitud_detalle", args=[self.solicitud.pk]),
+                )
+
+        self.solicitud.refresh_from_db()
+        self.assertEqual(
+            self.solicitud.estado,
+            SolicitudInscripcion.Estado.EN_REVISION,
+        )
+        self.assertIsNone(self.solicitud.usuario_autorizado_id)
+        self.assertFalse(
+            Auditoria.objects.filter(
+                accion__in=("SOLICITUD_APROBADA", "SOLICITUD_RECHAZADA"),
+                entidad_id=self.solicitud.pk,
+            ).exists()
+        )
+
     def test_conflicto_de_integridad_en_aprobacion_no_deja_resolucion_parcial(self):
         from django.db import IntegrityError
         self.client.force_login(self.administracion)
         marcar_solicitud_en_revision(solicitud=self.solicitud, usuario=self.administracion)
         with patch("usuarios.services.Usuario.objects.create_user", side_effect=IntegrityError("Conflicto controlado")):
-            respuesta = self.client.post(reverse("solicitud_aprobar", args=[self.solicitud.pk]))
+            respuesta = self.client.post(
+                reverse("solicitud_aprobar", args=[self.solicitud.pk]),
+                {"decision": "APROBAR"},
+            )
         self.assertRedirects(respuesta, reverse("solicitud_detalle", args=[self.solicitud.pk]))
         self.solicitud.refresh_from_db()
         self.assertEqual(self.solicitud.estado, SolicitudInscripcion.Estado.EN_REVISION)
