@@ -53,30 +53,33 @@
     <form method="post" class="tarjeta formulario-ayllu form-lesion" novalidate style="padding:20px;margin-top:20px">
       {% csrf_token %}
       <h2 style="margin-top:0">Nuevo reporte</h2>
-      {% if errores %}<div class="aviso" role="alert"><ul>{% for error in errores %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
       <div class="rejilla-form">
         <div class="campo">
           <label for="jugador_id">Jugador</label>
           <select id="jugador_id" name="jugador_id" required>
             {% for j in jugadores %}<option value="{{ j.pk }}"{% if j.pk|stringformat:"s" == datos.jugador_id %} selected{% endif %}>{{ j.nombres }} {{ j.apellidos }}</option>{% endfor %}
           </select>
+          {% for error in errores_campo.jugador_id %}<span class="yerro">{{ error }}</span>{% endfor %}
         </div>
         <div class="campo">
           <label for="tipo">Tipo de reporte</label>
           <select id="tipo" name="tipo" required>
             {% for valor, etiqueta in tipos %}<option value="{{ valor }}"{% if valor == datos.tipo %} selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
           </select>
+          {% for error in errores_campo.tipo %}<span class="yerro">{{ error }}</span>{% endfor %}
         </div>
         <div class="campo">
           <label for="fecha_inicio">Desde</label>
           <input id="fecha_inicio" type="date" name="fecha_inicio" value="{{ datos.fecha_inicio }}" required
                  min="{{ inicio_min|date:'Y-m-d' }}" max="{{ inicio_max|date:'Y-m-d' }}">
           <span class="fecha-texto" data-fecha-de="fecha_inicio"></span>
+          {% for error in errores_campo.fecha_inicio %}<span class="yerro">{{ error }}</span>{% endfor %}
         </div>
         <div class="campo">
           <label for="fecha_fin">Hasta (fecha estimada)</label>
           <input id="fecha_fin" type="date" name="fecha_fin" value="{{ datos.fecha_fin }}">
           <span class="fecha-texto" data-fecha-de="fecha_fin"></span>
+          {% for error in errores_campo.fecha_fin %}<span class="yerro">{{ error }}</span>{% endfor %}
           <span class="ayuda">Obligatorio, salvo en una condición crónica. No puede ser anterior a «Desde» ni más de un año después.</span>
         </div>
       </div>
@@ -91,6 +94,7 @@
               <option value="{{ valor }}"{% if valor == datos.categoria_salud %} selected{% endif %}>{{ etiqueta }}</option>
             {% endfor %}
           </select>
+          {% for error in errores_campo.categoria_salud %}<span class="yerro">{{ error }}</span>{% endfor %}
         </div>
         <div class="campo">
           <label for="subcategoria_salud">Subcategoría</label>
@@ -100,6 +104,7 @@
               <option value="{{ valor }}"{% if valor == datos.subcategoria_salud %} selected{% endif %}>{{ etiqueta }}</option>
             {% endfor %}
           </select>
+          {% for error in errores_campo.subcategoria_salud %}<span class="yerro">{{ error }}</span>{% endfor %}
         </div>
         <div class="campo" id="bloque-temporalidad-reporte">
           <label for="temporalidad_salud">Temporalidad de la lesión</label>
@@ -109,6 +114,7 @@
               <option value="{{ valor }}"{% if valor == datos.temporalidad_salud %} selected{% endif %}>{{ etiqueta }}</option>
             {% endfor %}
           </select>
+          {% for error in errores_campo.temporalidad_salud %}<span class="yerro">{{ error }}</span>{% endfor %}
           <span class="ayuda">Se solicita cuando la categoría es Lesiones deportivas.</span>
         </div>
       </div>
@@ -116,6 +122,7 @@
       <div class="campo">
         <label for="descripcion">Precauciones o consideraciones para la actividad deportiva</label>
         <textarea id="descripcion" name="descripcion" maxlength="500" required placeholder="Ej.: evitar saltos de alto impacto durante el período indicado.">{{ datos.descripcion }}</textarea>
+          {% for error in errores_campo.descripcion %}<span class="yerro">{{ error }}</span>{% endfor %}
         <span class="ayuda">Máximo 500 caracteres. No incluyas diagnósticos, historia clínica ni detalles de tratamientos o terapias. Registra solo lo que el cuerpo técnico necesita para cuidar al jugador.</span>
       </div>
       <button class="boton" type="submit">Enviar reporte</button>

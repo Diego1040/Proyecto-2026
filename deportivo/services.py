@@ -564,37 +564,47 @@ def entradas_calendario(usuario, *, categoria, desde, puede_publicar):
         fila["tipo"], fila["actividad"].pk,
     ))
 
-def validar_evento(*, usuario, tipo, titulo, categoria, categoria_pedida, fecha, hora, lugar):
-    """Devuelve la lista de errores del formulario de evento (vacía = OK)."""
+def validar_evento(*, usuario, tipo, titulo, categoria, categoria_pedida, fecha, hora, lugar, por_campo=None):
+    """
+    Devuelve la lista de errores del formulario de evento (vacía = OK).
+
+    por_campo: diccionario opcional que se llena con los errores de cada campo,
+    para mostrarlos debajo del campo en el formulario (igual que la planificación).
+    """
     errores = []
 
+    def agregar(campo, mensaje):
+        errores.append(mensaje)
+        if por_campo is not None:
+            por_campo.setdefault(campo, []).append(mensaje)
+
     if tipo not in Evento.Tipo.values:
-        errores.append("Selecciona un tipo de evento válido.")
+        agregar("tipo", "Selecciona un tipo de evento válido.")
     if not titulo:
-        errores.append("El título es obligatorio.")
+        agregar("titulo", "El título es obligatorio.")
     elif len(titulo) > 150:
-        errores.append("El título puede tener como máximo 150 caracteres.")
+        agregar("titulo", "El título puede tener como máximo 150 caracteres.")
     if not fecha:
-        errores.append("La fecha es obligatoria.")
+        agregar("fecha", "La fecha es obligatoria.")
     elif fecha < timezone.localdate():
-        errores.append("No se pueden publicar eventos en fechas pasadas.")
+        agregar("fecha", "No se pueden publicar eventos en fechas pasadas.")
     elif fecha > timezone.localdate() + timedelta(days=365):
-        errores.append("El evento puede publicarse como máximo con un año de anticipación.")
+        agregar("fecha", "El evento puede publicarse como máximo con un año de anticipación.")
     if not hora:
-        errores.append("La hora es obligatoria.")
+        agregar("hora", "La hora es obligatoria.")
     elif fecha == timezone.localdate() and hora <= timezone.localtime().time().replace(second=0, microsecond=0):
-        errores.append("Esa hora de hoy ya pasó. Elige una hora posterior.")
+        agregar("hora", "Esa hora de hoy ya pasó. Elige una hora posterior.")
     if not lugar:
-        errores.append("El lugar es obligatorio.")
+        agregar("lugar_tipo", "El lugar es obligatorio.")
     elif len(lugar) > 200:
-        errores.append("El lugar puede tener como máximo 200 caracteres.")
+        agregar("lugar_tipo", "El lugar puede tener como máximo 200 caracteres.")
 
     # Pidió una categoría pero no es una de las suyas
     if categoria_pedida and categoria is None:
-        errores.append("No puedes publicar eventos para esa categoría.")
-    # Solo Administración publica eventos para todo el club
+        agregar("categoria_id", "No puedes publicar eventos para esa categoría.")
+    # Solo Administración publica eventos para todo el club (sin categoría)
     if not categoria_pedida and not es_administracion(usuario):
-        errores.append("Solo Administración puede publicar eventos para todo el club.")
+        agregar("categoria_id", "Elige la categoría del evento.")
 
     return errores
 
@@ -720,28 +730,35 @@ LARGO_MAXIMO_OBSERVACIONES = 500
 
 @transaction.atomic
 def crear_nomina(*, usuario, categoria, titulo, fecha, lugar="", evento=None, jugador_ids=(), observaciones=""):
-    """Valida y guarda la nómina con sus jugadores. Lanza ValidationError con la lista de errores."""
-    errores = []
+    """
+    Valida y guarda la nómina con sus jugadores.
+    Lanza ValidationError con los errores por campo (titulo, fecha, lugar_tipo,
+    observaciones, jugadores); "categoria" y "evento" no tienen campo propio.
+    """
+    errores = {}
+
+    def agregar(campo, mensaje):
+        errores.setdefault(campo, []).append(mensaje)
     hoy = timezone.localdate()
 
     if categoria is None:
-        errores.append("Selecciona una categoría válida.")
+        agregar("categoria", "Selecciona una categoría válida.")
     if not titulo:
-        errores.append("Escribe el partido o rival de la nómina.")
+        agregar("titulo", "Escribe el partido o rival de la nómina.")
     elif len(titulo) > LARGO_MAXIMO_TITULO:
-        errores.append(f"El partido o rival puede tener como máximo {LARGO_MAXIMO_TITULO} caracteres.")
+        agregar("titulo", f"El partido o rival puede tener como máximo {LARGO_MAXIMO_TITULO} caracteres.")
     if len(lugar) > LARGO_MAXIMO_LUGAR:
-        errores.append(f"El lugar puede tener como máximo {LARGO_MAXIMO_LUGAR} caracteres.")
+        agregar("lugar_tipo", f"El lugar puede tener como máximo {LARGO_MAXIMO_LUGAR} caracteres.")
     if len(observaciones) > LARGO_MAXIMO_OBSERVACIONES:
-        errores.append(f"Las observaciones pueden tener como máximo {LARGO_MAXIMO_OBSERVACIONES} caracteres.")
+        agregar("observaciones", f"Las observaciones pueden tener como máximo {LARGO_MAXIMO_OBSERVACIONES} caracteres.")
     if not fecha:
-        errores.append("Indica la fecha del partido.")
+        agregar("fecha", "Indica la fecha del partido.")
     elif fecha < hoy:
-        errores.append("No se puede generar una nómina para un partido que ya pasó.")
+        agregar("fecha", "No se puede generar una nómina para un partido que ya pasó.")
     elif fecha > hoy + timedelta(days=365):
-        errores.append("La fecha del partido puede ser como máximo dentro de un año.")
+        agregar("fecha", "La fecha del partido puede ser como máximo dentro de un año.")
     if evento is not None and categoria is not None and evento.categoria_id != categoria.pk:
-        errores.append("El partido elegido no es de esa categoría.")
+        agregar("evento", "El partido elegido no es de esa categoría.")
 
     ids = {int(i) for i in jugador_ids if str(i).isdigit()}
     candidatos = {c["jugador"].pk: c for c in candidatos_nomina(categoria, fecha)} if categoria else {}
@@ -749,31 +766,34 @@ def crear_nomina(*, usuario, categoria, titulo, fecha, lugar="", evento=None, ju
 
     minimo = minimo_jugadores_nomina()
     if not elegidos:
-        errores.append("Selecciona al menos un jugador.")
+        agregar("jugadores", "Selecciona al menos un jugador.")
     elif len(elegidos) < minimo:
-        errores.append(f"La nómina necesita al menos {minimo} jugadores para presentarse al partido.")
+        agregar("jugadores", f"La nómina necesita al menos {minimo} jugadores para presentarse al partido.")
     elif len(elegidos) > MAX_JUGADORES_NOMINA:
-        errores.append(f"La nómina admite como máximo {MAX_JUGADORES_NOMINA} jugadores.")
+        agregar("jugadores", f"La nómina admite como máximo {MAX_JUGADORES_NOMINA} jugadores.")
     if len(elegidos) != len(ids):
-        errores.append("Hay jugadores que no pertenecen a la categoría o no están activos.")
+        agregar("jugadores", "Hay jugadores que no pertenecen a la categoría o no están activos.")
 
     for candidato in elegidos:
         jugador = candidato["jugador"]
 
         if jugador_bloqueado_por_morosidad(jugador):
-            errores.append(
+            agregar(
+                "jugadores",
                 f"{jugador.nombres} {jugador.apellidos} no puede incluirse "
                 "en la nómina porque acumula dos o más mensualidades "
                 "vencidas e impagas."
             )
         for restriccion in candidato["restricciones"]:
             hasta = f" hasta el {restriccion.fecha_fin:%d/%m/%Y}" if restriccion.fecha_fin else ""
-            errores.append(
+            agregar(
+                "jugadores",
                 f"{jugador.nombres} {jugador.apellidos} tiene {restriccion.get_tipo_display().lower()}"
                 f"{hasta}: no puede jugar el {fecha:%d/%m/%Y}."
             )
         if candidato["asistencia_baja"]:
-            errores.append(
+            agregar(
+                "jugadores",
                 f"{jugador.nombres} {jugador.apellidos} tiene {candidato['asistencia']}% de asistencia "
                 f"en los últimos {DIAS_ASISTENCIA_NOMINA} días (mínimo {asistencia_minima_nomina()}%)."
             )
@@ -898,44 +918,48 @@ def crear_reporte_lesion(
     subcategoria_salud="",
     temporalidad_salud="",
 ):
-    errores = []
+    # Errores por campo: se muestran debajo de cada campo del formulario
+    errores = {}
+
+    def agregar(campo, mensaje):
+        errores.setdefault(campo, []).append(mensaje)
 
     if jugador is None or not jugadores_que_puede_reportar(usuario).filter(pk=jugador.pk).exists():
-        errores.append("Selecciona un jugador vinculado a tu cuenta.")
+        agregar("jugador_id", "Selecciona un jugador vinculado a tu cuenta.")
     if tipo not in ReporteLesion.Tipo.values:
-        errores.append("Selecciona el tipo de reporte.")
+        agregar("tipo", "Selecciona el tipo de reporte.")
     if not descripcion:
-        errores.append("Indica las precauciones necesarias para el cuidado deportivo.")
+        agregar("descripcion", "Indica las precauciones necesarias para el cuidado deportivo.")
     elif len(descripcion) > 500:
-        errores.append("La descripción no puede superar los 500 caracteres.")
+        agregar("descripcion", "La descripción no puede superar los 500 caracteres.")
     hoy = timezone.localdate()
     if not fecha_inicio:
-        errores.append("Indica desde qué fecha aplica.")
+        agregar("fecha_inicio", "Indica desde qué fecha aplica.")
     elif fecha_inicio < hoy - timedelta(days=365):
-        errores.append("La fecha de inicio no puede ser de hace más de un año.")
+        agregar("fecha_inicio", "La fecha de inicio no puede ser de hace más de un año.")
     elif fecha_inicio > hoy + timedelta(days=30):
-        errores.append("La fecha de inicio no puede ser de más de 30 días en adelante.")
+        agregar("fecha_inicio", "La fecha de inicio no puede ser de más de 30 días en adelante.")
     elif not fecha_fin and temporalidad_salud != TemporalidadAlertaSalud.CRONICA:
         # Sin fecha de término quedaría vigente para siempre y bloquearía al jugador
         # en las nóminas. Solo una condición CRÓNICA puede no tener término.
-        errores.append("Indica hasta cuándo aplica (fecha estimada de término). Solo una condición crónica puede quedar sin término.")
+        agregar("fecha_fin", "Indica hasta cuándo aplica (fecha estimada de término). Solo una condición crónica puede quedar sin término.")
     elif fecha_fin and fecha_fin < fecha_inicio:
-        errores.append("La fecha de término no puede ser anterior a la de inicio.")
+        agregar("fecha_fin", "La fecha de término no puede ser anterior a la de inicio.")
     elif fecha_fin and fecha_fin > fecha_inicio + timedelta(days=365):
-        errores.append("La fecha de término no puede ser más de un año después del inicio.")
+        agregar("fecha_fin", "La fecha de término no puede ser más de un año después del inicio.")
 
     if categoria_salud not in CategoriaAlertaSalud.values:
-        errores.append("Selecciona una categoría de salud válida.")
+        agregar("categoria_salud", "Selecciona una categoría de salud válida.")
     subcategorias_validas = SUBCATEGORIAS_SALUD_POR_CATEGORIA.get(categoria_salud, ())
     if subcategoria_salud not in SubcategoriaAlertaSalud.values:
-        errores.append("Selecciona una subcategoría.")
+        agregar("subcategoria_salud", "Selecciona una subcategoría.")
     elif categoria_salud in CategoriaAlertaSalud.values and subcategoria_salud not in subcategorias_validas:
-        errores.append("La subcategoría no corresponde a la categoría seleccionada.")
+        agregar("subcategoria_salud", "La subcategoría no corresponde a la categoría seleccionada.")
     if categoria_salud == CategoriaAlertaSalud.LESIONES:
         if temporalidad_salud not in TemporalidadAlertaSalud.values:
-            errores.append("Indica si la lesión es aguda, crónica o recurrente.")
+            agregar("temporalidad_salud", "Indica si la lesión es aguda, crónica o recurrente.")
     elif temporalidad_salud:
-        errores.append("La temporalidad solo se utiliza para lesiones deportivas.")
+        agregar("temporalidad_salud", "La temporalidad solo se utiliza para lesiones deportivas.")
 
     if errores:
         raise ValidationError(errores)

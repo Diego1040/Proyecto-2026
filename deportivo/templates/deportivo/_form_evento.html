@@ -1,10 +1,4 @@
 {# Formulario de evento (publicar o editar). Requiere: valores, tipos, categorias_publicar, es_admin, lugares, lugar_otro, hoy, fecha_maxima. #}
-{% if errores %}
-  <div class="aviso error" role="alert" style="margin-bottom:16px">
-    <p style="margin:0 0 6px"><b>Revisa estos datos:</b></p>
-    <ul style="margin:0;padding-left:20px">{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul>
-  </div>
-{% endif %}
 <p class="texto-secundario" style="margin:0 0 12px">Los campos marcados con <b>*</b> son obligatorios.</p>
 <div class="rejilla-form">
   <div class="campo">
@@ -14,6 +8,7 @@
         <option value="{{ valor }}" {% if valores.tipo == valor %}selected{% endif %}>{{ etiqueta }}</option>
       {% endfor %}
     </select>
+    {% for error in errores_campo.tipo %}<span class="yerro">{{ error }}</span>{% endfor %}
   </div>
   <div class="campo">
     <label for="categoria_id">Categoría *</label>
@@ -23,10 +18,12 @@
         <option value="{{ categoria.pk }}" {% if valores.categoria_id == categoria.pk|stringformat:"s" %}selected{% endif %}>{{ categoria }}</option>
       {% endfor %}
     </select>
+    {% for error in errores_campo.categoria_id %}<span class="yerro">{{ error }}</span>{% endfor %}
   </div>
   <div class="campo">
     <label for="titulo">Título *</label>
     <input id="titulo" type="text" name="titulo" maxlength="150" placeholder="Ayllu vs. Arica Basket" value="{{ valores.titulo|default:'' }}" required>
+    {% for error in errores_campo.titulo %}<span class="yerro">{{ error }}</span>{% endfor %}
   </div>
   <div class="campo">
     <label for="lugar-tipo">Lugar *</label>
@@ -37,15 +34,18 @@
     </select>
     <input id="lugar-otro" type="text" name="lugar_otro" maxlength="200" placeholder="Escribe el lugar" aria-label="Escribe el lugar" style="margin-top:8px"
            value="{% if valores.lugar and valores.lugar not in lugares %}{{ valores.lugar }}{% endif %}">
+    {% for error in errores_campo.lugar_tipo %}<span class="yerro">{{ error }}</span>{% endfor %}
   </div>
   <div class="campo">
     <label for="fecha">Fecha *</label>
     <input id="fecha" type="date" name="fecha" min="{{ hoy|date:'Y-m-d' }}" max="{{ fecha_maxima|date:'Y-m-d' }}" value="{{ valores.fecha|default:'' }}" required>
     <span class="fecha-texto" data-fecha-de="fecha"></span>
+    {% for error in errores_campo.fecha %}<span class="yerro">{{ error }}</span>{% endfor %}
   </div>
   <div class="campo">
     <label for="hora">Hora *</label>
     <input id="hora" type="time" name="hora" value="{{ valores.hora|default:'' }}" required>
+    {% for error in errores_campo.hora %}<span class="yerro">{{ error }}</span>{% endfor %}
   </div>
 </div>
 <div class="campo">

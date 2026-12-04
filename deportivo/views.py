@@ -446,15 +446,20 @@ def _leer_evento(request, usuario):
         "hora": _leer_hora(request.POST.get("hora")),
         "lugar": lugar,
     }
+    errores_campo = {}
     errores = validar_evento(
         usuario=usuario,
         categoria=categoria,
         categoria_pedida=categoria_pedida,
+        por_campo=errores_campo,
         **datos,
     )
     if error_lugar:
+        # El error de la lista de lugares reemplaza al genérico "El lugar es obligatorio."
+        errores = [e for e in errores if e not in errores_campo.get("lugar_tipo", [])]
         errores.insert(0, error_lugar)
-    return categoria, datos, request.POST.get("descripcion", "").strip(), errores
+        errores_campo["lugar_tipo"] = [error_lugar]
+    return categoria, datos, request.POST.get("descripcion", "").strip(), errores, errores_campo
 
 
 def _contexto_form_evento(usuario, previo=None, evento=None):
@@ -510,6 +515,7 @@ def calendario(request):
     usuario = request.user
     publicar = puede_publicar_eventos(usuario)
     errores = []
+    errores_campo = {}
     previo = None
 
     # PUBLICAR EVENTO
@@ -518,7 +524,7 @@ def calendario(request):
             messages.error(request, "No tienes permiso para publicar eventos.")
             return redirect("deportivo:calendario")
 
-        categoria, datos, descripcion, errores = _leer_evento(request, usuario)
+        categoria, datos, descripcion, errores, errores_campo = _leer_evento(request, usuario)
         if not errores:
             evento = Evento.objects.create(
                 categoria=categoria,
@@ -536,7 +542,9 @@ def calendario(request):
             messages.success(request, f"Evento \"{evento.titulo}\" publicado.")
             return redirect("deportivo:calendario")
         # Con errores se vuelve a mostrar el formulario con lo que ya se escribió
+        # y cada error debajo de su campo; arriba solo un aviso general
         previo = request.POST
+        messages.error(request, AVISO_REVISAR_CAMPOS)
 
     # CONSULTAR (filtros por categoría, tipo y período; con páginas)
     mis_categorias = categorias_del_usuario(usuario)
@@ -574,6 +582,7 @@ def calendario(request):
         "hay_filtros": bool(filtro or tipo or request.GET.get("desde") or hasta),
         "puede_publicar": publicar,
         "errores": errores,
+        "errores_campo": errores_campo,
         "hoy": hoy,
     }
     if publicar:
@@ -598,10 +607,11 @@ def editar_evento(request, pk):
         return redirect("deportivo:calendario")
     usuario = request.user
     errores = []
+    errores_campo = {}
     previo = None
 
     if request.method == "POST":
-        categoria, datos, descripcion, errores = _leer_evento(request, usuario)
+        categoria, datos, descripcion, errores, errores_campo = _leer_evento(request, usuario)
         if not errores:
             antes = {"titulo": evento.titulo, "fecha": str(evento.fecha), "hora": str(evento.hora), "lugar": evento.lugar}
             for campo, valor in datos.items():
@@ -619,9 +629,10 @@ def editar_evento(request, pk):
             messages.success(request, f"Evento \"{evento.titulo}\" actualizado.")
             return redirect("deportivo:calendario")
         previo = request.POST
+        messages.error(request, AVISO_REVISAR_CAMPOS)
 
     contexto = _contexto_form_evento(usuario, previo=previo, evento=evento)
-    contexto.update({"evento": evento, "errores": errores, "nominas_asociadas": evento.nominas.count() if hasattr(evento, "nominas") else 0})
+    contexto.update({"evento": evento, "errores": errores, "errores_campo": errores_campo, "nominas_asociadas": evento.nominas.count() if hasattr(evento, "nominas") else 0})
     return render(request, "deportivo/editar_evento.html", contexto)
 
 
@@ -751,10 +762,11 @@ def nueva_nomina(request):
         lugar, error_lugar = lugar_desde_seleccion(None, datos.get("lugar") or (evento.lugar if evento else ""))
         error_lugar = None
 
+    errores_campo = {}
     if request.method == "POST":
         try:
             if error_lugar:
-                raise ValidationError(error_lugar)
+                raise ValidationError({"lugar_tipo": [error_lugar]})
             nomina = crear_nomina(
                 usuario=usuario,
                 categoria=categoria,
@@ -766,8 +778,13 @@ def nueva_nomina(request):
                 jugador_ids=request.POST.getlist("jugadores"),
             )
         except ValidationError as error:
-            for mensaje in error.messages:
-                messages.error(request, mensaje)
+            # Cada error se muestra debajo de su campo; arriba solo un aviso general
+            # y los que no tienen campo propio (categoría o partido del calendario).
+            errores_campo = error.message_dict if hasattr(error, "error_dict") else {"__all__": error.messages}
+            messages.error(request, AVISO_REVISAR_CAMPOS)
+            for clave in ("categoria", "evento", "__all__"):
+                for mensaje in errores_campo.get(clave, []):
+                    messages.error(request, mensaje)
         else:
             cantidad = nomina.integrantes.count()
             integrantes = "jugador" if cantidad == 1 else "jugadores"
@@ -797,6 +814,7 @@ def nueva_nomina(request):
         "seccion": "nominas",
         "previo": request.POST if request.method == "POST" else (request.GET if "titulo" in request.GET else None),
         "seleccionados": request.POST.getlist("jugadores") if request.method == "POST" else [],
+        "errores_campo": errores_campo,
     })
 
 
@@ -848,6 +866,7 @@ def mis_lesiones(request):
 
     datos = {"fecha_inicio": timezone.localdate().isoformat()}
     errores = []
+    errores_campo = {}
     if request.method == "POST":
         campos = (
             "jugador_id", "tipo", "categoria_salud", "subcategoria_salud",
@@ -868,7 +887,10 @@ def mis_lesiones(request):
                 fecha_fin=_leer_fecha(datos["fecha_fin"]),
             )
         except ValidationError as error:
+            # Cada error se muestra debajo de su campo; arriba solo un aviso general
             errores = error.messages
+            errores_campo = error.message_dict if hasattr(error, "error_dict") else {}
+            messages.error(request, AVISO_REVISAR_CAMPOS)
         else:
             messages.success(request, "Reporte enviado. El entrenador lo revisará; puedes ver su estado en el historial.")
             return redirect(f"{reverse('deportivo:mis_lesiones')}?vista=historial")
@@ -931,6 +953,7 @@ def mis_lesiones(request):
         "temporalidades_salud": TemporalidadAlertaSalud.choices,
         "datos": datos,
         "errores": errores,
+        "errores_campo": errores_campo,
     })
 
 
