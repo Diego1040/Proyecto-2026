@@ -1,7 +1,7 @@
 (() => {
   const dialogo = document.querySelector("[data-dialogo-confirmar]");
   if (!dialogo) return;
-  const area = document.querySelector(".rf-normativa");
+  const area = document.querySelector(".rf-documental");
   const enviados = new Set();
   let pendiente;
   let autorizado;
@@ -15,7 +15,7 @@
     const operacion = form.elements.accion_pdf?.value;
     const mensajes = {
       quitar: "Se quitará el PDF del borrador. Las versiones publicadas conservarán su archivo.",
-      reutilizar: "Se utilizará el PDF vigente con la visibilidad seleccionada.",
+      reutilizar: form.hasAttribute("data-normativa") ? "Se utilizará el PDF vigente con la visibilidad seleccionada." : "Se utilizará el PDF publicado en la corrección del acta.",
       adjuntar: "Se guardará el PDF seleccionado en el borrador."
     };
     const mensaje = form.dataset.confirmar || mensajes[operacion];

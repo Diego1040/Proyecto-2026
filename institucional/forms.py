@@ -33,7 +33,36 @@ class JustificacionVersionMixin:
         return self.cleaned_data["motivo_cambio"]
 
 
-class VersionDocumentoForm(JustificacionVersionMixin, forms.Form):
+class OpcionesPDFMixin:
+    def configurar_pdf(self, actual, permite_conservar):
+        base = "actual" if actual else "sin_pdf"
+        opciones = [(base, "Conservar PDF actual del borrador" if actual else "Continuar sin PDF")]
+        if permite_conservar:
+            opciones.append(("reutilizar", "Reutilizar PDF de la versión vigente"))
+        opciones.append(("adjuntar", "Reemplazar PDF" if actual else "Adjuntar PDF"))
+        if actual:
+            opciones.append(("quitar", "Quitar PDF del borrador"))
+        self.fields["accion_pdf"].choices = opciones
+        self.initial["accion_pdf"] = base
+        # Admite formularios abiertos antes de la actualización.
+        if self.is_bound and "accion_pdf" not in self.data:
+            self.data = self.data.copy()
+            self.data["accion_pdf"] = ("quitar" if self.data.get("quitar_pdf") else
+                                       "reutilizar" if self.data.get("conservar_pdf") else
+                                       "adjuntar" if self.files.get("archivo") else base)
+
+    def clean(self):
+        datos = super().clean()
+        accion = datos.get("accion_pdf")
+        if (accion == "adjuntar") != bool(datos.get("archivo")) and "archivo" not in self.errors:
+            self.add_error("archivo", "Selecciona un PDF y la opción de adjuntarlo o reemplazarlo.")
+        if (accion == "reutilizar") != bool(datos.get("conservar_pdf")):
+            self.add_error("accion_pdf", "La reutilización del PDF vigente requiere confirmación expresa.")
+        datos["quitar_pdf"] = accion == "quitar"
+        return datos
+
+
+class VersionDocumentoForm(OpcionesPDFMixin, JustificacionVersionMixin, forms.Form):
     titulo = forms.CharField(label="Título", max_length=200)
     visibilidad = forms.ChoiceField(
         choices=VersionDocumentoNormativo.Visibilidad.choices,
@@ -55,33 +84,12 @@ class VersionDocumentoForm(JustificacionVersionMixin, forms.Form):
         self.fields["vigente_desde"].help_text = "Igual o posterior a la emisión. Una fecha futura permite preparar el borrador."
         if not vigente or not vigente.archivo:
             del self.fields["conservar_pdf"]
-        actual = bool(borrador and borrador.archivo)
-        base = "actual" if actual else "sin_pdf"
-        opciones = [(base, "Conservar PDF actual del borrador" if actual else "Continuar sin PDF")]
-        if vigente and vigente.archivo:
-            opciones.append(("reutilizar", "Reutilizar PDF de la versión vigente"))
-        opciones.append(("adjuntar", "Reemplazar PDF" if actual else "Adjuntar PDF"))
-        if actual:
-            opciones.append(("quitar", "Quitar PDF del borrador"))
-        self.fields["accion_pdf"].choices = opciones
-        self.initial["accion_pdf"] = base
+        self.configurar_pdf(bool(borrador and borrador.archivo), bool(vigente and vigente.archivo))
         self.order_fields(["tipo", "titulo", "visibilidad", "fecha_documento", "vigente_desde",
                            "motivo_cambio", "accion_pdf", "archivo", "conservar_pdf"])
-        # Admite formularios abiertos antes de la actualización.
-        if self.is_bound and "accion_pdf" not in self.data:
-            self.data = self.data.copy()
-            self.data["accion_pdf"] = ("quitar" if self.data.get("quitar_pdf") else
-                                       "reutilizar" if self.data.get("conservar_pdf") else
-                                       "adjuntar" if self.files.get("archivo") else base)
 
     def clean(self):
         datos = super().clean()
-        accion = datos.get("accion_pdf")
-        if (accion == "adjuntar") != bool(datos.get("archivo")) and "archivo" not in self.errors:
-            self.add_error("archivo", "Selecciona un PDF y la opción de adjuntarlo o reemplazarlo.")
-        if (accion == "reutilizar") != bool(datos.get("conservar_pdf")):
-            self.add_error("accion_pdf", "Confirma que el PDF vigente es adecuado para la visibilidad seleccionada.")
-        datos["quitar_pdf"] = accion == "quitar"
         validar_fechas_normativa(datos.get("fecha_documento"), datos.get("vigente_desde"))
         return datos
 
@@ -125,15 +133,15 @@ class MiembroForm(forms.Form):
         self.fields["destinatario"].queryset = Usuario.objects.order_by("rut")
 
 
-class VersionActaForm(JustificacionVersionMixin, forms.Form):
+class VersionActaForm(OpcionesPDFMixin, JustificacionVersionMixin, forms.Form):
     fecha_reunion = forms.DateField(label="Fecha de reunión", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     titulo = forms.CharField(label="Título de la reunión", max_length=200)
-    acuerdos = forms.CharField(label="Acuerdos de la reunión", widget=forms.Textarea(attrs={"rows": 5}))
+    acuerdos = forms.CharField(min_length=10, label="Acuerdos de la reunión", widget=forms.Textarea(attrs={"rows": 5}))
     archivo = forms.FileField(label="Documento PDF del acta", required=False, widget=forms.FileInput(attrs={"accept": ".pdf,application/pdf"}),
                               help_text="Opcional para guardar un borrador. Obligatorio para publicar. Hasta 5 MiB y 200 páginas.")
     conservar_pdf = forms.BooleanField(label="Confirmo que el PDF vigente sigue siendo válido para esta corrección", required=False)
-    quitar_pdf = forms.BooleanField(label="Quitar el PDF de este borrador", required=False)
-    motivo_cambio = forms.CharField(label="Justificación de la corrección", required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    accion_pdf = forms.ChoiceField(label="Documento PDF", widget=forms.RadioSelect)
+    motivo_cambio = forms.CharField(label="Justificación de la corrección", min_length=10, required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
     def __init__(self, *args, permite_conservar=False, permite_quitar=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -143,8 +151,8 @@ class VersionActaForm(JustificacionVersionMixin, forms.Form):
         fecha.help_text = f"Entre {INICIO_CLUB:%d/%m/%Y} y {hoy:%d/%m/%Y}, inclusive."
         if not permite_conservar:
             del self.fields["conservar_pdf"]
-        if not permite_quitar:
-            del self.fields["quitar_pdf"]
+        self.configurar_pdf(permite_quitar, permite_conservar)
+        self.order_fields(["titulo", "fecha_reunion", "acuerdos", "motivo_cambio", "accion_pdf", "archivo", "conservar_pdf"])
 
     def clean_fecha_reunion(self):
         fecha = self.cleaned_data["fecha_reunion"]

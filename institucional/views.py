@@ -397,7 +397,7 @@ def acta_version(request, pk=None, version_id=None):
             "mensaje": "Primero termina el borrador existente." if acta.versiones.exists() else "No hay una versión publicada.",
             "volver": _volver_acta(request, pk) if acta.versiones.exists() else _volver_acta(request)})
     referencia = version or vigente
-    inicial = {c: getattr(referencia, c) for c in services.CAMPOS_ACTA} if referencia else {}
+    inicial = {c: getattr(referencia, c) for c in services.CAMPOS_ACTA} if referencia else {"fecha_reunion": timezone.localdate()}
     inicial["motivo_cambio"] = version.motivo_cambio if version else ""
     form = VersionActaForm(request.POST if request.method == "POST" else None, request.FILES or None, initial=inicial,
                            requiere_justificacion=modo == "corregir" or bool(version and version.numero > 1),
@@ -478,11 +478,11 @@ def acta_descartar(request, version_id):
 
 @acceso_requerido(permisos.puede_consultar_actas)
 @require_GET
-def acta_descargar(request, version_id):
+def acta_descargar(request, version_id, adjunto=True):
     versiones = VersionActa.objects.all()
     if not permisos.puede_gestionar_actas(request.user):
         versiones = versiones.filter(estado=VersionActa.Estado.PUBLICADA)
-    return _descargar(get_object_or_404(versiones, pk=version_id))
+    return _descargar(get_object_or_404(versiones, pk=version_id), adjunto=adjunto)
 
 
 @acceso_requerido(permisos.puede_consultar_sanciones)

@@ -3,13 +3,6 @@
   const area = document.querySelector(".rf-actas");
   if (!area) return;
 
-  area.querySelectorAll("form[data-confirmar]").forEach(form => {
-    form.addEventListener("submit", event => {
-      if (area.classList.contains("rf-normativa")) return;
-      if (!window.confirm(form.dataset.confirmar)) event.preventDefault();
-    });
-  });
-
   function vigilarPDF(campo, actualizar) {
     campo.addEventListener("change", async () => {
       const archivo = campo.files[0];
@@ -51,6 +44,9 @@
   const campos = form.elements;
   const modo = form.dataset.modo;
   const confirmar = form.querySelector("[type=submit]");
+  if (location.hash === "#gestion-pdf" && !form.querySelector(".errorlist")) {
+    campos.accion_pdf.value = "adjuntar";
+  }
   let pendiente = false;
   let enviando = false;
 
@@ -63,22 +59,22 @@
       const vigencia = campos.vigente_desde;
       vigencia.setCustomValidity(emision.value && vigencia.value && vigencia.value < emision.value
         ? "La vigencia no puede comenzar antes de la fecha del documento." : "");
-      for (const grupo of form.querySelectorAll("[data-control-pdf]")) {
-        const campo = grupo.querySelector("input");
-        grupo.hidden = grupo.dataset.controlPdf !== campos.accion_pdf.value;
-        campo.disabled = grupo.hidden;
-        campo.required = !grupo.hidden;
-      }
-      form.querySelectorAll("[data-error-fecha]").forEach(aviso => {
-        const campo = campos[aviso.dataset.errorFecha];
-        aviso.textContent = (campo.value || campo.validity.badInput) && !campo.validity.valid ? campo.validationMessage : "";
-      });
     }
+    for (const grupo of form.querySelectorAll("[data-control-pdf]")) {
+      const campo = grupo.querySelector("input");
+      grupo.hidden = grupo.dataset.controlPdf !== campos.accion_pdf.value;
+      campo.disabled = grupo.hidden;
+      campo.required = !grupo.hidden;
+    }
+    form.querySelectorAll("[data-error-fecha]").forEach(aviso => {
+      const campo = campos[aviso.dataset.errorFecha];
+      aviso.textContent = (campo.value || campo.validity.badInput) && !campo.validity.valid ? campo.validationMessage : "";
+    });
     const cambio = nombre => campos[nombre].value.trim() !== (inicial[nombre] || "").replace(/\r\n/g, "\n").trim();
     const contenido = nombres.some(cambio);
     const archivo = Boolean(!campos.archivo.disabled && campos.archivo.files.length);
     const conservar = Boolean(campos.conservar_pdf?.checked && !campos.conservar_pdf.disabled);
-    const quitar = normativa ? campos.accion_pdf.value === "quitar" : Boolean(campos.quitar_pdf?.checked);
+    const quitar = campos.accion_pdf.value === "quitar";
     for (const nombre of ["titulo", "acuerdos", "motivo_cambio"]) {
       const campo = campos[nombre];
       if (!campo) continue;
@@ -88,12 +84,14 @@
     }
     const compartido = form.hasAttribute("data-pdf-compartido");
     const reconfirmar = compartido && cambio("visibilidad") && !archivo && !quitar && !conservar;
-    pendiente = (normativa && ["adjuntar", "reutilizar"].includes(campos.accion_pdf.value)) || contenido || cambio("motivo_cambio") || archivo || (conservar && !compartido) || quitar;
+    pendiente = (["adjuntar", "reutilizar"].includes(campos.accion_pdf.value)) || contenido || cambio("motivo_cambio") || archivo || (conservar && !compartido) || quitar;
     const opciones = Number(archivo) + Number(conservar) + Number(quitar);
     const valido = form.checkValidity() && opciones <= 1 && !reconfirmar;
     const real = !["corregir", "actualizar"].includes(modo) || contenido || archivo;
-    confirmar.disabled = enviando || !valido || !pendiente || !real || (normativa && modo === "editar" && !(contenido || cambio("motivo_cambio") || archivo || quitar || (conservar && !compartido)));
-    form.querySelector(".estado-form").textContent = opciones > 1 ? "Elige una sola acción para el PDF."
+    confirmar.disabled = enviando || !valido || !pendiente || !real || (modo === "editar" && !(contenido || cambio("motivo_cambio") || archivo || quitar || (conservar && !compartido)));
+    const estado = form.querySelector(".estado-form");
+    estado.classList.toggle("advertencia-acta", !normativa && confirmar.disabled && (!valido || !real));
+    estado.textContent = opciones > 1 ? "Elige una sola acción para el PDF."
       : reconfirmar ? "Confirma el uso del PDF vigente para la nueva visibilidad o selecciona otro archivo."
       : !valido ? "Completa los campos obligatorios y revisa sus valores."
       : !real ? "Modifica el contenido o adjunta otro PDF para guardar la nueva versión."

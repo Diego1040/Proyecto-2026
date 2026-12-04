@@ -323,7 +323,10 @@ def _valor_acta(valor):
 
 
 def _contenido_acta(datos):
-    return {campo: _valor_acta(datos[campo]) for campo in (*CAMPOS_ACTA, "motivo_cambio")}
+    contenido = {campo: _valor_acta(datos[campo]) for campo in (*CAMPOS_ACTA, "motivo_cambio")}
+    if len(contenido["acuerdos"]) < 10:
+        raise ValidationError({"acuerdos": "Escribe al menos 10 caracteres en los acuerdos."})
+    return contenido
 
 
 def crear_acta(*, usuario, datos, archivo=None, codigo=None):
@@ -358,8 +361,8 @@ def nueva_version_acta(*, usuario, acta_id, datos, archivo=None, conservar_pdf=F
         if origen_id is not None and str(anterior.pk) != str(origen_id):
             raise ValidationError("Se publicó otra versión mientras preparabas la corrección. Vuelve al acta y revisa la vigente.")
         version = VersionActa(acta_id=acta_id, numero=anterior.numero + 1, creada_por=usuario, **_contenido_acta(datos))
-        if not version.motivo_cambio:
-            raise ValidationError({"motivo_cambio": "Explica por qué se corrige la publicación."})
+        if len(version.motivo_cambio.strip()) < 10:
+            raise ValidationError({"motivo_cambio": "Justifica la corrección con al menos 10 caracteres."})
         if not archivo and not _contenido_distinto(version, anterior):
             raise ValidationError("Modifica el contenido o adjunta otro PDF. La justificación por sí sola no cambia el acta.")
         if conservar_pdf:
@@ -394,8 +397,8 @@ def editar_acta(*, usuario, version_id, datos=None, archivo=None, quitar_pdf=Fal
                 if valor != _valor_acta(getattr(version, campo)):
                     setattr(version, campo, valor)
                     modificados.append(campo)
-        if version.numero > 1 and not version.motivo_cambio.strip():
-            raise ValidationError({"motivo_cambio": "Explica por qué se corrige la publicación."})
+        if version.numero > 1 and len(version.motivo_cambio.strip()) < 10:
+            raise ValidationError({"motivo_cambio": "Justifica la corrección con al menos 10 caracteres."})
         if sum(map(bool, (archivo, quitar_pdf, conservar_pdf))) > 1:
             raise ValidationError("Elige una sola acción para el PDF.")
         if quitar_pdf and anterior:
@@ -416,11 +419,15 @@ def editar_acta(*, usuario, version_id, datos=None, archivo=None, quitar_pdf=Fal
 
 
 def validar_publicacion_acta(version):
-    verificar_adjunto(version, obligatorio=True)
+    if len(version.acuerdos.strip()) < 10:
+        raise ValidationError({"acuerdos": "Escribe al menos 10 caracteres en los acuerdos."})
+    if not version.archivo:
+        raise ValidationError("Debes adjuntar un PDF antes de publicar")
+    verificar_adjunto(version)
     if version.numero > 1:
         anterior = _vigente(version.acta_id)
-        if not version.motivo_cambio.strip():
-            raise ValidationError("La corrección requiere justificación.")
+        if len(version.motivo_cambio.strip()) < 10:
+            raise ValidationError("Justifica la corrección con al menos 10 caracteres.")
         if anterior and not _contenido_distinto(version, anterior) and anterior.archivo.name == version.archivo.name:
             raise ValidationError("La corrección requiere un cambio de contenido o el reemplazo del PDF.")
 
