@@ -564,7 +564,7 @@
 
     <div class="tarjeta grupos-jugadores" id="lista-pagos">
       {% for grupo in pagina_jugadores %}
-        <details class="grupo-jugador">
+        <details class="grupo-jugador"{% if abrir_jugador == grupo.jugador.pk %} open{% endif %}>
           <summary class="grupo-jugador__resumen">
             <span class="ini" aria-hidden="true">{{ grupo.jugador.nombres|first }}{{ grupo.jugador.apellidos|first }}</span>
             <span class="grupo-jugador__nombre">
@@ -586,7 +586,7 @@
 
           <div class="grupo-jugador__detalle">
             {% for cuota in grupo.cuotas %}
-              <article class="cuota-detalle">
+              <article class="cuota-detalle" id="cuota-{{ cuota.pk }}">
                 <div class="cuota-detalle__cabecera">
                   <strong>Mensualidad · {{ cuota.periodo|date:"F Y" }}</strong>
                   {% if cuota.estado_visual == "VENCIDA" %}
@@ -632,20 +632,26 @@
                 {% endwith %}
 
                 {% if cuota.estado == "PENDIENTE" and not cuota.tiene_pago_iniciado %}
-                  <form method="post" action="{% url 'finanzas:registrar_pago_manual' cuota.pk %}" class="form-pago oculto" id="f{{ cuota.pk }}">
+                  <form method="post" action="{% url 'finanzas:registrar_pago_manual' cuota.pk %}" class="form-pago{% if abrir_cuota != cuota.pk %} oculto{% endif %}" id="f{{ cuota.pk }}" data-pago-manual novalidate>
                     {% csrf_token %}
+                    {# Al volver se conservan los filtros y la página del listado #}
+                    <input type="hidden" name="volver_buscar" value="{{ filtro_buscar }}">
+                    <input type="hidden" name="volver_estado" value="{{ filtro_estado }}">
+                    <input type="hidden" name="volver_periodo" value="{{ filtro_periodo }}">
+                    <input type="hidden" name="volver_page" value="{{ pagina_actual }}">
                     <label class="campo">
                       Medio de pago
-                      <select name="medio_pago" required>
-                        <option value="EFECTIVO">Efectivo</option>
-                        <option value="TRANSFERENCIA">Transferencia</option>
-                        <option value="POS">Débito / POS</option>
-                        <option value="OTRO">Otro autorizado</option>
+                      <select name="medio_pago">
+                        {% for valor, etiqueta in medios_pago_manual %}
+                          <option value="{{ valor }}"{% if abrir_cuota == cuota.pk and medio_previo == valor %} selected{% endif %}>{{ etiqueta }}</option>
+                        {% endfor %}
                       </select>
                     </label>
                     <label class="campo">
-                      Referencia del comprobante
-                      <input type="text" name="referencia" maxlength="100" placeholder="Número de comprobante (obligatorio en transferencias)">
+                      <span data-etiqueta-referencia>Referencia del comprobante (opcional)</span>
+                      <input type="text" name="referencia" maxlength="100" placeholder="Número de comprobante"
+                             value="{% if abrir_cuota == cuota.pk %}{{ referencia_previa }}{% endif %}">
+                      <span class="yerro" data-error-referencia role="alert"></span>
                     </label>
                     <button type="submit" class="btn chico">Confirmar pago</button>
                   </form>
@@ -697,6 +703,36 @@
   </section>
 </div></main>
 <script>
+// Pago manual: en una transferencia el número es obligatorio y se avisa junto
+// al campo antes de enviar (el servidor también lo valida). Se envía una sola vez.
+document.querySelectorAll("form[data-pago-manual]").forEach(form => {
+  const medio = form.elements.medio_pago;
+  const referencia = form.elements.referencia;
+  const etiqueta = form.querySelector("[data-etiqueta-referencia]");
+  const error = form.querySelector("[data-error-referencia]");
+  let enviando = false;
+  function actualizar() {
+    const transferencia = medio.value === "TRANSFERENCIA";
+    etiqueta.textContent = transferencia ? "Número de transferencia (obligatorio)" : "Referencia del comprobante (opcional)";
+    referencia.placeholder = transferencia ? "Ej.: 123456789" : "Número de comprobante";
+    if (!transferencia || referencia.value.trim()) error.textContent = "";
+  }
+  medio.addEventListener("change", actualizar);
+  referencia.addEventListener("input", actualizar);
+  form.addEventListener("submit", event => {
+    if (medio.value === "TRANSFERENCIA" && !referencia.value.trim()) {
+      event.preventDefault();
+      error.textContent = "Indica el número de la transferencia.";
+      referencia.focus();
+      return;
+    }
+    if (enviando) { event.preventDefault(); return; }
+    enviando = true;
+  });
+  window.addEventListener("pageshow", () => { enviando = false; });
+  actualizar();
+});
+
 const listaPagos = document.getElementById("lista-pagos");
 if (listaPagos) {
   listaPagos.addEventListener("click", event => {
