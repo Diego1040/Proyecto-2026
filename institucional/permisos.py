@@ -50,13 +50,13 @@ def es_miembro_autorizado(usuario):
     identidad_apoderado = apoderado is not None and normalizar_rut(apoderado.rut) == normalizar_rut(usuario.rut)
     vinculos = ApoderadoJugador.objects.filter(
         apoderado__usuario_id=usuario.pk, activo=True, puede_gestionar=True,
-    ).exclude(jugador__estado=Jugador.Estado.PENDIENTE)
+    ).exclude(jugador__estado__in=(Jugador.Estado.PENDIENTE, Jugador.Estado.RECHAZADO))
     # La inscripción pública no crea ni vincula cuentas. Una credencial habilitada
     # y un perfil no pendiente del mismo RUT acreditan la vinculación administrativa,
     # también para históricos de HU19 sin SolicitudInscripcion. La mera fecha de
     # activación, sin rol ni perfil legítimo, no es suficiente.
     if usuario.has_usable_password() and (
-        (identidad_jugador and jugador.estado != Jugador.Estado.PENDIENTE)
+        (identidad_jugador and jugador.estado not in (Jugador.Estado.PENDIENTE, Jugador.Estado.RECHAZADO))
         or (identidad_apoderado and vinculos.exists())
     ):
         return True
@@ -78,7 +78,10 @@ def es_miembro_autorizado(usuario):
         return False
     # La autorización manual no convierte una inscripción pendiente en aprobada
     # ni restaura un vínculo de representación revocado.
-    if Jugador.objects.filter(usuario=usuario, estado=Jugador.Estado.PENDIENTE).exists():
+    if Jugador.objects.filter(
+        usuario=usuario,
+        estado__in=(Jugador.Estado.PENDIENTE, Jugador.Estado.RECHAZADO),
+    ).exists():
         return False
     if jugador and not identidad_jugador:
         return False

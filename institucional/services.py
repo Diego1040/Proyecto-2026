@@ -23,6 +23,18 @@ def exigir(condicion):
         raise PermissionDenied
 
 
+MINIMO_TEXTO_DISCIPLINARIO = 10
+
+
+def _validar_texto_sancion(valor, etiqueta, obligatorio=True):
+    texto = (valor or "").strip()
+    if obligatorio and len(texto) < MINIMO_TEXTO_DISCIPLINARIO:
+        raise ValidationError(f"{etiqueta} debe contener al menos {MINIMO_TEXTO_DISCIPLINARIO} caracteres.")
+    if not obligatorio and texto and len(texto) < MINIMO_TEXTO_DISCIPLINARIO:
+        raise ValidationError(f"{etiqueta} debe contener al menos {MINIMO_TEXTO_DISCIPLINARIO} caracteres.")
+    return texto
+
+
 def verificar_adjunto(version, obligatorio=False):
     if not version.archivo:
         if obligatorio:
@@ -453,7 +465,10 @@ def _evento_privado(sancion, usuario, accion, *, antes=None, justificacion=""):
 @transaction.atomic
 def registrar_sancion(*, usuario, jugador, fecha, motivo):
     exigir(puede_registrar_sanciones(usuario))
-    sancion = Sancion(jugador=jugador, fecha=fecha, motivo=motivo.strip(), creada_por=usuario, actualizada_por=usuario)
+    if getattr(jugador, "estado", None) == "RECHAZADO":
+        raise ValidationError("No se puede abrir un expediente para un jugador con inscripción rechazada.")
+    motivo = _validar_texto_sancion(motivo, "El motivo")
+    sancion = Sancion(jugador=jugador, fecha=fecha, motivo=motivo, creada_por=usuario, actualizada_por=usuario)
     sancion.full_clean()
     validar_fecha_registro(sancion.fecha, "fecha")
     sancion.save()
@@ -491,25 +506,27 @@ def _guardar_sancion(sancion, usuario, accion, antes, justificacion=""):
 @transaction.atomic
 def corregir_sancion(*, usuario, sancion_id, revision, jugador, fecha, motivo, resolucion, justificacion):
     exigir(puede_corregir_sanciones(usuario))
-    if not justificacion.strip():
-        raise ValidationError("Toda corrección requiere justificación.")
+    justificacion = _validar_texto_sancion(justificacion, "La justificación")
+    motivo = _validar_texto_sancion(motivo, "El motivo")
+    resolucion = _validar_texto_sancion(resolucion, "La resolución", obligatorio=False)
     sancion = _sancion_actual(sancion_id, revision)
+    if jugador.pk != sancion.jugador_id and getattr(jugador, "estado", None) == "RECHAZADO":
+        raise ValidationError("No se puede asignar un expediente a un jugador con inscripción rechazada.")
     antes = _foto_sancion(sancion)
     sancion.jugador, sancion.fecha = jugador, fecha
-    sancion.motivo, sancion.resolucion = motivo.strip(), resolucion.strip()
-    return _guardar_sancion(sancion, usuario, "CORREGIDA", antes, justificacion.strip())
+    sancion.motivo, sancion.resolucion = motivo, resolucion
+    return _guardar_sancion(sancion, usuario, "CORREGIDA", antes, justificacion)
 
 
 @transaction.atomic
 def resolver_sancion(*, usuario, sancion_id, revision, resolucion):
     exigir(puede_resolver_sanciones(usuario))
-    if not resolucion.strip():
-        raise ValidationError("La resolución es obligatoria.")
+    resolucion = _validar_texto_sancion(resolucion, "La resolución")
     sancion = _sancion_actual(sancion_id, revision)
     if sancion.estado != Sancion.Estado.REGISTRADA:
         raise ValidationError("Sólo se puede resolver un expediente registrado.")
     antes = _foto_sancion(sancion)
-    sancion.estado, sancion.resolucion = Sancion.Estado.RESUELTA, resolucion.strip()
+    sancion.estado, sancion.resolucion = Sancion.Estado.RESUELTA, resolucion
     sancion.resuelta_por, sancion.resuelta_en = usuario, timezone.now()
     return _guardar_sancion(sancion, usuario, "RESUELTA", antes)
 
@@ -517,18 +534,15 @@ def resolver_sancion(*, usuario, sancion_id, revision, resolucion):
 @transaction.atomic
 def anular_sancion(*, usuario, sancion_id, revision, resolucion, justificacion):
     exigir(puede_resolver_sanciones(usuario))
-    if not justificacion.strip() or not resolucion.strip():
-        raise ValidationError("La anulación requiere justificación y resolución.")
+    justificacion = _validar_texto_sancion(justificacion, "La justificación")
+    resolucion = _validar_texto_sancion(resolucion, "La resolución")
     sancion = _sancion_actual(sancion_id, revision)
     antes = _foto_sancion(sancion)
-    sancion.estado, sancion.resolucion = Sancion.Estado.ANULADA, resolucion.strip()
+    sancion.estado, sancion.resolucion = Sancion.Estado.ANULADA, resolucion
     sancion.resuelta_por, sancion.resuelta_en = usuario, timezone.now()
-    return _guardar_sancion(sancion, usuario, "ANULADA", antes, justificacion.strip())
+    return _guardar_sancion(sancion, usuario, "ANULADA", antes, justificacion)
 
 
-@transaction.atomic
 def consultar_sancion(*, usuario, sancion_id):
     exigir(puede_consultar_sanciones(usuario))
-    sancion = Sancion.objects.select_related("jugador", "creada_por", "actualizada_por", "resuelta_por").get(pk=sancion_id)
-    _evento_privado(sancion, usuario, "CONSULTADA")
-    return sancion
+    return Sancion.objects.select_related("jugador", "creada_por", "actualizada_por", "resuelta_por").get(pk=sancion_id)

@@ -1,0 +1,710 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}Pagos — Ayllu Basket{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/tesoreria.css' %}">
+<style>
+  .filtros-cuotas { margin: 0 0 16px; }
+  .filtros-cuotas h2 { margin: 0 0 12px; }
+  .filtros-cuotas-campos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+  .filtros-cuotas-campos .campo { display: grid; gap: 6px; }
+  .filtros-cuotas-campos input,
+  .filtros-cuotas-campos select { width: 100%; min-width: 0; }
+  .filtros-cuotas-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .grupos-jugadores { overflow: hidden; }
+  .grupo-jugador { border-bottom: 1px solid var(--borde, #343434); }
+  .grupo-jugador:last-child { border-bottom: 0; }
+  .grupo-jugador > summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    cursor: pointer;
+    list-style: none;
+  }
+  .grupo-jugador > summary::-webkit-details-marker { display: none; }
+  .grupo-jugador > summary:hover { background: rgba(255,255,255,.035); }
+  .grupo-jugador__nombre { flex: 1; min-width: 0; }
+  .grupo-jugador__nombre strong { display: block; }
+  .grupo-jugador__nombre small { display: block; margin-top: 4px; color: var(--texto-secundario, #aaa); }
+  .grupo-jugador__accion { white-space: nowrap; }
+  .grupo-jugador__detalle { padding: 0 16px 16px; }
+  .cuota-detalle { padding: 14px 0; border-top: 1px solid rgba(255,255,255,.12); }
+  .cuota-detalle__cabecera { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .cuota-detalle__datos { color:var(--texto-secundario, #aaa); margin:5px 0 10px; }
+  .cuota-detalle .detalle-movimientos { margin-top:10px; }
+  .grupo-jugador__totales { color:var(--texto-secundario, #aaa); font-size:.9rem; }
+  @media (max-width: 600px) {
+    .grupo-jugador > summary { align-items:flex-start; }
+    .grupo-jugador__accion { font-size:.85rem; }
+  }
+
+
+  /* Controles de detalle: claros, accesibles y adaptables. */
+  .grupo-jugador > summary {
+    display: flex; align-items: center; gap: 14px; min-height: 88px;
+    padding: 17px 20px; cursor: pointer; list-style: none;
+    border-left: 3px solid transparent;
+    transition: background .18s ease, border-color .18s ease;
+  }
+  .grupo-jugador > summary::-webkit-details-marker { display: none; }
+  .grupo-jugador > summary::marker { content: ""; }
+  .grupo-jugador > summary:hover {
+    background: rgba(255,255,255,.045); border-left-color: #e85b2a;
+  }
+  .grupo-jugador > summary:focus-visible {
+    outline: 2px solid #f07845; outline-offset: -3px; border-radius: 8px;
+  }
+  .grupo-jugador__nombre { flex: 1; min-width: 0; display: block; }
+  .grupo-jugador__nombre strong {
+    display: block; color: #fff; font-size: 1rem; line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .grupo-jugador__nombre small {
+    display: block; margin-top: 4px; color: #b8b8b8; line-height: 1.45;
+  }
+  .grupo-jugador__indicadores, .grupo-cuotas__indicadores {
+    display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px;
+  }
+  .grupo-jugador__indicadores span, .grupo-cuotas__indicadores span {
+    display: inline-flex; align-items: center; min-height: 25px; padding: 4px 9px;
+    border: 1px solid rgba(255,255,255,.13); border-radius: 6px;
+    color: #dedede; background: rgba(255,255,255,.045);
+    font-size: .78rem; line-height: 1.25;
+  }
+  .grupo-jugador__indicadores .pendientes, .grupo-cuotas__indicadores .pendientes {
+    border-color: rgba(232,91,42,.35); color: #ffb49a; background: rgba(232,91,42,.12);
+  }
+  .grupo-jugador__toggle, .grupo-cuotas__toggle {
+    display: inline-flex; align-items: center; justify-content: center; gap: 11px;
+    min-width: 158px; min-height: 42px; padding: 9px 13px;
+    border: 1px solid rgba(232,91,42,.65); border-radius: 8px;
+    color: #fff; background: rgba(232,91,42,.16);
+    font-size: .86rem; font-weight: 700; text-align: center; flex-shrink: 0;
+  }
+  .grupo-jugador__toggle .cuando-abierto, .grupo-cuotas__toggle .cuando-abierto { display: none; }
+  .grupo-jugador[open] > summary .grupo-jugador__toggle,
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .grupo-cuotas__toggle {
+    background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.3);
+  }
+  .grupo-jugador[open] > summary .cuando-cerrado,
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .cuando-cerrado { display: none; }
+  .grupo-jugador[open] > summary .cuando-abierto,
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .cuando-abierto { display: inline; }
+  .grupo-jugador__flecha, .grupo-cuotas__flecha {
+    width: 9px; height: 9px; border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg) translateY(-2px); transition: transform .18s ease;
+  }
+  .grupo-jugador[open] > summary .grupo-jugador__flecha,
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .grupo-cuotas__flecha {
+    transform: rotate(225deg) translateY(-1px);
+  }
+  .grupo-jugador__detalle, .grupo-cuotas__contenido {
+    padding: 14px 18px 18px; border-top: 1px solid rgba(255,255,255,.12);
+    background: rgba(255,255,255,.018);
+  }
+  .cuota-detalle, .cuota-individual {
+    margin: 9px 0; padding: 15px; border: 1px solid rgba(255,255,255,.13);
+    border-radius: 10px; background: rgba(255,255,255,.035);
+  }
+  .cuota-detalle:first-child, .cuota-individual:first-child { margin-top: 0; }
+  .cuota-detalle:last-child, .cuota-individual:last-child { margin-bottom: 0; }
+  .cuota-detalle__cabecera, .cuota-individual__cabecera {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+  }
+  .cuota-detalle__cabecera strong, .cuota-individual__cabecera strong { color: #fff; }
+  .cuota-detalle__datos, .cuota-individual__datos {
+    margin: 7px 0 11px; color: #c2c2c2; line-height: 1.5;
+  }
+  .cuota-detalle .btn { margin-top: 2px; }
+  .cuota-detalle .form-pago {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    align-items: end; gap: 12px; margin-top: 13px; padding: 13px;
+    border: 1px solid rgba(232,91,42,.3); border-radius: 9px;
+    background: rgba(0,0,0,.16);
+  }
+  .cuota-detalle .form-pago .campo { display: grid; gap: 6px; }
+  .cuota-detalle .form-pago .btn { justify-self: start; }
+  .cuota-detalle .detalle-movimientos {
+    margin-top: 12px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,.1);
+  }
+  .cuota-detalle .detalle-movimientos summary {
+    display: inline-flex; align-items: center; min-height: 36px;
+    color: #ffc0a8; cursor: pointer; font-weight: 600;
+  }
+  .cuota-detalle .detalle-movimientos summary:focus-visible {
+    outline: 2px solid #f07845; outline-offset: 3px; border-radius: 4px;
+  }
+  .cuota-individual .historial-pagos { margin-top: 12px; }
+  .cuota-individual .pago {
+    margin-top: 9px; padding: 12px; border: 1px solid rgba(255,255,255,.1);
+    border-radius: 8px; background: rgba(0,0,0,.12);
+  }
+  @media (max-width: 640px) {
+    .grupo-jugador > summary, .grupo-cuotas__resumen {
+      align-items: flex-start; padding: 14px 12px; gap: 10px;
+    }
+    .grupo-jugador__toggle, .grupo-cuotas__toggle {
+      min-width: 0; min-height: 40px; padding: 8px 9px; font-size: .78rem; gap: 8px;
+    }
+    .grupo-jugador__indicadores span, .grupo-cuotas__indicadores span { font-size: .73rem; }
+    .grupo-jugador__detalle, .grupo-cuotas__contenido { padding: 10px; }
+    .cuota-detalle, .cuota-individual { padding: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .grupo-jugador > summary, .grupo-cuotas__resumen,
+    .grupo-jugador__flecha, .grupo-cuotas__flecha { transition: none; }
+  }
+
+
+
+  /* AJUSTE DE CONTRASTE PARA EL TEMA CLARO DEL SITIO */
+  .grupo-jugador,
+  .grupo-cuotas,
+  .grupo-jugador__detalle,
+  .grupo-cuotas__contenido {
+    color: #252525;
+  }
+
+  .grupo-jugador > summary,
+  .grupo-cuotas__resumen {
+    color: #252525;
+    background: #ffffff;
+  }
+
+  .grupo-jugador > summary:hover,
+  .grupo-cuotas__resumen:hover {
+    background: #f6f6f6;
+    border-left-color: #bd431b;
+  }
+
+  .grupo-jugador > summary:focus-visible,
+  .grupo-cuotas__resumen:focus-visible {
+    outline-color: #a93614;
+  }
+
+  .grupo-jugador__nombre strong,
+  .grupo-cuotas__nombre strong,
+  .cuota-detalle__cabecera strong,
+  .cuota-individual__cabecera strong {
+    color: #222222;
+  }
+
+  .grupo-jugador__nombre small,
+  .grupo-cuotas__nombre small,
+  .cuota-detalle__datos,
+  .cuota-individual__datos {
+    color: #5f6368;
+  }
+
+  .grupo-jugador__indicadores span,
+  .grupo-cuotas__indicadores span {
+    color: #454545;
+    background: #f4f4f4;
+    border-color: #d7d7d7;
+  }
+
+  .grupo-jugador__indicadores .pendientes,
+  .grupo-cuotas__indicadores .pendientes {
+    color: #842f16;
+    background: #fff0e9;
+    border-color: #e8b49f;
+  }
+
+  .grupo-jugador__toggle,
+  .grupo-cuotas__toggle {
+    color: #ffffff;
+    background: #b9431c;
+    border-color: #a83b18;
+  }
+
+  .grupo-jugador > summary:hover .grupo-jugador__toggle,
+  .grupo-cuotas__resumen:hover .grupo-cuotas__toggle {
+    background: #a83b18;
+  }
+
+  .grupo-jugador[open] > summary .grupo-jugador__toggle,
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .grupo-cuotas__toggle {
+    color: #292929;
+    background: #eeeeee;
+    border-color: #c7c7c7;
+  }
+
+  .grupo-jugador__detalle,
+  .grupo-cuotas__contenido {
+    color: #292929;
+    background: #f7f7f7;
+    border-top-color: #d9d9d9;
+  }
+
+  .cuota-detalle,
+  .cuota-individual {
+    color: #292929;
+    background: #ffffff;
+    border-color: #d8d8d8;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .045);
+  }
+
+  .cuota-detalle .detalle-movimientos {
+    border-top-color: #e1e1e1;
+  }
+
+  .cuota-detalle .detalle-movimientos summary {
+    color: #a83b18;
+  }
+
+  .cuota-detalle .detalle-movimientos summary:focus-visible {
+    outline-color: #a93614;
+  }
+
+  .cuota-individual .pago {
+    color: #292929;
+    background: #f8f8f8;
+    border-color: #e0e0e0;
+  }
+
+  .grupo-jugador__flecha,
+  .grupo-cuotas__flecha {
+    border-color: currentColor;
+  }
+
+  @media (prefers-contrast: more) {
+    .grupo-jugador__toggle,
+    .grupo-cuotas__toggle {
+      border-width: 2px;
+    }
+    .cuota-detalle,
+    .cuota-individual {
+      border-width: 2px;
+    }
+  }
+
+
+
+  /* Últimos movimientos: filas compactas, sin perder la disposición horizontal. */
+  .movimientos-compactos > .pad:first-child {
+    padding-top: 12px;
+    padding-bottom: 10px;
+  }
+  .movimientos-compactos > .pad:first-child h2 {
+    margin: 0;
+  }
+  .movimientos-compactos > .mov {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 31px;
+    padding: 6px 12px;
+    border-top: 1px solid #e5e5e5;
+    line-height: 1.3;
+    background: #fff;
+  }
+  .movimientos-compactos > .mov:nth-child(odd) {
+    background: #fafafa;
+  }
+  .movimientos-compactos > .mov > span {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: #303030;
+    font-size: .86rem;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .movimientos-compactos > .mov > span small {
+    display: inline;
+    margin: 0 0 0 4px;
+    color: #666;
+    font-size: .78rem;
+    white-space: nowrap;
+  }
+  .movimientos-compactos > .mov > small {
+    flex: 0 0 auto;
+    margin-left: auto !important;
+    color: #666;
+    font-size: .75rem;
+    line-height: 1.3;
+    text-align: right;
+    white-space: nowrap;
+  }
+  @media (max-width: 600px) {
+    .movimientos-compactos > .mov {
+      gap: 8px;
+      padding: 7px 9px;
+    }
+    .movimientos-compactos > .mov > span {
+      font-size: .79rem;
+    }
+    .movimientos-compactos > .mov > span small {
+      font-size: .72rem;
+    }
+    .movimientos-compactos > .mov > small {
+      font-size: .68rem;
+    }
+  }
+
+
+  /* DISENO COMPACTO AVISOS Y MONOGRAMAS DE ALUMNOS */
+
+  /* Listado de alumnos: filas más cuidadas y siglas tipo monograma. */
+  .grupos-jugadores {
+    overflow: hidden;
+    border: 1px solid #e4e7ec;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 3px 12px rgba(25, 35, 50, .045);
+  }
+  .grupos-jugadores .grupo-jugador {
+    border-bottom: 1px solid #edf0f3;
+    background: #fff;
+  }
+  .grupos-jugadores .grupo-jugador:last-child {
+    border-bottom: 0;
+  }
+  .grupos-jugadores .grupo-jugador > summary {
+    min-height: 88px;
+    gap: 14px;
+    padding: 15px 18px;
+    border-left: 3px solid transparent;
+    background: #fff;
+    transition: background .16s ease, border-color .16s ease;
+  }
+  .grupos-jugadores .grupo-jugador > summary:hover {
+    border-left-color: #c64b20;
+    background: #fff9f6;
+  }
+  .grupos-jugadores .grupo-jugador > summary:focus-visible {
+    outline: 2px solid #b9471e;
+    outline-offset: -3px;
+  }
+  .grupos-jugadores .grupo-jugador > summary > .ini {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 50px;
+    width: 50px;
+    height: 50px;
+    margin: 0;
+    border: 1px solid #f0c2ae;
+    border-radius: 15px;
+    color: #963b19;
+    background: linear-gradient(145deg, #fff8f4 0%, #ffe6da 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95),
+                0 2px 5px rgba(125, 55, 25, .08);
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: .045em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .grupos-jugadores .grupo-jugador__nombre {
+    min-width: 0;
+  }
+  .grupos-jugadores .grupo-jugador__nombre strong {
+    color: #202733;
+    font-size: .97rem;
+    line-height: 1.35;
+  }
+  .grupos-jugadores .grupo-jugador__nombre small {
+    margin-top: 3px;
+    color: #687385;
+    font-size: .78rem;
+  }
+  .grupos-jugadores .grupo-jugador__indicadores {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .grupos-jugadores .grupo-jugador__indicadores > span {
+    min-height: 24px;
+    padding: 4px 8px;
+    border: 1px solid #e4e7ec;
+    border-radius: 7px;
+    color: #515b6b;
+    background: #f7f8fa;
+    font-size: .74rem;
+    line-height: 1.25;
+  }
+  .grupos-jugadores .grupo-jugador__indicadores > span.pendientes {
+    border-color: #f1c6b2;
+    color: #953d1b;
+    background: #fff3ed;
+  }
+  .grupos-jugadores .grupo-jugador__toggle {
+    min-width: 145px;
+    min-height: 38px;
+    padding: 8px 11px;
+    border: 1px solid #e9b49d;
+    border-radius: 9px;
+    color: #963b19;
+    background: #fff4ee;
+    font-size: .8rem;
+    font-weight: 700;
+  }
+  .grupos-jugadores .grupo-jugador > summary:hover .grupo-jugador__toggle {
+    color: #fff;
+    border-color: #a83b18;
+    background: #a83b18;
+  }
+  .grupos-jugadores .grupo-jugador[open] > summary .grupo-jugador__toggle {
+    color: #47505d;
+    border-color: #d9dee5;
+    background: #f3f5f7;
+  }
+  .grupos-jugadores .grupo-jugador__detalle {
+    border-top: 1px solid #e9edf2;
+    background: #f8f9fb;
+  }
+  @media (max-width: 640px) {
+    .grupos-jugadores .grupo-jugador > summary {
+      min-height: 0;
+      gap: 10px;
+      padding: 13px 11px;
+    }
+    .grupos-jugadores .grupo-jugador > summary > .ini {
+      flex-basis: 42px;
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      font-size: .9rem;
+    }
+    .grupos-jugadores .grupo-jugador__toggle {
+      min-width: 0;
+      min-height: 34px;
+      padding: 7px 8px;
+      font-size: .72rem;
+    }
+    .grupos-jugadores .grupo-jugador__indicadores > span {
+      font-size: .7rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .grupos-jugadores .grupo-jugador > summary {
+      transition: none;
+    }
+  }
+
+</style>
+{% endblock %}
+{% block contenido %}
+<main class="pagina-operativa tesoreria"><div class="wrap">
+  <p class="etiqueta-seccion">Tesorería</p>
+  <section id="pagos">
+    <header class="portada-panel portada-tesoreria">
+      <div>
+        <h1>Pagos de {{ hoy|date:"F Y" }}</h1>
+        <p>Administra las cuotas y registra los pagos presenciales. Los pagos confirmados por Webpay se registran automáticamente.</p>
+        <a class="btn" href="{% url 'finanzas:crear_cuota' %}">Crear cuota</a>
+      </div>
+      <div class="cancha" aria-hidden="true"><i></i></div>
+    </header>
+
+    <div class="resumen">
+      <div class="kpi">
+        <span>Recaudado este mes</span>
+        <b>${{ recaudado_mes|floatformat:"0g" }}</b>
+      </div>
+      <div class="kpi">
+        <span>Cuotas pendientes</span>
+        <b>{{ cuotas_pendientes }}</b>
+      </div>
+      <div class="kpi">
+        <span>Pagadas por Webpay</span>
+        <b>{{ pagos_webpay_mes }}</b>
+      </div>
+      <div class="kpi">
+        <span>Registradas manualmente</span>
+        <b>{{ pagos_manuales_mes }}</b>
+      </div>
+    </div>
+
+    <form class="tarjeta pad filtros-cuotas" method="get" action="{% url 'finanzas:tesoreria' %}#lista-pagos">
+      <h2>Filtrar cuotas</h2>
+      <div class="filtros-cuotas-campos">
+        <label class="campo">
+          Buscar jugador
+          <input type="search" name="buscar" value="{{ filtro_buscar }}" maxlength="100" placeholder="Nombre o apellido">
+        </label>
+        <label class="campo">
+          Estado
+          <select name="estado">
+            <option value="">Todos los estados</option>
+            {% for valor, etiqueta in estados_cuota %}
+              <option value="{{ valor }}" {% if filtro_estado == valor %}selected{% endif %}>{{ etiqueta }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="campo">
+          Período
+          <input type="month" name="periodo" value="{{ filtro_periodo }}">
+        </label>
+      </div>
+      <div class="filtros-cuotas-acciones">
+        <button class="btn chico" type="submit">Aplicar filtros</button>
+        <a class="btn gris chico" href="{% url 'finanzas:tesoreria' %}#lista-pagos">Limpiar</a>
+      </div>
+    </form>
+
+    <div class="tarjeta grupos-jugadores" id="lista-pagos">
+      {% for grupo in pagina_jugadores %}
+        <details class="grupo-jugador">
+          <summary class="grupo-jugador__resumen">
+            <span class="ini" aria-hidden="true">{{ grupo.jugador.nombres|first }}{{ grupo.jugador.apellidos|first }}</span>
+            <span class="grupo-jugador__nombre">
+              <strong>{{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}</strong>
+              <small>{{ grupo.jugador.categoria_actual|default:"Sin categoría" }}</small>
+              <span class="grupo-jugador__indicadores">
+                <span>{{ grupo.cuotas|length }} cuotas registradas</span>
+                <span class="pendientes">{{ grupo.cuotas_pendientes|length }} sin pagar</span>
+                {% if grupo.cuotas_vencidas %}<span class="pendientes">{{ grupo.cuotas_vencidas|length }} vencidas</span>{% endif %}
+                <span>Total pendiente: ${{ grupo.total_pendiente|floatformat:"0g" }}</span>
+              </span>
+            </span>
+            <span class="grupo-jugador__toggle">
+              <span class="cuando-cerrado">Ver cuotas y pagos</span>
+              <span class="cuando-abierto">Ocultar cuotas</span>
+              <span class="grupo-jugador__flecha" aria-hidden="true"></span>
+            </span>
+          </summary>
+
+          <div class="grupo-jugador__detalle">
+            {% for cuota in grupo.cuotas %}
+              <article class="cuota-detalle">
+                <div class="cuota-detalle__cabecera">
+                  <strong>Mensualidad · {{ cuota.periodo|date:"F Y" }}</strong>
+                  {% if cuota.estado_visual == "VENCIDA" %}
+                    <span class="pill no">Vencida</span>
+                  {% elif cuota.estado == "PENDIENTE" %}
+                    <span class="pill esp">Pendiente</span>
+                  {% elif cuota.estado == "PAGADA" %}
+                    <span class="pill ok">Pagada</span>
+                  {% else %}
+                    <span class="pill gris">Anulada</span>
+                  {% endif %}
+                </div>
+                <p class="cuota-detalle__datos">
+                  ${{ cuota.monto|floatformat:"0g" }} · Vence {{ cuota.fecha_vencimiento|date:"d/m/Y" }}
+                </p>
+
+                {% if cuota.estado == "PENDIENTE" %}
+                  {% if cuota.tiene_pago_iniciado %}
+                    <span class="pill esp">Pago por verificar</span>
+                  {% else %}
+                    <button type="button" class="btn chico" data-reg="{{ cuota.pk }}">Registrar pago</button>
+                  {% endif %}
+                {% endif %}
+
+                {% with movimientos=cuota.pagos.all %}
+                  {% if movimientos %}
+                    <details class="detalle-movimientos">
+                      <summary>Historial de movimientos</summary>
+                      {% for pago in movimientos %}
+                        <dl class="datos-perfil">
+                          <dt>Folio interno</dt><dd>{{ pago.orden_compra }}</dd>
+                          <dt>Medio de pago</dt><dd>{{ pago.get_medio_pago_display }}</dd>
+                          <dt>Estado</dt><dd>{{ pago.get_estado_display }}</dd>
+                          <dt>Monto</dt><dd>${{ pago.monto|floatformat:"0g" }}</dd>
+                          {% if pago.fecha_transaccion %}<dt>Fecha de transacción</dt><dd>{{ pago.fecha_transaccion|date:"d/m/Y H:i" }}</dd>{% endif %}
+                          {% if pago.referencia %}<dt>Referencia</dt><dd>{{ pago.referencia }}</dd>{% endif %}
+                          {% if pago.detalle_tarjeta %}<dt>Tipo de pago</dt><dd>{{ pago.detalle_tarjeta }}</dd>{% endif %}
+                          {% if pago.codigo_autorizacion %}<dt>Código de autorización</dt><dd>{{ pago.codigo_autorizacion }}</dd>{% endif %}
+                        </dl>
+                      {% endfor %}
+                    </details>
+                  {% endif %}
+                {% endwith %}
+
+                {% if cuota.estado == "PENDIENTE" and not cuota.tiene_pago_iniciado %}
+                  <form method="post" action="{% url 'finanzas:registrar_pago_manual' cuota.pk %}" class="form-pago oculto" id="f{{ cuota.pk }}">
+                    {% csrf_token %}
+                    <label class="campo">
+                      Medio de pago
+                      <select name="medio_pago" required>
+                        <option value="EFECTIVO">Efectivo</option>
+                        <option value="TRANSFERENCIA">Transferencia</option>
+                        <option value="POS">Débito / POS</option>
+                        <option value="OTRO">Otro autorizado</option>
+                      </select>
+                    </label>
+                    <label class="campo">
+                      Referencia del comprobante
+                      <input type="text" name="referencia" maxlength="100" placeholder="Número de comprobante (opcional)">
+                    </label>
+                    <button type="submit" class="btn chico">Confirmar pago</button>
+                  </form>
+                {% endif %}
+              </article>
+            {% endfor %}
+          </div>
+        </details>
+      {% empty %}
+        <div class="pad">
+          {% if filtros_activos %}
+            <h2>No hay cuotas que coincidan con los filtros</h2>
+            <p class="sub">Prueba con otro jugador, estado o período, o limpia los filtros.</p>
+          {% else %}
+            <h2>No hay cuotas registradas</h2>
+            <p class="sub">Crea la primera cuota para comenzar a administrar los pagos.</p>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if pagina_jugadores.has_other_pages %}
+      <nav class="acc" style="margin-top:16px" aria-label="Paginación de alumnos">
+        {% if pagina_jugadores.has_previous %}
+          <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ pagina_jugadores.previous_page_number }}#lista-pagos">Anterior</a>
+        {% endif %}
+        <span>Página {{ pagina_jugadores.number }} de {{ pagina_jugadores.paginator.num_pages }}</span>
+        {% if pagina_jugadores.has_next %}
+          <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ pagina_jugadores.next_page_number }}#lista-pagos">Siguiente</a>
+        {% endif %}
+      </nav>
+    {% endif %}
+
+    <div class="tarjeta movimientos-compactos" style="margin-top:24px">
+      <div class="pad"><h2>Últimos movimientos</h2></div>
+      {% for pago in ultimos_pagos %}
+        <div class="mov">
+          <span>
+            {{ pago.cuota.jugador.nombres }} {{ pago.cuota.jugador.apellidos }}
+            · ${{ pago.monto|floatformat:"0g" }} · {{ pago.get_medio_pago_display }}
+            <small>{{ pago.get_estado_display }}</small>
+          </span>
+          <small style="margin-left:auto">{{ pago.creado_en|date:"d/m/Y H:i" }}</small>
+        </div>
+      {% empty %}
+        <div class="pad"><p class="sub">Todavía no hay movimientos registrados.</p></div>
+      {% endfor %}
+    </div>
+  </section>
+</div></main>
+<script>
+const listaPagos = document.getElementById("lista-pagos");
+if (listaPagos) {
+  listaPagos.addEventListener("click", event => {
+    const boton = event.target.closest("[data-reg]");
+    if (!boton) return;
+    const formulario = document.getElementById("f" + boton.dataset.reg);
+    if (formulario) formulario.classList.toggle("oculto");
+  });
+}
+</script>
+{% endblock %}

@@ -64,6 +64,7 @@ urlpatterns = [
     path("gestion/solicitudes/", views.solicitudes_administracion, name="solicitudes_administracion"),
     path("gestion/solicitudes/<int:pk>/", views.solicitud_detalle, name="solicitud_detalle"),
     path("gestion/solicitudes/<int:pk>/revision/", views.solicitud_iniciar_revision, name="solicitud_iniciar_revision"),
+    path("gestion/solicitudes/<int:pk>/resolver/", views.solicitud_aprobar, name="solicitud_resolver"),
     path("gestion/solicitudes/<int:pk>/aprobar/", views.solicitud_aprobar, name="solicitud_aprobar"),
     path("gestion/solicitudes/<int:pk>/rechazar/", views.solicitud_rechazar, name="solicitud_rechazar"),
 ]

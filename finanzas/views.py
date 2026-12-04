@@ -68,6 +68,75 @@ from .services import (
 logger = logging.getLogger(__name__)
 
 
+def _agrupar_cuotas_por_jugador(cuotas, fecha=None):
+    """Agrupa cuotas por jugador y calcula su estado visual sin modificar la BD."""
+    if fecha is None:
+        fecha = timezone.localdate()
+
+    grupos = {}
+    for cuota in cuotas:
+        cuota.esta_vencida = (
+            cuota.estado == Cuota.Estado.PENDIENTE
+            and cuota.fecha_vencimiento < fecha
+        )
+        cuota.estado_visual = (
+            "VENCIDA" if cuota.esta_vencida else cuota.estado
+        )
+        cuota.estado_visual_display = (
+            "Vencida" if cuota.esta_vencida else cuota.get_estado_display()
+        )
+
+        grupo = grupos.get(cuota.jugador_id)
+        if grupo is None:
+            grupo = {
+                "jugador": cuota.jugador,
+                "cuotas": [],
+                "cuotas_pendientes": [],
+                "cuotas_vencidas": [],
+                "cuotas_por_vencer": [],
+                "total_pendiente": Decimal("0"),
+                "total_vencido": Decimal("0"),
+                "total_pendiente_por_vencer": Decimal("0"),
+            }
+            grupos[cuota.jugador_id] = grupo
+
+        grupo["cuotas"].append(cuota)
+        if cuota.estado == Cuota.Estado.PENDIENTE:
+            grupo["cuotas_pendientes"].append(cuota)
+            grupo["total_pendiente"] += cuota.monto
+            if cuota.esta_vencida:
+                grupo["cuotas_vencidas"].append(cuota)
+                grupo["total_vencido"] += cuota.monto
+            else:
+                grupo["cuotas_por_vencer"].append(cuota)
+                grupo["total_pendiente_por_vencer"] += cuota.monto
+
+    def prioridad(cuota):
+        if cuota.estado_visual == "VENCIDA":
+            return 0
+        if cuota.estado_visual == Cuota.Estado.PENDIENTE:
+            return 1
+        if cuota.estado_visual == Cuota.Estado.PAGADA:
+            return 2
+        return 3
+
+    resultado = list(grupos.values())
+    for grupo in resultado:
+        grupo["cuotas"].sort(
+            key=lambda cuota: (prioridad(cuota), -cuota.periodo.toordinal())
+        )
+
+    resultado.sort(
+        key=lambda grupo: (
+            min(prioridad(cuota) for cuota in grupo["cuotas"]),
+            grupo["jugador"].apellidos.casefold(),
+            grupo["jugador"].nombres.casefold(),
+        )
+    )
+    return resultado
+
+
+
 def usuario_puede_pagar_cuota(usuario, cuota):
     """Comprueba que el usuario sea el jugador o su apoderado autorizado."""
 
@@ -138,8 +207,10 @@ def avisos_cobranza_para_usuario(usuario):
 
 
 @login_required
+@login_required
 def mis_cuotas(request):
-    """Muestra las cuotas y un resumen compacto de los avisos recientes."""
+    """Muestra cuotas autorizadas, resumen de deuda y alertas de morosidad."""
+    hoy = timezone.localdate()
 
     pago_en_curso = Pago.objects.filter(
         cuota_id=OuterRef("pk"),
@@ -172,54 +243,139 @@ def mis_cuotas(request):
         .distinct()
     )
 
+    # Los importes se calculan sobre todas las cuotas autorizadas, sin depender
+    # de los filtros visuales que el usuario aplique más abajo.
+    deuda_vencida_total = (
+        cuotas.filter(
+            estado=Cuota.Estado.PENDIENTE,
+            fecha_vencimiento__lt=hoy,
+        ).aggregate(total=Sum("monto"))["total"]
+        or Decimal("0")
+    )
+    pendiente_por_vencer_total = (
+        cuotas.filter(
+            estado=Cuota.Estado.PENDIENTE,
+            fecha_vencimiento__gte=hoy,
+        ).aggregate(total=Sum("monto"))["total"]
+        or Decimal("0")
+    )
+
     jugadores_cuotas = (
         Jugador.objects.filter(pk__in=cuotas.values("jugador_id"))
         .order_by("nombres", "apellidos")
     )
+    jugadores_autorizados = set(
+        jugadores_cuotas.values_list("pk", flat=True)
+    )
+
+    # Se reutiliza el servicio central: conserva el umbral de dos períodos
+    # vencidos y la exclusión de jugadores con beca vigente.
+    alertas_morosidad = [
+        registro
+        for registro in obtener_resumen_morosidad(fecha=hoy)
+        if registro["jugador"].pk in jugadores_autorizados
+    ]
+
     filtro_jugador = request.GET.get("jugador", "").strip()
     filtro_estado = request.GET.get("estado", "").strip()
+
     if filtro_jugador.isdigit():
         cuotas = cuotas.filter(jugador_id=int(filtro_jugador))
     else:
         filtro_jugador = ""
-    if filtro_estado in Cuota.Estado.values:
-        cuotas = cuotas.filter(estado=filtro_estado)
-    else:
+
+    estados_validos = set(Cuota.Estado.values) | {"VENCIDA"}
+    if filtro_estado not in estados_validos:
         filtro_estado = ""
 
-    todos_los_avisos = avisos_cobranza_para_usuario(request.user)
-    avisos_cobranza_total = todos_los_avisos.count()
-    avisos_cobranza_no_leidos = todos_los_avisos.filter(
-        fecha_lectura__isnull=True
-    ).count()
-    avisos_cobranza = todos_los_avisos[:2]
+    if filtro_estado == "VENCIDA":
+        cuotas = cuotas.filter(
+            estado=Cuota.Estado.PENDIENTE,
+            fecha_vencimiento__lt=hoy,
+        )
+    elif filtro_estado == Cuota.Estado.PENDIENTE:
+        cuotas = cuotas.filter(
+            estado=Cuota.Estado.PENDIENTE,
+            fecha_vencimiento__gte=hoy,
+        )
+    elif filtro_estado:
+        cuotas = cuotas.filter(estado=filtro_estado)
 
+    jugadores_agrupados = _agrupar_cuotas_por_jugador(
+        cuotas.order_by(
+            "jugador__apellidos",
+            "jugador__nombres",
+            "-periodo",
+        ),
+        fecha=hoy,
+    )
+    pagina_jugadores = Paginator(jugadores_agrupados, 20).get_page(
+        request.GET.get("page")
+    )
+
+    filtros_query = urlencode(
+        {
+            clave: valor
+            for clave, valor in {
+                "jugador": filtro_jugador,
+                "estado": filtro_estado,
+            }.items()
+            if valor
+        }
+    )
+
+
+    # Se conserva el contexto "cuotas" y el listado completo de grupos para no
+    # romper pruebas ni consumidores existentes. La plantilla utiliza la página.
     return render(
         request,
         "finanzas/mis_cuotas.html",
         {
+            "hoy": hoy,
             "cuotas": cuotas,
+            "jugadores_agrupados": jugadores_agrupados,
+            "pagina_jugadores": pagina_jugadores,
             "jugadores_cuotas": jugadores_cuotas,
-            "estados_cuota": Cuota.Estado.choices,
+            "estados_cuota": [("VENCIDA", "Vencida"), *Cuota.Estado.choices],
             "filtro_jugador": filtro_jugador,
             "filtro_estado": filtro_estado,
+            "filtros_query": filtros_query,
             "hay_filtros": bool(filtro_jugador or filtro_estado),
-            "avisos_cobranza": avisos_cobranza,
-            "avisos_cobranza_total": avisos_cobranza_total,
-            "avisos_cobranza_no_leidos": avisos_cobranza_no_leidos,
+            "deuda_vencida_total": deuda_vencida_total,
+            "pendiente_por_vencer_total": pendiente_por_vencer_total,
+            "alertas_morosidad": alertas_morosidad,
         },
     )
 
 
+
+
 @login_required
 def historial_avisos_cobranza(request):
-    """Muestra el historial completo de avisos de la cuenta, paginado."""
+    """Agrupa el historial de avisos por jugador y pagina por alumno."""
     todos_los_avisos = avisos_cobranza_para_usuario(request.user)
     avisos_cobranza_total = todos_los_avisos.count()
     avisos_cobranza_no_leidos = todos_los_avisos.filter(
         fecha_lectura__isnull=True
     ).count()
-    pagina_avisos = Paginator(todos_los_avisos, 10).get_page(
+
+    grupos_por_jugador = {}
+    for aviso in todos_los_avisos:
+        grupo = grupos_por_jugador.setdefault(
+            aviso.jugador_id,
+            {"jugador": aviso.jugador, "avisos": []},
+        )
+        grupo["avisos"].append(aviso)
+
+    grupos_avisos = list(grupos_por_jugador.values())
+    for grupo in grupos_avisos:
+        grupo["total"] = len(grupo["avisos"])
+        grupo["no_leidos"] = sum(
+            1 for aviso in grupo["avisos"] if aviso.fecha_lectura is None
+        )
+        grupo["fecha_reciente"] = grupo["avisos"][0].fecha_aviso
+
+    pagina_jugadores = Paginator(grupos_avisos, 10).get_page(
         request.GET.get("page")
     )
 
@@ -227,11 +383,12 @@ def historial_avisos_cobranza(request):
         request,
         "finanzas/historial_avisos_cobranza.html",
         {
-            "pagina_avisos": pagina_avisos,
+            "pagina_jugadores": pagina_jugadores,
             "avisos_cobranza_total": avisos_cobranza_total,
             "avisos_cobranza_no_leidos": avisos_cobranza_no_leidos,
         },
     )
+
 
 
 
@@ -452,7 +609,7 @@ def descargar_comprobante_pdf(request, pago_id):
                     f"{pago.cuota.jugador.nombres} "
                     f"{pago.cuota.jugador.apellidos}",
                 ),
-                ("Concepto", pago.cuota.concepto),
+                ("Concepto", "Mensualidad"),
                 (
                     "Período pagado",
                     pago.cuota.periodo.strftime("%m/%Y"),
@@ -1070,13 +1227,8 @@ def contexto_tesoreria(request):
         estado=Cuota.Estado.PENDIENTE
     ).count()
 
-    pagos_webpay_mes = pagos_mes.filter(
-        medio_pago="WEBPAY"
-    ).count()
-
-    pagos_manuales_mes = pagos_mes.exclude(
-        medio_pago="WEBPAY"
-    ).count()
+    pagos_webpay_mes = pagos_mes.filter(medio_pago="WEBPAY").count()
+    pagos_manuales_mes = pagos_mes.exclude(medio_pago="WEBPAY").count()
 
     intentos_en_curso = Pago.objects.filter(
         cuota_id=OuterRef("pk"),
@@ -1088,6 +1240,7 @@ def contexto_tesoreria(request):
     filtro_periodo = request.GET.get("periodo", "").strip()
 
     estados_validos = dict(Cuota.Estado.choices)
+    estados_validos["VENCIDA"] = "Vencida"
     if filtro_estado not in estados_validos:
         filtro_estado = ""
 
@@ -1096,7 +1249,6 @@ def contexto_tesoreria(request):
             parse_date(f"{filtro_periodo}-01") if filtro_periodo else None
         )
     except (TypeError, ValueError):
-        # Un período manipulado o inválido no debe provocar un error 500.
         fecha_periodo = None
     if fecha_periodo is None:
         filtro_periodo = ""
@@ -1104,9 +1256,7 @@ def contexto_tesoreria(request):
     lista_cuotas = (
         Cuota.objects.select_related("jugador")
         .prefetch_related("pagos")
-        .annotate(
-            tiene_pago_iniciado=Exists(intentos_en_curso)
-        )
+        .annotate(tiene_pago_iniciado=Exists(intentos_en_curso))
         .order_by(
             "-periodo",
             "jugador__apellidos",
@@ -1120,7 +1270,17 @@ def contexto_tesoreria(request):
             | Q(jugador__apellidos__icontains=filtro_buscar)
         )
 
-    if filtro_estado:
+    if filtro_estado == "VENCIDA":
+        lista_cuotas = lista_cuotas.filter(
+            estado=Cuota.Estado.PENDIENTE,
+            fecha_vencimiento__lt=hoy,
+        )
+    elif filtro_estado == Cuota.Estado.PENDIENTE:
+        lista_cuotas = lista_cuotas.filter(
+            estado=Cuota.Estado.PENDIENTE,
+            fecha_vencimiento__gte=hoy,
+        )
+    elif filtro_estado:
         lista_cuotas = lista_cuotas.filter(estado=filtro_estado)
 
     if fecha_periodo:
@@ -1142,15 +1302,24 @@ def contexto_tesoreria(request):
     )
     filtros_activos = bool(filtro_buscar or filtro_estado or filtro_periodo)
 
-    pagina = Paginator(lista_cuotas, 25).get_page(
+    # "pagina" se conserva como contexto de compatibilidad; la interfaz usa
+    # pagina_jugadores, también limitada a 20 alumnos por página.
+    pagina = Paginator(lista_cuotas, 20).get_page(request.GET.get("page"))
+
+    grupos_jugadores = _agrupar_cuotas_por_jugador(
+        lista_cuotas.order_by(
+            "jugador__apellidos",
+            "jugador__nombres",
+            "-periodo",
+        ),
+        fecha=hoy,
+    )
+    pagina_jugadores = Paginator(grupos_jugadores, 20).get_page(
         request.GET.get("page")
     )
 
     ultimos_pagos = (
-        Pago.objects.select_related(
-            "cuota__jugador",
-            "usuario",
-        )
+        Pago.objects.select_related("cuota__jugador", "usuario")
         .order_by("-creado_en")[:10]
     )
 
@@ -1163,6 +1332,8 @@ def contexto_tesoreria(request):
         "pagos_webpay_mes": pagos_webpay_mes,
         "pagos_manuales_mes": pagos_manuales_mes,
         "pagina": pagina,
+        "pagina_jugadores": pagina_jugadores,
+        "total_jugadores_cuotas": len(grupos_jugadores),
         "ultimos_pagos": ultimos_pagos,
         "morosos": morosos,
         "seleccion_cobranza": SeleccionJugadorCobranzaForm(),
@@ -1170,16 +1341,26 @@ def contexto_tesoreria(request):
         "filtro_buscar": filtro_buscar,
         "filtro_estado": filtro_estado,
         "filtro_periodo": filtro_periodo,
-        "estados_cuota": Cuota.Estado.choices,
+        "estados_cuota": [("VENCIDA", "Vencida"), *Cuota.Estado.choices],
         "filtros_query": filtros_query,
         "filtros_activos": filtros_activos,
     }
+
+
 
 
 @login_required
 @tesoreria_required
 @require_http_methods(["GET", "POST"])
 def cobranza_jugador(request):
+    # Sin jugador seleccionado, mostrar el selector de seguimiento.
+    if request.method == "GET" and "jugador" not in request.GET:
+        return render(
+            request,
+            "finanzas/seguimiento_cobranza.html",
+            {"seleccion_cobranza": SeleccionJugadorCobranzaForm()},
+        )
+
     seleccion = SeleccionJugadorCobranzaForm(request.GET)
     if not seleccion.is_valid():
         raise Http404("Jugador no encontrado.")
@@ -1248,7 +1429,35 @@ def panel_tesoreria(request):
     contexto["notificaciones_financieras_recientes"] = (
         NotificacionFinanciera.objects.select_related("jugador")[:10]
     )
-    return render(request, "finanzas/tesoreria.html", contexto)
+    return render(request, "finanzas/pagos.html", contexto)
+
+
+@login_required
+@tesoreria_required
+def morosidad_tesoreria(request):
+    contexto = contexto_tesoreria(request)
+
+    correos = (
+        NotificacionFinanciera.objects.select_related("jugador")
+        .order_by("-creado_en", "-pk")
+    )
+    pagina_correos = Paginator(correos, 10).get_page(
+        request.GET.get("correos_page")
+    )
+    total_paginas = pagina_correos.paginator.num_pages
+
+    contexto["pagina_correos"] = pagina_correos
+    # Se conserva el nombre anterior del contexto para que el bucle
+    # actual de la plantilla siga funcionando con la página seleccionada.
+    contexto["notificaciones_financieras_recientes"] = pagina_correos
+    contexto["correos_paginas"] = range(
+        max(1, pagina_correos.number - 2),
+        min(total_paginas, pagina_correos.number + 2) + 1,
+    )
+    contexto["correos_mostrar_primera"] = pagina_correos.number > 3
+    contexto["correos_mostrar_ultima"] = pagina_correos.number < total_paginas - 2
+
+    return render(request, "finanzas/morosidad.html", contexto)
 
 
 @login_required

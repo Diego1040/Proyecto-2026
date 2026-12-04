@@ -12,7 +12,7 @@ from .base import BaseInstitucionalTest, pdf
 
 class IntegracionTest(BaseInstitucionalTest):
     def test_panel_y_portada_muestran_accesos_segun_rol_sin_quitar_los_existentes(self):
-        for usuario, texto in ((self.admin, "Reglamentos y normativas"), (self.secretaria, "Actas"), (self.comite, "Comité"), (self.miembro, "Reglamentos y normativas")):
+        for usuario, texto in ((self.admin, "Reglamentos y documentos"), (self.secretaria, "Actas"), (self.comite, "Comité"), (self.miembro, "Reglamentos y documentos")):
             with self.subTest(usuario=usuario.pk):
                 self.client.force_login(usuario)
                 panel = self.client.get(reverse("panel"))
@@ -100,3 +100,51 @@ class IntegracionTest(BaseInstitucionalTest):
         grupo.permissions.add(previo)
         call_command("configurar_institucional", stdout=StringIO())
         self.assertTrue(grupo.permissions.filter(pk=previo.pk).exists())
+    def test_encabezado_muestra_roles_institucionales_y_tesoreria(self):
+        casos = (
+            (self.admin, "Administración"),
+            (self.secretaria, "Secretaría"),
+            (self.comite, "Comité de Disciplina"),
+        )
+        for usuario, rol in casos:
+            with self.subTest(rol=rol):
+                self.client.force_login(usuario)
+                respuesta = self.client.get(reverse("inicio"))
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertContains(respuesta, rol)
+
+        tesoreria, _ = Group.objects.get_or_create(name="Tesorería")
+        self.comite.groups.add(tesoreria)
+        self.client.force_login(self.comite)
+        respuesta = self.client.get(reverse("inicio"))
+        self.assertContains(respuesta, "Comité de Disciplina")
+        self.assertContains(respuesta, "Tesorería")
+    def test_encabezado_muestra_cada_rol_en_insignia_independiente(self):
+        casos = (
+            (self.admin, "Administración"),
+            (self.secretaria, "Secretaría"),
+            (self.comite, "Comité de Disciplina"),
+        )
+        for usuario, rol in casos:
+            with self.subTest(rol=rol):
+                self.client.force_login(usuario)
+                respuesta = self.client.get(reverse("inicio"))
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertContains(respuesta, rol)
+                self.assertEqual(
+                    respuesta.content.decode().count('class="cuenta-club__rol"'),
+                    1,
+                )
+
+        tesoreria, _ = Group.objects.get_or_create(name="Tesorería")
+        self.comite.groups.add(tesoreria)
+        self.client.force_login(self.comite)
+        respuesta = self.client.get(reverse("inicio"))
+        self.assertContains(respuesta, "Comité de Disciplina")
+        self.assertContains(respuesta, "Tesorería")
+        self.assertEqual(
+            respuesta.content.decode().count('class="cuenta-club__rol"'),
+            2,
+        )
+
+

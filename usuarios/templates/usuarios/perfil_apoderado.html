@@ -59,6 +59,8 @@
                 <span class="pa-status pa-status--active">Activo</span>
               {% elif vinculo.jugador.estado == "INACTIVO" %}
                 <span class="pa-status pa-status--inactive">Inactivo</span>
+              {% elif vinculo.jugador.estado == "RECHAZADO" %}
+                <span class="pa-status pa-status--inactive">{{ vinculo.jugador.get_estado_display }}</span>
               {% else %}
                 <span class="pa-status pa-status--pending">
                   {{ vinculo.jugador.get_estado_display }}

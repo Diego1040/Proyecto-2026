@@ -133,6 +133,29 @@ class Cuota(models.Model):
 
         if not self.jugador_id or not self.periodo:
             return
+
+        # Las reglas de ingreso y rechazo aplican solo a cuotas nuevas.
+        # Las cuotas históricas existentes se conservan sin alteraciones.
+        if self._state.adding:
+            jugador = self.jugador
+            if jugador.estado == Jugador.Estado.RECHAZADO:
+                raise ValidationError({
+                    "jugador": "No se pueden crear cuotas para jugadores rechazados."
+                })
+
+            fecha_ingreso = jugador.fecha_ingreso
+            hoy = timezone.localdate()
+            primer_dia_actual = hoy.replace(day=1)
+            if fecha_ingreso:
+                if (self.periodo.year, self.periodo.month) < (fecha_ingreso.year, fecha_ingreso.month):
+                    raise ValidationError({
+                        "periodo": "No se puede crear una cuota anterior al mes de ingreso del jugador."
+                    })
+            elif self.periodo < primer_dia_actual:
+                raise ValidationError({
+                    "periodo": "El jugador no tiene fecha de ingreso registrada. Solo se permiten cuotas desde el mes actual."
+                })
+
         # Una beca o un receso posterior no invalida una cuota ya registrada.
         if not self._state.adding and Cuota.objects.filter(
             pk=self.pk, jugador_id=self.jugador_id, periodo=self.periodo,

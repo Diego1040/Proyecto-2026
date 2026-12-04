@@ -286,7 +286,10 @@ class ActivacionCuentasTest(TestCase):
         self.client.force_login(self.administracion)
         self.client.post(reverse("solicitud_iniciar_revision", args=[solicitud.pk]))
         with self.captureOnCommitCallbacks(execute=True):
-            respuesta = self.client.post(reverse("solicitud_aprobar", args=[solicitud.pk]))
+            respuesta = self.client.post(
+                reverse("solicitud_aprobar", args=[solicitud.pk]),
+                {"decision": "APROBAR"},
+            )
         self.assertRedirects(respuesta, reverse("solicitud_detalle", args=[solicitud.pk]))
         solicitud.refresh_from_db()
         cuenta = solicitud.usuario_autorizado

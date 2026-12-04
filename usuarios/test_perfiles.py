@@ -398,7 +398,10 @@ class PerfilesBloque13Test(TestCase):
         solicitud.refresh_from_db()
         self.assertEqual(solicitud.estado, SolicitudInscripcion.Estado.EN_REVISION)
 
-        respuesta = self.client.post(reverse("solicitud_aprobar", args=[solicitud.pk]))
+        respuesta = self.client.post(
+            reverse("solicitud_aprobar", args=[solicitud.pk]),
+            {"decision": "APROBAR"},
+        )
         self.assertRedirects(respuesta, detalle)
         solicitud.refresh_from_db()
         jugador.refresh_from_db()

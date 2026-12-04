@@ -116,7 +116,10 @@ class RegistroPublicoTest(TestCase):
         self.client.post(reverse("solicitud_iniciar_revision", args=[solicitud.pk]))
         mail.outbox.clear()
         with self.captureOnCommitCallbacks(execute=True):
-            respuesta = self.client.post(reverse("solicitud_aprobar", args=[solicitud.pk]))
+            respuesta = self.client.post(
+                reverse("solicitud_aprobar", args=[solicitud.pk]),
+                {"decision": "APROBAR"},
+            )
         self.assertRedirects(respuesta, reverse("solicitud_detalle", args=[solicitud.pk]))
         solicitud.refresh_from_db()
         cuenta.refresh_from_db()
