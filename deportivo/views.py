@@ -231,7 +231,11 @@ def tomar_asistencia(request, pk):
     }
 
     jugadores = list(jugadores_del_entrenamiento(entrenamiento))
-    cuidado = datos_de_cuidado(jugadores)
+    # Alertas de salud y contacto solo de quienes siguen en la categoría:
+    # si un jugador se cambió, el entrenador anterior ya no ve sus datos de salud.
+    cuidado = datos_de_cuidado(
+        [j for j in jugadores if j.categoria_actual_id == entrenamiento.categoria_id]
+    )
     # Conexión apoderado → entrenador: una licencia o restricción VALIDADA que cubre
     # el día del entrenamiento deja al jugador sugerido como "Justificado" con el motivo.
     # Solo se sugiere si todavía no hay registro; el entrenador puede cambiarlo.
@@ -248,7 +252,7 @@ def tomar_asistencia(request, pk):
             "justificacion": registradas[j.pk].justificacion if j.pk in registradas else sugeridos.get(j.pk, ""),
             "sugerido_por_licencia": j.pk in sugeridos,
             "registro": registradas.get(j.pk),
-            "cuidado": cuidado[j.pk],
+            "cuidado": cuidado.get(j.pk, {"alertas": [], "contacto": None}),
         }
         for j in jugadores
     ]
