@@ -3,6 +3,7 @@ from datetime import date
 from io import StringIO
 from threading import Barrier
 
+from django.contrib import messages
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
@@ -146,14 +147,21 @@ class ConcurrenciaInactividadTests(TransactionTestCase):
             def enviar(cliente):
                 try:
                     barrera.wait(timeout=10)
-                    return cliente.post(url, datos).status_code
+                    respuesta = cliente.post(url, datos)
+                    avisos = list(messages.get_messages(respuesta.wsgi_request))
+                    return respuesta.status_code, avisos
                 finally:
                     connections.close_all()
             with ThreadPoolExecutor(max_workers=2) as hilos:
-                for resultado in hilos.map(enviar, clientes):
-                    self.assertIn(resultado, (200, 302))
-            # SQLite puede denegar ambos intentos en contención. El mismo formulario sigue siendo seguro.
-            clientes[0].post(url, datos)
+                resultados = list(hilos.map(enviar, clientes))
+            niveles = []
+            for codigo, avisos in resultados:
+                self.assertEqual(codigo, 302)
+                self.assertEqual(len(avisos), 1)
+                niveles.append(avisos[0].level)
+            self.assertCountEqual(niveles, [messages.SUCCESS, messages.WARNING])
+            for cliente in clientes:
+                cliente.get(url)  # Consumir los mensajes antes de probar el cierre.
 
         simultaneos(ALTA)
         periodo = PeriodoInactividad.objects.get(jugador=jugador, fecha_reactivacion__isnull=True)

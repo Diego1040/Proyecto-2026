@@ -1,12 +1,14 @@
+import sqlite3
 from datetime import timedelta
+from time import sleep
 
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db import IntegrityError, OperationalError, transaction
-from django.db.models import Count, Exists, OuterRef, Q, Subquery
+from django.db import IntegrityError, OperationalError, connection, transaction
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -93,6 +95,10 @@ class PeriodoDesactualizado(Exception):
 
 def guardar_operacion(jugador_id, accion, revision, datos, usuario):
     with transaction.atomic():
+        if connection.vendor == "sqlite":
+            # SQLite ignora SELECT FOR UPDATE. Reservar escritura antes de leer la revisión
+            # evita que dos transacciones lectoras intenten ascender a escritoras a la vez.
+            Jugador.objects.filter(pk=jugador_id).update(estado=F("estado"))
         jugador = get_object_or_404(Jugador.objects.select_for_update(), pk=jugador_id)
         registros = jugador.periodos_inactividad
         ultimo = registros.order_by("-pk").first() if accion == "registrar" else registros.filter(fecha_reactivacion__isnull=True).first()
@@ -113,6 +119,23 @@ def guardar_operacion(jugador_id, accion, revision, datos, usuario):
 @login_required
 @require_http_methods(["GET", "POST"])
 def detalle(request, pk):
+    if request.method != "POST" or connection.vendor != "sqlite":
+        return _detalle(request, pk)
+    for espera in (0.01, 0.03, 0.09, None):
+        try:
+            return _detalle(request, pk)
+        except OperationalError as error:
+            codigo = getattr(error.__cause__, "sqlite_errorcode", 0)
+            if (codigo & 0xff) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                raise
+            # La transacción ya terminó. Releer la revisión antes de volver a operar.
+            if espera is None:
+                messages.warning(request, "Otra operación está en curso. Revisa la ficha antes de volver a intentar.")
+                return redirect(request.get_full_path())
+            sleep(espera)
+
+
+def _detalle(request, pk):
     comprobar_consulta(request.user)
     jugador = get_object_or_404(Jugador.objects.select_related("categoria_actual"), pk=pk)
     operable = jugadores_operativos().filter(pk=pk).exists()
@@ -167,10 +190,6 @@ def detalle(request, pk):
             except (PeriodoDesactualizado, IntegrityError):
                 messages.warning(request, "El período cambió. Revisa el historial antes de continuar.")
                 return redirect(request.get_full_path())
-            except OperationalError as error:
-                if "locked" not in str(error).lower():
-                    raise
-                formulario.add_error(None, "Otra operación está en curso. Actualiza la ficha antes de volver a intentar.")
             else:
                 messages.success(request, "Reincorporación registrada." if abierto else "Inactividad registrada.")
                 return redirect(request.get_full_path())
