@@ -1,25 +1,24 @@
 {% extends "usuarios/categorias/base.html" %}
 {% load static %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'institucional/normativa.css' %}">{% endblock %}
 {% block titulo %}Cambio de categoría · Ayllu Basket{% endblock %}
 {% block modulo %}
 <a class="cat-volver" href="{{ url_detalle }}">← Volver a la ficha</a>
 <header class="cat-cabecera"><div><h1>{% if restaurar %}Restaurar categoría por edad{% else %}Registrar excepción deportiva{% endif %}</h1>
-<p class="sub">{{ jugador.nombres }} {{ jugador.apellidos }} · RUT {{ jugador.rut }}</p></div></header>
-<form method="post" class="tarjeta cat-formulario" id="form-categoria">
+<p class="sub">{{ jugador.nombres }} {{ jugador.apellidos }} · RUT {{ jugador.rut }} · Rama registrada {{ jugador.get_rama_display }}</p></div></header>
+<form method="post" class="tarjeta cat-formulario" id="form-categoria" data-confirmar="Se registrará el cambio a {{ destinos.0 }} junto con tu motivo en el historial." data-titulo="{% if restaurar %}Restaurar categoría por edad{% else %}Confirmar excepción deportiva{% endif %}">
   {% csrf_token %}{{ form.revision }}{{ form.revision.errors }}{{ form.non_field_errors }}
   <div class="cat-trayecto">
     <div><small>Categoría actual</small><strong>{{ jugador.categoria_actual }}</strong></div>
     <span class="cat-flecha" aria-hidden="true">→</span>
-    <div>{% if destinos|length == 1 %}
-      <small>Categoría de destino</small><strong>{{ destinos.0 }}</strong><input type="hidden" name="categoria_id" value="{{ destinos.0.pk }}">
-    {% else %}<label for="destino">Categoría de destino</label><select id="destino" name="categoria_id" required><option value="">Selecciona una categoría</option>
-      {% for c in destinos %}<option value="{{ c.pk }}"{% if form.categoria_id.value|stringformat:"s" == c.pk|stringformat:"s" %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>{% endif %}{{ form.categoria_id.errors }}</div>
+    <div><small>Categoría de destino</small><strong>{{ destinos.0 }}</strong><input type="hidden" name="categoria_id" value="{{ destinos.0.pk }}">{{ form.categoria_id.errors }}</div>
   </div>
-  <div class="cat-campo"><label for="{{ form.motivo.id_for_label }}">Motivo del cambio (obligatorio)</label>{{ form.motivo }}{{ form.motivo.errors }}</div>
+  <div class="cat-campo"><label for="{{ form.motivo.id_for_label }}">Motivo del cambio (obligatorio)</label>{{ form.motivo }}<small id="ayuda-motivo" aria-live="polite">Mínimo 10 caracteres.</small>{{ form.motivo.errors }}</div>
   <p class="cat-nota">El motivo y la persona responsable quedarán registrados en el historial.</p>
   <div class="cat-botones"><a class="btn gris" href="{{ url_detalle }}">Cancelar</a>
     <button class="btn" id="confirmar-categoria" type="submit" disabled>Confirmar {% if restaurar %}restauración{% else %}ascenso{% endif %}</button>
     <noscript><p>Activa JavaScript para habilitar la confirmación.</p></noscript></div>
 </form>
+{% include "institucional/dialogo_confirmar.html" %}
 {% endblock %}
-{% block extra_js %}<script src="{% static 'js/categorias.js' %}" defer></script>{% endblock %}
+{% block extra_js %}<script defer src="{% static 'institucional/confirmacion.js' %}"></script><script src="{% static 'js/categorias.js' %}" defer></script>{% endblock %}

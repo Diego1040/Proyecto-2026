@@ -301,7 +301,7 @@ class ExcepcionCategoriaTest(TestCase):
         for nombre in ("U7 Mixto", "U17 Damas", "U15 Varones"):
             with self.subTest(nombre=nombre):
                 destino = Categoria.objects.get(nombre=nombre)
-                respuesta = self.enviar_ascenso(destino, "Prueba")
+                respuesta = self.enviar_ascenso(destino, "Prueba de destino")
                 self.assertContains(respuesta, "El destino seleccionado no está disponible")
                 self.jugador.refresh_from_db()
                 self.assertEqual(self.jugador.categoria_actual.nombre, "U15 Varones")

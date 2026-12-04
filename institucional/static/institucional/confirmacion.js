@@ -1,7 +1,7 @@
 (() => {
   const dialogo = document.querySelector("[data-dialogo-confirmar]");
   if (!dialogo) return;
-  const area = document.querySelector(".rf-documental");
+  const area = document.querySelector("[data-area-confirmar], .rf-documental");
   const enviados = new Set();
   let pendiente;
   let autorizado;

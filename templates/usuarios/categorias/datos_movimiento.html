@@ -1,0 +1,1 @@
+<dl class="cat-datos"><dt>Responsable</dt><dd>{% if r.cambiado_por %}{{ r.cambiado_por.get_full_name|default:r.cambiado_por.rut }}{% else %}Sin responsable registrado{% endif %}</dd><dt>Motivo</dt><dd>{{ r.motivo|default:"Sin motivo registrado"|linebreaksbr }}</dd></dl>

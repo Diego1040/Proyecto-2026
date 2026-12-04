@@ -6,7 +6,7 @@
 {% include "usuarios/categorias/filtros.html" %}
 <h2 class="cat-contador">{{ pagina.paginator.count }} cambio{{ pagina.paginator.count|pluralize:"s" }} registrado{{ pagina.paginator.count|pluralize:"s" }}</h2>
 <div class="tarjeta cat-lista">
-  <div class="cat-fila cat-columnas" aria-hidden="true"><span>Jugador y fecha</span><span>Origen → destino</span><span>Tipo de cambio</span><span></span></div>
+  <div class="cat-fila cat-columnas" aria-hidden="true"><span>Jugador y fecha</span><span>Origen → destino</span><span>Tipo de cambio</span><span>Acciones</span></div>
   {% for r in pagina %}
   <div class="cat-fila">
     <div><strong>{{ r.jugador.nombres }} {{ r.jugador.apellidos }}</strong><small>{{ r.fecha|date:"d/m/Y · H:i" }}</small></div>

@@ -1,8 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from threading import Barrier
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.test import TestCase
+from django.db import connections
+from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -38,6 +41,79 @@ class CategoriasHistorialTest(TestCase):
         return HistorialCategoria.objects.create(jugador=self.j, categoria_anterior=self.lejana,
             categoria_nueva=self.natural, tipo_cambio=tipo, **campos)
 
+    def test_filtros_estado_fechas_y_motivo_minimo(self):
+        datos = {"motivo": " 123456789 ", "categoria_id": self.siguiente.pk,
+                 "revision": self.j.historial_categorias.latest("pk").pk}
+        self.assertIn("motivo", self.client.post(self.ascenso, datos).context["form"].errors)
+        with self.assertRaises(ValidationError):
+            cambiar_categoria_manual(self.j, self.siguiente, self.admin, datos["motivo"])
+        self.cambio(self.siguiente)
+        self.assertContains(self.client.get(self.ficha), "Evaluación técnica")
+        self.j.estado = "INACTIVO"
+        self.j.save(update_fields=["estado"])
+        for ruta in (self.listado, self.historial):
+            self.assertNotContains(self.client.get(ruta, {"estado":"ACTIVO"}), "María José")
+            self.assertContains(self.client.get(ruta, {"estado":"INACTIVO"}), "María José")
+        futuro = timezone.localdate() + timedelta(days=1)
+        for campo in ("desde", "hasta"):
+            self.assertIn(campo, self.client.get(self.historial, {campo: futuro}).context["form"].errors)
+
+    def test_solicitudes_no_aprobadas_no_admiten_ascensos_por_post(self):
+        from .models import SolicitudInscripcion
+        solicitud = SolicitudInscripcion.objects.create(jugador=self.j, procedencia="INDEPENDIENTE")
+        for estado in ("PENDIENTE", "EN_REVISION", "RECHAZADA"):
+            solicitud.estado = estado
+            solicitud.save(update_fields=["estado"])
+            self.assertNotContains(self.client.get(self.listado), "María José")
+            self.assertNotContains(self.client.get(self.ficha), self.ascenso)
+            self.assertEqual(self.client.post(self.ascenso, {"categoria_id": self.siguiente.pk,
+                "motivo":"Cambio de prueba","revision":self.j.historial_categorias.latest("pk").pk}).status_code, 302)
+            with self.assertRaises(ValidationError):
+                self.cambio(self.siguiente)
+        self.assertEqual(self.j.historial_categorias.count(), 1)
+
+    def test_cambio_de_temporada_respeta_rama_al_salir_de_mixta(self):
+        from .services import categoria_natural
+        temporada = timezone.localdate().year
+        call_command("cargar_categorias", temporada=temporada + 1, verbosity=0)
+        for rama, nombre in (("DAMAS", "U13 Damas"), ("VARONES", "U13 Varones")):
+            self.j.rama = rama
+            self.assertEqual(categoria_natural(self.j, temporada).nombre, "U11 Mixto")
+            self.assertEqual(categoria_natural(self.j, temporada + 1).nombre, nombre)
+
+    def preparar_traslado(self):
+        from deportivo.models import Asistencia, Entrenamiento, Nomina, NominaJugador, PerfilEntrenador
+        from .models import AlertaSalud
+        entrenador = Usuario.objects.create_user(rut="33333333-3")
+        entrenador.groups.add(Group.objects.get_or_create(name="Entrenador")[0])
+        PerfilEntrenador.objects.create(usuario=entrenador).categorias.add(self.natural)
+        hoy = timezone.localdate()
+        sesion = Entrenamiento.objects.create(categoria=self.natural, nombre="Práctica", fecha=hoy, duracion=60, creado_por=entrenador)
+        asistencia = Asistencia.objects.create(entrenamiento=sesion, jugador=self.j, registrado_por=entrenador)
+        nomina = Nomina.objects.create(categoria=self.natural, fecha=hoy, titulo="Partido", creado_por=entrenador)
+        integrante = NominaJugador.objects.create(nomina=nomina, jugador=self.j)
+        AlertaSalud.objects.create(jugador=self.j, categoria="RESPIRATORIA", subcategoria="ASMA",
+                                   tipo="Asma", descripcion="Indicación privada vigente")
+        self.client.force_login(entrenador)
+        url = reverse("deportivo:tomar_asistencia", args=[sesion.pk])
+        self.assertContains(self.client.get(url), "Indicación privada vigente")
+        self.cambio(self.siguiente)
+        return url, asistencia, integrante
+
+    def test_traslado_cambia_candidatos_y_preserva_registros(self):
+        from deportivo.models import Asistencia, NominaJugador
+        from deportivo.services import candidatos_nomina
+        _, asistencia, integrante = self.preparar_traslado()
+        self.assertNotIn(self.j.pk, [c["jugador"].pk for c in candidatos_nomina(self.natural)])
+        self.assertIn(self.j.pk, [c["jugador"].pk for c in candidatos_nomina(self.siguiente) if c["disponible"]])
+        self.assertTrue(Asistencia.objects.filter(pk=asistencia.pk, entrenamiento__categoria=self.natural).exists())
+        self.assertTrue(NominaJugador.objects.filter(pk=integrante.pk, nomina__categoria=self.natural).exists())
+
+    def test_entrenador_anterior_sin_acceso_a_indicacion_actual(self):
+        url, _, _ = self.preparar_traslado()
+        self.assertFalse("Indicación privada vigente" in self.client.get(url).content.decode(),
+                         "Asistencia muestra la indicación de salud actual tras el traslado.")
+
     def test_reglas_por_tramo_rama_estado_y_categoria_activa(self):
         otra_rama = Categoria.objects.get(nombre="U13 Varones")
         for destino in (otra_rama, self.lejana, self.natural, Categoria.objects.get(nombre="U9 Mixto")):
@@ -46,7 +122,10 @@ class CategoriasHistorialTest(TestCase):
         for estado in ("PENDIENTE", "INACTIVO"):
             self.j.estado = estado
             self.j.save(update_fields=["estado"])
-            self.assertContains(self.client.get(self.listado), "María José")
+            if estado == "INACTIVO":
+                self.assertContains(self.client.get(self.listado), "María José")
+            else:
+                self.assertNotContains(self.client.get(self.listado), "María José")
             self.assertNotContains(self.client.get(self.ficha), self.ascenso)
             with self.assertRaises(ValidationError):
                 self.cambio(self.siguiente)
@@ -85,7 +164,7 @@ class CategoriasHistorialTest(TestCase):
         self.assertEqual((antiguo.tipo_cambio, antiguo.categoria_nueva), ("EXCEPCION_MANUAL", self.lejana))
 
     def test_revision_protege_reintento_y_formulario_antiguo_tras_un_ciclo(self):
-        datos = {"categoria_id": self.siguiente.pk, "motivo": "Ascenso", "revision": self.j.historial_categorias.latest("pk").pk}
+        datos = {"categoria_id": self.siguiente.pk, "motivo": "Ascenso deportivo", "revision": self.j.historial_categorias.latest("pk").pk}
         for intento in range(2):
             self.assertEqual(self.client.post(self.ascenso, datos).status_code, 302)
         self.assertEqual(self.j.historial_categorias.filter(tipo_cambio="EXCEPCION_MANUAL").count(), 1)
@@ -127,7 +206,7 @@ class CategoriasHistorialTest(TestCase):
             numero = 41000000+i
             dv = -sum(int(d)*(2+k%6) for k,d in enumerate(reversed(str(numero)))) % 11
             otro = Jugador.objects.create(rut=f"{numero}-{'0123456789K'[dv]}", nombres="Equipo", apellidos=str(i),
-                fecha_nacimiento=self.j.fecha_nacimiento,rama="DAMAS",categoria_actual=self.natural)
+                fecha_nacimiento=self.j.fecha_nacimiento,rama="DAMAS",estado="ACTIVO",categoria_actual=self.natural)
             HistorialCategoria.objects.create(jugador=otro,categoria_nueva=self.natural,tipo_cambio="AUTOMATICO")
         self.cambio(self.siguiente)
         for ruta in (self.listado,self.historial):
@@ -161,3 +240,37 @@ class CategoriasHistorialTest(TestCase):
         HistorialCategoria.objects.filter(pk=previo.pk).update(fecha=antiguo.fecha)
         self.assertContains(self.client.get(self.historial,consulta),"0 cambios registrados")
         self.assertContains(self.client.get(self.historial,{"tipo":"SIN_CONFIRMAR"}),"2 cambios registrados")
+
+
+class ReintentoConcurrenteCategoriaTest(TransactionTestCase):
+    def test_dos_envios_del_mismo_ascenso_solo_permiten_un_movimiento(self):
+        call_command("cargar_categorias", verbosity=0)
+        admin = Usuario.objects.create_user(rut="22222222-2")
+        admin.groups.add(Group.objects.get_or_create(name="Administración")[0])
+        jugador = Jugador.objects.create(rut="12345678-5", nombres="Ana", apellidos="Soto",
+            estado="ACTIVO", rama="DAMAS", fecha_nacimiento=date(timezone.localdate().year-11, 1, 1))
+        asignar_categoria_automatica(jugador)
+        destino = Categoria.objects.get(nombre="U13 Damas")
+        ruta = reverse("cambio_categoria_jugador", args=[jugador.pk, "ascender"])
+        datos = {"revision": jugador.historial_categorias.latest("pk").pk, "categoria_id": destino.pk,
+                 "motivo": "Evaluación deportiva"}
+        clientes = [Client(), Client()]
+        for cliente in clientes:
+            cliente.force_login(admin)
+        inicio = Barrier(2)
+
+        def enviar(cliente):
+            try:
+                inicio.wait(timeout=10)
+                return cliente.post(ruta, datos).status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as equipo:
+            for estado in equipo.map(enviar, clientes):
+                self.assertIn(estado, (200, 302))
+        # Un conflicto transitorio de SQLite permite reintentar el formulario original.
+        self.assertEqual(clientes[0].post(ruta, datos).status_code, 302)
+        jugador.refresh_from_db()
+        self.assertEqual(jugador.categoria_actual, destino)
+        self.assertEqual(jugador.historial_categorias.filter(tipo_cambio="EXCEPCION_MANUAL").count(), 1)

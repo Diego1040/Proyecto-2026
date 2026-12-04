@@ -14,11 +14,12 @@ from django.db.models.functions import Replace
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import Resolver404, resolve, reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods
 
 from deportivo.permisos import es_administracion
-from .models import Auditoria, Categoria, HistorialCategoria, Jugador
+from .models import Auditoria, Categoria, HistorialCategoria, Jugador, SolicitudInscripcion
 from .services import (
     ascensos_por_edad, cambiar_categoria_manual, categoria_natural,
     destinos_excepcion_categoria, reglas_excepcion_categoria,
@@ -63,7 +64,13 @@ def buscar_jugador(registros, texto, prefijo=""):
     return registros
 
 
-class FiltrosListado(forms.Form):
+class FiltroEstado(forms.Form):
+    estado = forms.ChoiceField(label="Estado actual del jugador", required=False, choices=[
+        ("", "Todos"), (Jugador.Estado.ACTIVO, "Activos"), (Jugador.Estado.INACTIVO, "Inactivos"),
+    ])
+
+
+class FiltrosListado(FiltroEstado):
     q = forms.CharField(label="Nombre o RUT", required=False, max_length=100)
     categoria = forms.ModelChoiceField(label="Categoría actual", queryset=Categoria.objects.all(),
                                        empty_label="Todas", required=False)
@@ -77,13 +84,18 @@ class FiltrosListado(forms.Form):
 @require_GET
 def listado(request):
     ultimo = HistorialCategoria.objects.filter(jugador_id=OuterRef("pk")).order_by("-fecha", "-pk")
-    jugadores = Jugador.objects.select_related("categoria_actual").annotate(
+    solicitud = SolicitudInscripcion.objects.filter(jugador_id=OuterRef("pk")).order_by("-fecha_solicitud", "-pk")
+    jugadores = Jugador.objects.filter(estado__in=(Jugador.Estado.ACTIVO, Jugador.Estado.INACTIVO)).alias(
+        ultima_solicitud=Subquery(solicitud.values("estado")[:1])
+    ).filter(Q(ultima_solicitud__isnull=True) | Q(ultima_solicitud=SolicitudInscripcion.Estado.APROBADA)).select_related("categoria_actual").annotate(
         ultimo_tipo=Subquery(ultimo.values("tipo_cambio")[:1])
     ).order_by("apellidos", "nombres", "pk")
     form = FiltrosListado(request.GET)
     form.is_valid()
     filtros = form.cleaned_data
     jugadores = buscar_jugador(jugadores, filtros.get("q", ""))
+    if filtros.get("estado"):
+        jugadores = jugadores.filter(estado=filtros["estado"])
     if filtros.get("categoria"):
         jugadores = jugadores.filter(categoria_actual=filtros["categoria"])
     if filtros.get("rama"):
@@ -108,32 +120,47 @@ def ficha(request, pk):
     revisar = (excepcion and natural != jugador.categoria_actual
                and jugador.categoria_actual not in ascensos_por_edad(jugador, natural, reglas))
     return {"jugador": jugador, "natural": natural, "excepcion": excepcion, "revisar": revisar,
-            "destinos": destinos, "restaurar": restaurar, "revision": ultimo.pk if ultimo else 0,
+            "destinos": destinos, "edad_deportiva": timezone.localdate().year - jugador.fecha_nacimiento.year if jugador.fecha_nacimiento else None, "restaurar": restaurar, "revision": ultimo.pk if ultimo else 0,
             "volver": regreso(request, reverse("categorias_jugadores"), {"categorias_jugadores"})}
 
 
 @administracion
 @require_GET
 def detalle(request, pk):
-    return render(request, "usuarios/categorias/detalle.html", ficha(request, pk))
+    contexto = ficha(request, pk)
+    contexto["pagina"] = paginar_movimientos(movimientos().filter(jugador_id=pk), request.GET.get("page"))
+    return render(request, "usuarios/categorias/detalle.html", contexto)
 
 
 class FormularioCambio(forms.Form):
     categoria_id = forms.IntegerField(min_value=1)
     revision = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
-    motivo = forms.CharField(label="Motivo del cambio", max_length=2000, strip=True,
-        widget=forms.Textarea(attrs={"rows": 3, "placeholder": "Explica por qué se realiza este cambio."}),
+    motivo = forms.CharField(label="Motivo del cambio", max_length=2000, min_length=10, strip=True,
+        widget=forms.Textarea(attrs={"rows": 3, "aria-describedby": "ayuda-motivo", "placeholder": "Explica por qué se realiza este cambio."}),
         error_messages={"required": "Escribe el motivo del cambio."})
 
 
 @administracion
 @require_http_methods(["GET", "POST"])
 def cambio(request, pk, accion):
+    try:
+        return _procesar_cambio(request, pk, accion)
+    except OperationalError as error:
+        if "locked" not in str(error).lower():
+            raise
+        messages.warning(request, "Hay otro cambio en curso. Vuelve a comprobar la categoría.")
+        return redirect(reverse("detalle_categoria_jugador", args=[pk], query=request.GET))
+
+
+def _procesar_cambio(request, pk, accion):
     if accion not in ("ascender", "restaurar"):
         raise Http404
     contexto = ficha(request, pk)
     destinos = contexto["destinos"]
-    url_detalle = reverse("detalle_categoria_jugador", args=[pk], query={"volver": contexto["volver"]})
+    consulta = {"volver": contexto["volver"]}
+    if request.GET.get("page", "").isdigit():
+        consulta["page"] = request.GET["page"]
+    url_detalle = reverse("detalle_categoria_jugador", args=[pk], query=consulta)
     if not destinos or contexto["restaurar"] != (accion == "restaurar"):
         messages.warning(request, "Esta acción ya no está disponible para la asignación actual.")
         return redirect(url_detalle)
@@ -149,10 +176,6 @@ def cambio(request, pk, accion):
                                          revision=form.cleaned_data["revision"], accion=accion)
             except ValidationError as error:
                 form.add_error(None, error)
-            except OperationalError as error:
-                if "locked" not in str(error).lower():
-                    raise
-                form.add_error(None, "Hay otro cambio en curso. Vuelve a la ficha y comprueba la categoría.")
             else:
                 messages.success(request, f"Cambio registrado. La categoría actual es {destino}.")
                 return redirect(url_detalle)
@@ -187,7 +210,7 @@ def restauraciones_documentadas():
 
 
 SIN_CONFIRMAR = "SIN_CONFIRMAR"
-TIPOS_HISTORIAL = [*TIPO.choices, (SIN_CONFIRMAR, "Tipo histórico sin confirmar")]
+TIPOS_HISTORIAL = [*TIPO.choices, (SIN_CONFIRMAR, "Registro histórico sin clasificar")]
 
 
 def movimientos():
@@ -199,7 +222,10 @@ def movimientos():
         )).order_by("-fecha", "-pk")
 
 
-class FiltrosHistorial(forms.Form):
+class FiltrosHistorial(FiltroEstado):
+    field_order = ["q", "estado", "tipo", "origen", "destino", "desde", "hasta"]
+    estado = forms.ChoiceField(label="Estado actual del jugador", required=False,
+                               choices=[("", "Todos"), *Jugador.Estado.choices])
     q = forms.CharField(label="Nombre o RUT", max_length=100, required=False)
     origen = forms.ModelChoiceField(label="Categoría de origen", queryset=Categoria.objects.all(), empty_label="Todas", required=False)
     destino = forms.ModelChoiceField(label="Categoría de destino", queryset=Categoria.objects.all(), empty_label="Todas", required=False)
@@ -209,11 +235,28 @@ class FiltrosHistorial(forms.Form):
     hasta = forms.DateField(label="Hasta", widget=forms.DateInput(attrs={"type":"date"}, format="%Y-%m-%d"),
                             input_formats=["%Y-%m-%d"], required=False)
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nombre in ("desde", "hasta"):
+            campo = self.fields[nombre]
+            campo.widget.attrs["max"] = timezone.localdate().isoformat()
+            campo.error_messages["invalid"] = "Introduce una fecha válida."
+
     def clean(self):
         datos = super().clean()
+        for nombre in ("desde", "hasta"):
+            if datos.get(nombre) and datos[nombre] > timezone.localdate():
+                self.add_error(nombre, "La fecha no puede ser posterior a hoy.")
         if datos.get("desde") and datos.get("hasta") and datos["hasta"] < datos["desde"]:
             self.add_error("hasta", "El término debe ser igual o posterior al inicio.")
         return datos
+
+
+def paginar_movimientos(registros, numero):
+    pagina = Paginator(registros, POR_PAGINA).get_page(numero)
+    for registro in pagina.object_list:
+        registro.etiqueta = dict(TIPOS_HISTORIAL).get(registro.tipo_visible, "Tipo sin identificar")
+    return pagina
 
 
 @administracion
@@ -231,15 +274,13 @@ def historial(request, pk=None):
     if form.is_valid():
         datos = form.cleaned_data
         registros = buscar_jugador(registros, datos.get("q", ""), "jugador__")
-        for filtro, campo in (("origen", "categoria_anterior"), ("destino", "categoria_nueva"), ("tipo", "tipo_visible"),
+        for filtro, campo in (("estado", "jugador__estado"), ("origen", "categoria_anterior"), ("destino", "categoria_nueva"), ("tipo", "tipo_visible"),
                               ("desde", "fecha__date__gte"), ("hasta", "fecha__date__lte")):
             if datos[filtro]:
                 registros = registros.filter(**{campo: datos[filtro]})
     else:
         registros = registros.none()
-    pagina = Paginator(registros, POR_PAGINA).get_page(request.GET.get("page"))
-    for registro in pagina.object_list:
-        registro.etiqueta = dict(TIPOS_HISTORIAL).get(registro.tipo_visible, "Tipo sin identificar")
+    pagina = paginar_movimientos(registros, request.GET.get("page"))
     return render(request, "usuarios/categorias/historial.html", {"form":form, "pagina":pagina, "jugador":jugador, "volver":volver})
 
 
