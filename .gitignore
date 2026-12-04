@@ -21,3 +21,7 @@ diagnostico_*.txt
 
 # Parches temporales
 *.patch
+
+# Documentacion y revisiones locales
+*RF-001 a RF-024*COMPROBADO*.pdf
+revision_finanzas_codigo.zip
