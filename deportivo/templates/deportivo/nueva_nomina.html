@@ -81,10 +81,12 @@
         <div class="fila">
           <label class="campo">Partido / rival
             <input type="text" name="titulo" maxlength="150" required value="{% if previo %}{{ previo.titulo }}{% else %}{{ evento.titulo|default:'' }}{% endif %}" placeholder="Ayllu vs. Arica Basket">
+            {% for error in errores_campo.titulo %}<span class="yerro">{{ error }}</span>{% endfor %}
           </label>
           <label class="campo">Fecha del partido
             <input type="date" name="fecha" id="fecha-partido" required min="{{ hoy|date:'Y-m-d' }}" max="{{ fecha_maxima|date:'Y-m-d' }}" value="{{ fecha_partido|date:'Y-m-d' }}">
             <small>Al cambiar la fecha se actualizan los jugadores disponibles.</small>
+            {% for error in errores_campo.fecha %}<span class="yerro">{{ error }}</span>{% endfor %}
           </label>
         </div>
         <div class="campo">
@@ -97,11 +99,17 @@
           <input type="text" name="lugar_otro" id="lugar-otro" maxlength="200" aria-label="Escribe el lugar"
                  placeholder="Escribe el lugar" style="margin-top:8px"
                  value="{% if lugar_actual and lugar_actual not in lugares %}{{ lugar_actual }}{% endif %}">
+            {% for error in errores_campo.lugar_tipo %}<span class="yerro">{{ error }}</span>{% endfor %}
         </div>
       </div>
 
       <h2>Jugadores disponibles</h2>
       <p class="sub" style="margin:-4px 0 12px">Asistencia de los últimos {{ dias_asistencia }} días. Mínimo {{ min_jugadores }} y máximo {{ max_jugadores }} jugadores.</p>
+      {% if errores_campo.jugadores %}
+      <div class="campo" role="alert" style="margin:0 0 12px">
+        {% for error in errores_campo.jugadores %}<span class="yerro">{{ error }}</span>{% endfor %}
+      </div>
+      {% endif %}
 
       {% if candidatos %}
       <div class="seleccion">
@@ -169,6 +177,7 @@
 
       <label class="campo" style="margin-top:16px">Observaciones (opcional)
         <textarea name="observaciones" maxlength="500" placeholder="Citación 1 hora antes, uniforme oficial.">{{ previo.observaciones|default:'' }}</textarea>
+            {% for error in errores_campo.observaciones %}<span class="yerro">{{ error }}</span>{% endfor %}
       </label>
     </form>
 
