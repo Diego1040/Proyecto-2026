@@ -859,6 +859,7 @@ def mis_lesiones(request):
 
     datos = {"fecha_inicio": timezone.localdate().isoformat()}
     errores = []
+    errores_campo = {}
     if request.method == "POST":
         campos = (
             "jugador_id", "tipo", "categoria_salud", "subcategoria_salud",
@@ -879,7 +880,10 @@ def mis_lesiones(request):
                 fecha_fin=_leer_fecha(datos["fecha_fin"]),
             )
         except ValidationError as error:
+            # Cada error se muestra debajo de su campo; arriba solo un aviso general
             errores = error.messages
+            errores_campo = error.message_dict if hasattr(error, "error_dict") else {}
+            messages.error(request, AVISO_REVISAR_CAMPOS)
         else:
             messages.success(request, "Reporte enviado. El entrenador lo revisará; puedes ver su estado en el historial.")
             return redirect(f"{reverse('deportivo:mis_lesiones')}?vista=historial")
@@ -942,6 +946,7 @@ def mis_lesiones(request):
         "temporalidades_salud": TemporalidadAlertaSalud.choices,
         "datos": datos,
         "errores": errores,
+        "errores_campo": errores_campo,
     })
 
 

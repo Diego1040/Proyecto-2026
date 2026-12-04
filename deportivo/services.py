@@ -908,44 +908,48 @@ def crear_reporte_lesion(
     subcategoria_salud="",
     temporalidad_salud="",
 ):
-    errores = []
+    # Errores por campo: se muestran debajo de cada campo del formulario
+    errores = {}
+
+    def agregar(campo, mensaje):
+        errores.setdefault(campo, []).append(mensaje)
 
     if jugador is None or not jugadores_que_puede_reportar(usuario).filter(pk=jugador.pk).exists():
-        errores.append("Selecciona un jugador vinculado a tu cuenta.")
+        agregar("jugador_id", "Selecciona un jugador vinculado a tu cuenta.")
     if tipo not in ReporteLesion.Tipo.values:
-        errores.append("Selecciona el tipo de reporte.")
+        agregar("tipo", "Selecciona el tipo de reporte.")
     if not descripcion:
-        errores.append("Indica las precauciones necesarias para el cuidado deportivo.")
+        agregar("descripcion", "Indica las precauciones necesarias para el cuidado deportivo.")
     elif len(descripcion) > 500:
-        errores.append("La descripción no puede superar los 500 caracteres.")
+        agregar("descripcion", "La descripción no puede superar los 500 caracteres.")
     hoy = timezone.localdate()
     if not fecha_inicio:
-        errores.append("Indica desde qué fecha aplica.")
+        agregar("fecha_inicio", "Indica desde qué fecha aplica.")
     elif fecha_inicio < hoy - timedelta(days=365):
-        errores.append("La fecha de inicio no puede ser de hace más de un año.")
+        agregar("fecha_inicio", "La fecha de inicio no puede ser de hace más de un año.")
     elif fecha_inicio > hoy + timedelta(days=30):
-        errores.append("La fecha de inicio no puede ser de más de 30 días en adelante.")
+        agregar("fecha_inicio", "La fecha de inicio no puede ser de más de 30 días en adelante.")
     elif not fecha_fin and temporalidad_salud != TemporalidadAlertaSalud.CRONICA:
         # Sin fecha de término quedaría vigente para siempre y bloquearía al jugador
         # en las nóminas. Solo una condición CRÓNICA puede no tener término.
-        errores.append("Indica hasta cuándo aplica (fecha estimada de término). Solo una condición crónica puede quedar sin término.")
+        agregar("fecha_fin", "Indica hasta cuándo aplica (fecha estimada de término). Solo una condición crónica puede quedar sin término.")
     elif fecha_fin and fecha_fin < fecha_inicio:
-        errores.append("La fecha de término no puede ser anterior a la de inicio.")
+        agregar("fecha_fin", "La fecha de término no puede ser anterior a la de inicio.")
     elif fecha_fin and fecha_fin > fecha_inicio + timedelta(days=365):
-        errores.append("La fecha de término no puede ser más de un año después del inicio.")
+        agregar("fecha_fin", "La fecha de término no puede ser más de un año después del inicio.")
 
     if categoria_salud not in CategoriaAlertaSalud.values:
-        errores.append("Selecciona una categoría de salud válida.")
+        agregar("categoria_salud", "Selecciona una categoría de salud válida.")
     subcategorias_validas = SUBCATEGORIAS_SALUD_POR_CATEGORIA.get(categoria_salud, ())
     if subcategoria_salud not in SubcategoriaAlertaSalud.values:
-        errores.append("Selecciona una subcategoría.")
+        agregar("subcategoria_salud", "Selecciona una subcategoría.")
     elif categoria_salud in CategoriaAlertaSalud.values and subcategoria_salud not in subcategorias_validas:
-        errores.append("La subcategoría no corresponde a la categoría seleccionada.")
+        agregar("subcategoria_salud", "La subcategoría no corresponde a la categoría seleccionada.")
     if categoria_salud == CategoriaAlertaSalud.LESIONES:
         if temporalidad_salud not in TemporalidadAlertaSalud.values:
-            errores.append("Indica si la lesión es aguda, crónica o recurrente.")
+            agregar("temporalidad_salud", "Indica si la lesión es aguda, crónica o recurrente.")
     elif temporalidad_salud:
-        errores.append("La temporalidad solo se utiliza para lesiones deportivas.")
+        agregar("temporalidad_salud", "La temporalidad solo se utiliza para lesiones deportivas.")
 
     if errores:
         raise ValidationError(errores)
