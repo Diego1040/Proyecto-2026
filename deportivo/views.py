@@ -446,15 +446,20 @@ def _leer_evento(request, usuario):
         "hora": _leer_hora(request.POST.get("hora")),
         "lugar": lugar,
     }
+    errores_campo = {}
     errores = validar_evento(
         usuario=usuario,
         categoria=categoria,
         categoria_pedida=categoria_pedida,
+        por_campo=errores_campo,
         **datos,
     )
     if error_lugar:
+        # El error de la lista de lugares reemplaza al genérico "El lugar es obligatorio."
+        errores = [e for e in errores if e not in errores_campo.get("lugar_tipo", [])]
         errores.insert(0, error_lugar)
-    return categoria, datos, request.POST.get("descripcion", "").strip(), errores
+        errores_campo["lugar_tipo"] = [error_lugar]
+    return categoria, datos, request.POST.get("descripcion", "").strip(), errores, errores_campo
 
 
 def _contexto_form_evento(usuario, previo=None, evento=None):
@@ -510,6 +515,7 @@ def calendario(request):
     usuario = request.user
     publicar = puede_publicar_eventos(usuario)
     errores = []
+    errores_campo = {}
     previo = None
 
     # PUBLICAR EVENTO
@@ -518,7 +524,7 @@ def calendario(request):
             messages.error(request, "No tienes permiso para publicar eventos.")
             return redirect("deportivo:calendario")
 
-        categoria, datos, descripcion, errores = _leer_evento(request, usuario)
+        categoria, datos, descripcion, errores, errores_campo = _leer_evento(request, usuario)
         if not errores:
             evento = Evento.objects.create(
                 categoria=categoria,
@@ -536,7 +542,9 @@ def calendario(request):
             messages.success(request, f"Evento \"{evento.titulo}\" publicado.")
             return redirect("deportivo:calendario")
         # Con errores se vuelve a mostrar el formulario con lo que ya se escribió
+        # y cada error debajo de su campo; arriba solo un aviso general
         previo = request.POST
+        messages.error(request, AVISO_REVISAR_CAMPOS)
 
     # CONSULTAR (filtros por categoría, tipo y período; con páginas)
     mis_categorias = categorias_del_usuario(usuario)
@@ -574,6 +582,7 @@ def calendario(request):
         "hay_filtros": bool(filtro or tipo or request.GET.get("desde") or hasta),
         "puede_publicar": publicar,
         "errores": errores,
+        "errores_campo": errores_campo,
         "hoy": hoy,
     }
     if publicar:
@@ -598,10 +607,11 @@ def editar_evento(request, pk):
         return redirect("deportivo:calendario")
     usuario = request.user
     errores = []
+    errores_campo = {}
     previo = None
 
     if request.method == "POST":
-        categoria, datos, descripcion, errores = _leer_evento(request, usuario)
+        categoria, datos, descripcion, errores, errores_campo = _leer_evento(request, usuario)
         if not errores:
             antes = {"titulo": evento.titulo, "fecha": str(evento.fecha), "hora": str(evento.hora), "lugar": evento.lugar}
             for campo, valor in datos.items():
@@ -619,9 +629,10 @@ def editar_evento(request, pk):
             messages.success(request, f"Evento \"{evento.titulo}\" actualizado.")
             return redirect("deportivo:calendario")
         previo = request.POST
+        messages.error(request, AVISO_REVISAR_CAMPOS)
 
     contexto = _contexto_form_evento(usuario, previo=previo, evento=evento)
-    contexto.update({"evento": evento, "errores": errores, "nominas_asociadas": evento.nominas.count() if hasattr(evento, "nominas") else 0})
+    contexto.update({"evento": evento, "errores": errores, "errores_campo": errores_campo, "nominas_asociadas": evento.nominas.count() if hasattr(evento, "nominas") else 0})
     return render(request, "deportivo/editar_evento.html", contexto)
 
 

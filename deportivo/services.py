@@ -564,37 +564,47 @@ def entradas_calendario(usuario, *, categoria, desde, puede_publicar):
         fila["tipo"], fila["actividad"].pk,
     ))
 
-def validar_evento(*, usuario, tipo, titulo, categoria, categoria_pedida, fecha, hora, lugar):
-    """Devuelve la lista de errores del formulario de evento (vacía = OK)."""
+def validar_evento(*, usuario, tipo, titulo, categoria, categoria_pedida, fecha, hora, lugar, por_campo=None):
+    """
+    Devuelve la lista de errores del formulario de evento (vacía = OK).
+
+    por_campo: diccionario opcional que se llena con los errores de cada campo,
+    para mostrarlos debajo del campo en el formulario (igual que la planificación).
+    """
     errores = []
 
+    def agregar(campo, mensaje):
+        errores.append(mensaje)
+        if por_campo is not None:
+            por_campo.setdefault(campo, []).append(mensaje)
+
     if tipo not in Evento.Tipo.values:
-        errores.append("Selecciona un tipo de evento válido.")
+        agregar("tipo", "Selecciona un tipo de evento válido.")
     if not titulo:
-        errores.append("El título es obligatorio.")
+        agregar("titulo", "El título es obligatorio.")
     elif len(titulo) > 150:
-        errores.append("El título puede tener como máximo 150 caracteres.")
+        agregar("titulo", "El título puede tener como máximo 150 caracteres.")
     if not fecha:
-        errores.append("La fecha es obligatoria.")
+        agregar("fecha", "La fecha es obligatoria.")
     elif fecha < timezone.localdate():
-        errores.append("No se pueden publicar eventos en fechas pasadas.")
+        agregar("fecha", "No se pueden publicar eventos en fechas pasadas.")
     elif fecha > timezone.localdate() + timedelta(days=365):
-        errores.append("El evento puede publicarse como máximo con un año de anticipación.")
+        agregar("fecha", "El evento puede publicarse como máximo con un año de anticipación.")
     if not hora:
-        errores.append("La hora es obligatoria.")
+        agregar("hora", "La hora es obligatoria.")
     elif fecha == timezone.localdate() and hora <= timezone.localtime().time().replace(second=0, microsecond=0):
-        errores.append("Esa hora de hoy ya pasó. Elige una hora posterior.")
+        agregar("hora", "Esa hora de hoy ya pasó. Elige una hora posterior.")
     if not lugar:
-        errores.append("El lugar es obligatorio.")
+        agregar("lugar_tipo", "El lugar es obligatorio.")
     elif len(lugar) > 200:
-        errores.append("El lugar puede tener como máximo 200 caracteres.")
+        agregar("lugar_tipo", "El lugar puede tener como máximo 200 caracteres.")
 
     # Pidió una categoría pero no es una de las suyas
     if categoria_pedida and categoria is None:
-        errores.append("No puedes publicar eventos para esa categoría.")
-    # Solo Administración publica eventos para todo el club
+        agregar("categoria_id", "No puedes publicar eventos para esa categoría.")
+    # Solo Administración publica eventos para todo el club (sin categoría)
     if not categoria_pedida and not es_administracion(usuario):
-        errores.append("Solo Administración puede publicar eventos para todo el club.")
+        agregar("categoria_id", "Elige la categoría del evento.")
 
     return errores
 
