@@ -1,29 +1,27 @@
-{% extends "base.html" %}
-{% block titulo %}Gestión de inactividad — Ayllu Basket{% endblock %}
-{% block contenido %}
-<main class="tablero wrap">
-  <p class="rotulo">Administración</p>
-  <h1>Gestión de inactividad</h1>
-  <section class="grupo-tareas">
-    <form method="get">
-      <label for="busqueda">Buscar por nombre, apellido o RUT</label>
-      <input id="busqueda" type="search" name="q" value="{{ busqueda }}">
-      <button class="boton" type="submit">Buscar</button>
-    </form>
-    {% for jugador in pagina %}
-      <a class="acceso-tarea" href="{% url 'inactividad_jugador' jugador.pk %}">
-        <span><strong>{{ jugador.nombres }} {{ jugador.apellidos }}</strong>
-        <small>{{ jugador.rut }} · {{ jugador.get_estado_display }}</small></span>
-        <span aria-hidden="true">→</span>
-      </a>
-    {% empty %}<p>No se encontraron jugadores.</p>{% endfor %}
-    {% if pagina.has_other_pages %}
-      <nav aria-label="Páginas de jugadores">
-        {% if pagina.has_previous %}<a href="?q={{ busqueda|urlencode }}&amp;page={{ pagina.previous_page_number }}">Anterior</a>{% endif %}
-        Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}
-        {% if pagina.has_next %}<a href="?q={{ busqueda|urlencode }}&amp;page={{ pagina.next_page_number }}">Siguiente</a>{% endif %}
-      </nav>
-    {% endif %}
-  </section>
-</main>
+{% extends "usuarios/categorias/base.html" %}
+{% block titulo %}Gestión de inactividad · Ayllu Basket{% endblock %}
+{% block modulo %}
+<a class="cat-volver" href="{% url 'panel' %}">← Volver a mi panel</a>
+<header class="cat-cabecera"><div><h1>Gestión de inactividad</h1>
+<p class="sub">{% if historicos %}Antecedentes de jugadores fuera de la gestión operativa.{% else %}Consulta la situación del jugador y gestiona sus períodos desde la ficha.{% endif %}</p></div>
+{% if historicos %}<a class="btn gris" href="{{ request.path }}">Volver al listado operativo</a>
+{% elif hay_historicos %}<a class="btn gris" href="?historicos=1">Consultar antecedentes históricos</a>{% endif %}</header>
+<form method="get" class="tarjeta cat-filtros" aria-label="Filtrar jugadores">
+  {% if historicos %}<input type="hidden" name="historicos" value="1">{% endif %}
+  {% for campo in form %}<div class="cat-campo{% if campo.name == 'q' %} cat-busqueda{% endif %}">{{ campo.label_tag }}{{ campo }}{{ campo.errors }}</div>{% endfor %}
+  <div class="cat-botones"><button class="btn" type="submit">Filtrar</button>
+  {% if request.GET.estado or request.GET.motivo or request.GET.q or request.GET.categoria %}<a class="cat-enlace" href="{{ request.path }}{% if historicos %}?historicos=1{% endif %}">Limpiar filtros</a>{% endif %}</div>
+</form>
+<h2 class="cat-contador">{{ pagina.paginator.count }} jugador{{ pagina.paginator.count|pluralize:",es" }} encontrado{{ pagina.paginator.count|pluralize:"s" }}</h2>
+{% if not historicos %}<p>Activos · {{ activos }} &nbsp; Inactivos · {{ inactivos }}</p>{% endif %}
+<div class="tarjeta cat-lista" role="table" aria-label="Jugadores">
+  <div class="cat-fila cat-columnas" role="row"><span role="columnheader">Jugador y RUT</span><span role="columnheader">Categoría actual</span><span role="columnheader">Estado</span><span role="columnheader">Acciones</span></div>
+  {% for jugador in pagina %}<div class="cat-fila" role="row">
+    <div role="cell"><strong>{{ jugador.nombres }} {{ jugador.apellidos }}</strong><small>{{ jugador.rut }}</small></div>
+    <div role="cell"><span class="cat-movil">Categoría</span>{{ jugador.categoria_actual|default:"Sin asignar" }}</div>
+    <div role="cell"><span class="cat-estado cat-estado-{{ jugador.estado|lower }}">{{ jugador.get_estado_display }}</span></div>
+    <span role="cell"><a class="btn gris chico" aria-label="Ver detalle de {{ jugador.nombres }} {{ jugador.apellidos }}" href="{% url 'inactividad_jugador' jugador.pk %}?volver={{ request.get_full_path|urlencode:'' }}">Ver detalle</a></span>
+  </div>{% empty %}<p class="vacio">{% if request.GET.estado == "ACTIVO" and request.GET.motivo %}El motivo de receso vigente corresponde a jugadores inactivos. Cambia el estado o limpia el motivo.{% else %}No se encontraron jugadores con estos filtros.{% endif %}</p>{% endfor %}
+</div>
+{% include "usuarios/categorias/paginacion.html" %}
 {% endblock %}

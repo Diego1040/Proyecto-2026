@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.core.exceptions import ValidationError
-from datetime import date
+from datetime import date, timedelta
 
 from django.db import models, transaction
 from django.utils import timezone
@@ -1007,7 +1007,11 @@ class Auditoria(models.Model):
 class PeriodoInactividad(models.Model):
     class Motivo(models.TextChoices):
         LESION = "LESION", "Lesión"
-        RECESO_PERSONAL = "RECESO_PERSONAL", "Receso personal"
+        ENFERMEDAD = "ENFERMEDAD", "Enfermedad o recuperación médica"
+        ESTUDIOS = "ESTUDIOS", "Estudios"
+        VIAJE = "VIAJE", "Viaje o ausencia prolongada"
+        PERSONAL_FAMILIAR = "PERSONAL_FAMILIAR", "Motivos personales o familiares"
+        RECESO_PERSONAL = "RECESO_PERSONAL", "Receso personal"  # Valor histórico
         OTRO = "OTRO", "Otro"
 
     jugador = models.ForeignKey(
@@ -1090,6 +1094,8 @@ class PeriodoInactividad(models.Model):
 
         if self.jugador_id and self.fecha_inicio:
             limite = max(INICIO_CLUB, self.jugador.fecha_nacimiento)
+            if self._state.adding and self.jugador.fecha_ingreso:
+                limite = max(limite, self.jugador.fecha_ingreso)
             if self.fecha_inicio < limite:
                 # Un inicio histórico de solo lectura no impide cerrar el período.
                 mismo_inicio = self.pk and type(self).objects.filter(pk=self.pk, fecha_inicio=self.fecha_inicio).exists()
@@ -1156,10 +1162,13 @@ class PeriodoInactividad(models.Model):
                 )
 
                 if se_superponen:
-                    errores["fecha_inicio"] = (
-                        "Este período se superpone con otro "
-                        "registro de inactividad del jugador."
-                    )
+                    mensaje = f"El inicio se superpone con el período del {existente.fecha_inicio:%d/%m/%Y}"
+                    if existente.fecha_reactivacion:
+                        siguiente = existente.fecha_reactivacion + timedelta(days=1)
+                        mensaje += f" al {existente.fecha_reactivacion:%d/%m/%Y}. Primera fecha posterior: {siguiente:%d/%m/%Y}."
+                    else:
+                        mensaje += ", que aún está abierto."
+                    errores["fecha_inicio"] = mensaje
                     break
 
         if errores:

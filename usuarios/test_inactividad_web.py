@@ -1,11 +1,12 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib.auth.models import Group, Permission
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from .models import Jugador, PeriodoInactividad, Usuario
+from .models import Categoria, Jugador, PeriodoInactividad, SolicitudInscripcion, Usuario
 
 
 class InactividadWebTest(TestCase):
@@ -24,7 +25,7 @@ class InactividadWebTest(TestCase):
 
     def setUp(self):
         self.client.force_login(self.admin)
-        self.alta = dict(accion="registrar", motivo="LESION", fecha_inicio="2021-03-01", observaciones="Receso de prueba")
+        self.alta = dict(accion="registrar", revision="0", motivo="LESION", fecha_inicio="2021-03-01", observaciones="Receso de prueba")
 
     def test_panel_busqueda_y_ciclo_completo(self):
         self.assertContains(self.client.get(reverse("panel")), self.lista)
@@ -43,8 +44,8 @@ class InactividadWebTest(TestCase):
         self.assertEqual((periodo.reactivado_por, periodo.fecha_reactivacion), (self.admin, date(2021, 3, 4)))
         self.assertEqual(self.jugador.estado, "ACTIVO")
         self.assertContains(self.client.get(self.url), "Receso de prueba")
-        self.assertContains(self.client.post(self.url, cierre), "El período cambió")
-        self.assertContains(self.client.post(self.url, self.alta), "superpone")
+        self.assertContains(self.client.post(self.url, cierre, follow=True), "El período cambió")
+        self.assertContains(self.client.post(self.url, {**self.alta, "revision":periodo.pk}), "superpone")
         self.assertEqual(PeriodoInactividad.objects.count(), 1)
 
     def test_fechas_invalidas_con_error_de_campo(self):
@@ -64,6 +65,10 @@ class InactividadWebTest(TestCase):
         self.assertContains(self.client.get(self.url), "Historial")
         self.assertEqual(self.client.post(self.url, self.alta).status_code, 403)
         self.lector.user_permissions.add(Permission.objects.get(codename="add_periodoinactividad"))
+        self.assertEqual(self.client.post(self.url, self.alta).status_code, 403)
+        self.assertFalse(PeriodoInactividad.objects.exists())
+        self.lector.groups.add(Group.objects.get(name="Administración"))
+        self.lector.groups.get(name="Administración").permissions.remove(Permission.objects.get(codename="change_periodoinactividad"))
         self.client.post(self.url, {**self.alta, "registrado_por": self.admin.pk})
         periodo = PeriodoInactividad.objects.get()
         self.assertEqual(periodo.registrado_por, self.lector)
@@ -82,3 +87,107 @@ class InactividadWebTest(TestCase):
         Jugador.objects.filter(pk=self.jugador.pk).update(estado="PENDIENTE")
         self.assertNotContains(self.client.get(self.lista), self.url)
         self.assertEqual(self.client.post(self.url, self.alta).status_code, 404)
+
+    def test_fechas_justificacion_y_superposicion(self):
+        Jugador.objects.filter(pk=self.jugador.pk).update(fecha_ingreso=date(2021, 2, 1))
+        form = self.client.get(self.url).context["form"]
+        self.assertEqual(form.initial["fecha_inicio"], timezone.localdate())
+        self.assertEqual(form.fields["fecha_inicio"].widget.attrs["min"], "2021-02-01")
+        for campo, valor in (("observaciones", "          "), ("observaciones", " 123456789 "),
+                             ("fecha_inicio", "2021-01-31"), ("fecha_inicio", timezone.localdate() + timedelta(days=1))):
+            respuesta = self.client.post(self.url, {**self.alta, campo: valor})
+            self.assertIn(campo, respuesta.context["form"].errors)
+            self.assertEqual(respuesta.context["form"]["motivo"].value(), self.alta["motivo"])
+        self.assertRedirects(self.client.post(self.url, {**self.alta, "observaciones":"  1234567890  "}), self.url)
+        periodo = PeriodoInactividad.objects.get()
+        self.assertEqual(periodo.observaciones, "1234567890")
+        cierre = {"accion":"reincorporar", "periodo":periodo.pk, "fecha_reactivacion":"2021-03-01"}
+        self.assertRedirects(self.client.post(self.url, cierre), self.url)
+        r = self.client.post(self.url, {**self.alta, "revision":periodo.pk})
+        self.assertContains(r, "02/03/2021")
+        self.assertEqual(r.context["form"].fields["fecha_inicio"].widget.attrs["min"], "2021-03-02")
+
+    def test_excluye_solicitudes_y_conserva_historia_en_solo_consulta(self):
+        self.assertEqual(self.client.post(self.url, self.alta).status_code, 302)
+        solicitud = SolicitudInscripcion.objects.create(jugador=self.jugador, procedencia="INDEPENDIENTE")
+        for estado in ("PENDIENTE", "EN_REVISION", "RECHAZADA"):
+            solicitud.estado = estado
+            solicitud.save(update_fields=["estado"])
+            self.assertNotContains(self.client.get(self.lista), self.url)
+            self.assertContains(self.client.get(self.lista, {"historicos":1}), self.url)
+            self.assertNotContains(self.client.get(self.url), 'id="inactividad"')
+            self.assertEqual(self.client.post(self.url, {"accion":"reincorporar", "periodo":1,
+                                                       "fecha_reactivacion":"2021-03-02"}).status_code, 403)
+        self.assertTrue(PeriodoInactividad.objects.filter(fecha_reactivacion__isnull=True).exists())
+
+    def test_filtros_conteos_paginacion_y_retorno(self):
+        categoria = Categoria.objects.create(nombre="U13 Damas", orden=1, rama="DAMAS")
+        Jugador.objects.filter(pk=self.jugador.pk).update(categoria_actual=categoria)
+        for i in range(16):
+            numero = str(41000000 + i)
+            dv = -sum(int(d)*(2+k%6) for k,d in enumerate(reversed(numero))) % 11
+            Jugador.objects.create(rut=f"{numero}-{'0123456789K'[dv]}", nombres="Equipo", apellidos="Prueba",
+                categoria_actual=categoria, fecha_nacimiento=date(2012,1,1), rama="DAMAS", estado="ACTIVO")
+        self.client.post(self.url, self.alta)
+        contexto = self.client.get(self.lista).context
+        self.assertEqual((contexto["activos"], contexto["inactivos"], len(contexto["pagina"])), (16, 1, 15))
+        filtrado = self.client.get(self.lista, {"categoria":categoria.pk, "estado":"INACTIVO", "motivo":"LESION"})
+        self.assertEqual(list(filtrado.context["pagina"]), [self.jugador])
+        self.assertEqual(self.client.get(self.lista, {"motivo":"OTRO"}).context["pagina"].paginator.count, 0)
+        volver = self.lista + "?q=Equipo&estado=ACTIVO&page=2"
+        segunda = self.client.get(volver)
+        self.assertEqual(len(segunda.context["pagina"]), 1)
+        url = reverse("inactividad_jugador", args=[segunda.context["pagina"][0].pk], query={"volver":volver})
+        self.assertEqual(self.client.get(url).context["volver"], volver)
+        self.assertEqual(self.client.get(self.url, {"volver":"//example.invalid"}).context["volver"], self.lista)
+
+    def test_paginar_historial_y_conservar_responsables_ausentes(self):
+        for dia in range(1, 12):
+            periodo = PeriodoInactividad.objects.create(jugador=self.jugador, fecha_inicio=date(2020,1,dia), motivo="OTRO")
+            periodo.fecha_reactivacion = periodo.fecha_inicio
+            periodo.save()
+        respuesta = self.client.get(self.url)
+        pagina = respuesta.context["pagina"]
+        self.assertEqual((len(pagina), pagina[0].fecha_inicio), (10, date(2020,1,11)))
+        ultima = self.client.get(self.url, {"page":2})
+        self.assertEqual(len(ultima.context["pagina"]), 1)
+        self.assertContains(ultima, "Sin registro")
+
+    def test_admin_tecnico_respeta_rol_y_canal_de_escritura(self):
+        self.lector.is_staff = True
+        self.lector.save(update_fields=["is_staff"])
+        for codename in ("add_periodoinactividad", "change_periodoinactividad"):
+            self.lector.user_permissions.add(Permission.objects.get(codename=codename))
+        self.client.force_login(self.lector)
+        alta_admin = reverse("admin:usuarios_periodoinactividad_add")
+        self.assertEqual(self.client.post(alta_admin, self.alta).status_code, 403)
+        self.assertEqual(self.client.post(self.url, self.alta).status_code, 403)
+        self.admin.is_staff = True
+        self.admin.save(update_fields=["is_staff"])
+        self.client.force_login(self.admin)
+        self.assertRedirects(self.client.get(alta_admin), self.lista)
+        self.client.post(self.url, self.alta)
+        periodo = PeriodoInactividad.objects.get()
+        self.assertRedirects(self.client.get(reverse("admin:usuarios_periodoinactividad_change", args=[periodo.pk])), self.url)
+
+    def test_consulta_catalogo_y_primer_dia_disponible(self):
+        hoy = timezone.localdate()
+        consulta = self.client.get(self.url)
+        self.assertContains(consulta, 'method="post" hidden')
+        motivos = dict(consulta.context["form"].fields["motivo"].choices)
+        self.assertEqual(set(motivos) - {""}, {"LESION", "ENFERMEDAD", "ESTUDIOS", "VIAJE", "PERSONAL_FAMILIAR", "OTRO"})
+        invalido = self.client.post(self.url, {**self.alta, "motivo":"RECESO_PERSONAL"})
+        self.assertIn("motivo", invalido.context["form"].errors)
+        self.assertNotContains(invalido, 'method="post" hidden')
+        antiguo = PeriodoInactividad.objects.create(jugador=self.jugador, motivo="RECESO_PERSONAL", fecha_inicio=hoy)
+        self.assertContains(self.client.get(self.url), "Receso personal")
+        antiguo.fecha_reactivacion = hoy
+        antiguo.save()
+        consulta = self.client.get(self.url)
+        self.assertNotContains(consulta, 'id="inactividad"')
+        self.assertContains(consulta, (hoy + timedelta(days=1)).strftime("%d/%m/%Y"))
+        self.assertNotContains(self.client.get(self.lista), "Limpiar filtros")
+        combinacion = self.client.get(self.lista, {"estado":"ACTIVO","motivo":"VIAJE"})
+        self.assertContains(combinacion, "Limpiar filtros")
+        self.assertContains(combinacion, "corresponde a jugadores inactivos")
+        self.assertEqual(combinacion.context["pagina"].paginator.count, 0)

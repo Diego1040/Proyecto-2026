@@ -1,0 +1,9 @@
+#inactividad { max-width:none; margin-block:1rem; }
+#inactividad .cat-campo { margin-top:1rem; }
+#inactividad .cat-nota { padding:.65rem 1rem; background:#f5f2ee; border-radius:.4rem; }
+#inactividad [aria-invalid=true] { border-color:var(--rojo); }
+.rf017-accion { margin-top:1rem; }
+#inactividad[hidden], .rf017-accion[hidden] { display:none; }
+.rf017-historial { display:grid; gap:.75rem; align-items:start; }
+.rf017-historial .cat-movimiento { min-width:0; margin:0; }
+@media(min-width:800px) { .rf017-historial .cat-datos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:1.5rem; } }
