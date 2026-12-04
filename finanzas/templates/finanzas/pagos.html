@@ -571,9 +571,9 @@
               <strong>{{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}</strong>
               <small>{{ grupo.jugador.categoria_actual|default:"Sin categoría" }}</small>
               <span class="grupo-jugador__indicadores">
-                <span>{{ grupo.cuotas|length }} cuotas registradas</span>
+                <span>{{ grupo.cuotas|length }} cuota{{ grupo.cuotas|length|pluralize }} registrada{{ grupo.cuotas|length|pluralize }}</span>
                 <span class="pendientes">{{ grupo.cuotas_pendientes|length }} sin pagar</span>
-                {% if grupo.cuotas_vencidas %}<span class="pendientes">{{ grupo.cuotas_vencidas|length }} vencidas</span>{% endif %}
+                {% if grupo.cuotas_vencidas %}<span class="pendientes">{{ grupo.cuotas_vencidas|length }} vencida{{ grupo.cuotas_vencidas|length|pluralize }}</span>{% endif %}
                 <span>Total pendiente: ${{ grupo.total_pendiente|floatformat:"0g" }}</span>
               </span>
             </span>
@@ -645,7 +645,7 @@
                     </label>
                     <label class="campo">
                       Referencia del comprobante
-                      <input type="text" name="referencia" maxlength="100" placeholder="Número de comprobante (opcional)">
+                      <input type="text" name="referencia" maxlength="100" placeholder="Número de comprobante (obligatorio en transferencias)">
                     </label>
                     <button type="submit" class="btn chico">Confirmar pago</button>
                   </form>

@@ -65,6 +65,7 @@ from .services import (
     jugadores_que_puede_reportar,      #HU-08
     puede_revisar_lesiones,            #HU-08
     reportes_para_revisar,             #HU-08
+    reportes_para_validar,
     revisar_reporte_lesion,            #HU-08
     puede_validar_lesiones,            #HU-08
 )
@@ -1006,5 +1007,7 @@ def revisar_lesiones(request):
         "rol": _rol(usuario),
         "seccion": "lesiones",
         "puede_validar": puede_validar_lesiones(usuario),
+        # Solo se decide sobre reportes de las categorías que el usuario dirige
+        "validables": set(reportes_para_validar(usuario).values_list("pk", flat=True)),
     })
 # HU-08 FINAL

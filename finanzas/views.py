@@ -649,6 +649,26 @@ def descargar_comprobante_pdf(request, pago_id):
     return respuesta
 
 
+
+MINUTOS_INTENTO_SIN_TOKEN = 5
+
+
+def liberar_intentos_sin_token(cuota):
+    """
+    Un intento INICIADO sin token nunca llegó al formulario de Webpay, así que
+    con él no se pudo cobrar (por ejemplo, si el servidor se detuvo a mitad).
+    Pasados unos minutos se marca EXPIRADO para no dejar la cuota trabada:
+    se puede volver a pagar o registrar un pago externo.
+    """
+    limite = timezone.now() - timedelta(minutes=MINUTOS_INTENTO_SIN_TOKEN)
+    return Pago.objects.filter(
+        cuota=cuota,
+        estado=Pago.Estado.INICIADO,
+        token_ws="",
+        creado_en__lt=limite,
+    ).update(estado=Pago.Estado.EXPIRADO, actualizado_en=timezone.now())
+
+
 @login_required
 @require_POST
 def iniciar_pago(request, cuota_id):
@@ -674,6 +694,7 @@ def iniciar_pago(request, cuota_id):
         messages.warning(request, "Esta cuota ya tiene un pago confirmado.")
         return redirect("finanzas:mis_cuotas")
 
+    liberar_intentos_sin_token(cuota)
     if Pago.objects.filter(
         cuota=cuota,
         estado=Pago.Estado.INICIADO,
@@ -1542,6 +1563,7 @@ def registrar_pago_manual(request, cuota_id):
                 )
                 return redirect("finanzas:tesoreria")
 
+            liberar_intentos_sin_token(cuota)
             if Pago.objects.filter(
                 cuota=cuota,
                 estado=Pago.Estado.INICIADO,
@@ -1592,13 +1614,44 @@ def listar_becas(request):
         .order_by("-fecha_inicio", "jugador__apellidos")
     )
 
+    # Búsqueda por nombre, apellido o RUT y filtro por estado
+    texto = request.GET.get("q", "").strip()[:100]
+    if texto:
+        # El RUT se guarda como 12345678-9: se acepta con o sin puntos y guion
+        rut = texto.replace(".", "").replace(" ", "").upper()
+        if "-" not in rut and len(rut) > 1:
+            rut = f"{rut[:-1]}-{rut[-1]}"
+        becas = becas.filter(
+            Q(jugador__nombres__icontains=texto)
+            | Q(jugador__apellidos__icontains=texto)
+            | Q(jugador__rut__icontains=texto)
+            | Q(jugador__rut__icontains=texto.replace(".", ""))
+            | Q(jugador__rut__iexact=rut)
+        )
+    estado = request.GET.get("estado", "")
+    if estado in Beca.Estado.values:
+        becas = becas.filter(estado=estado)
+    else:
+        estado = ""
+
+    # 20 becas por página, conservando los filtros en los enlaces
+    pagina = Paginator(becas, 20).get_page(request.GET.get("pagina"))
+    parametros = request.GET.copy()
+    parametros.pop("pagina", None)
+
     return render(
         request,
         "finanzas/listar_becas.html",
         {
-    "becas": becas,
-    "hoy": timezone.localdate(),
-},
+            "becas": pagina.object_list,
+            "pagina": pagina,
+            "parametros": parametros.urlencode(),
+            "texto": texto,
+            "estado_actual": estado,
+            "estados": Beca.Estado.choices,
+            "hay_filtros": bool(texto or estado),
+            "hoy": timezone.localdate(),
+        },
     )
 
 
