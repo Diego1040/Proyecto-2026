@@ -1,0 +1,18 @@
+@media (min-width: 950px) {
+  .institucional form.filtros-expedientes { grid-template-columns: 1.4fr 1fr 1fr 1fr; }
+}
+.institucional .pill.estado-registrada { color: #754700; background: #ffedba; }
+.institucional .pill.estado-anulada { color: #46484a; background: #e9eaeb; }
+.institucional .texto-largo, .evento-disciplinario, .datos-detalle dd { overflow-wrap: anywhere; }
+.evento-disciplinario details summary { cursor: pointer; padding-block: .6rem; font-weight: 600; }
+.evento-disciplinario .fundamento, .aviso-coincidencia { padding: .8rem 1rem; background: #f6f3ec; border-inline-start: 3px solid #bd9553; }
+#form-disciplina .campo-institucional { margin-block: 1rem; }
+#form-disciplina [hidden] { display: none; }
+#form-disciplina button:disabled { opacity: .5; cursor: not-allowed; }
+.institucional a.boton.destructiva, #form-disciplina .destructiva:enabled { color: white; background-color: #a12726; }
+#form-disciplina .aviso-coincidencia .errorlist { color: #674400; background: #fff1cf; }
+#form-disciplina input[type=checkbox] { width: auto; align-self: start; }
+
+#resultados-jugador { margin: 0; padding: 0; border: 1px solid var(--linea); max-height: 14rem; overflow: auto; list-style: none; }
+#resultados-jugador li { padding: .6rem; cursor: pointer; }
+#resultados-jugador li[aria-selected=true], #resultados-jugador li:hover { background: #f1e7dd; }

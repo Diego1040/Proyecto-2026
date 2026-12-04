@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.contrib import admin
 from django.contrib.auth.models import Permission
@@ -10,7 +11,7 @@ from django.utils import timezone
 from deportivo.models import Asistencia, Nomina, NominaJugador, ReporteLesion
 from finanzas.models import Beca, Cuota, Pago
 from institucional import services
-from institucional.forms import SancionCorreccionForm, SancionNuevaForm
+from institucional.forms import SancionNuevaForm
 from institucional.models import EventoDisciplinario, Sancion
 from usuarios.models import Auditoria, Jugador, PeriodoInactividad
 
@@ -27,7 +28,7 @@ class DisciplinaTest(BaseInstitucionalTest):
 
     def test_comite_registra_desde_interfaz_y_consulta_sin_alterar_bitacora(self):
         self.client.force_login(self.comite)
-        respuesta = self.client.post(reverse("institucional:sancion_nueva"), {"jugador": self.jugador.pk, "fecha": timezone.localdate(), "motivo": "Motivo reservado del expediente"})
+        respuesta = self.client.post(reverse("institucional:sancion_nueva"), {"clave_envio": uuid4(), "jugador": self.jugador.pk, "fecha": timezone.localdate(), "motivo": "Motivo reservado del expediente"})
         self.assertEqual(respuesta.status_code, 302)
         sancion = Sancion.objects.get()
         self.assertEqual(sancion.estado, "REGISTRADA")
@@ -92,10 +93,10 @@ class DisciplinaTest(BaseInstitucionalTest):
 
     def test_anulacion_cierra_con_resolucion_y_justificacion_y_conserva_historial(self):
         sancion = self.registrar()
-        for resolucion, motivo in (("", "Error"), ("Se anula", "")):
+        for motivo in ("Error", ""):
             with self.assertRaises(ValidationError):
-                services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, resolucion=resolucion, justificacion=motivo)
-        anulada = services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, resolucion="Se anula el expediente", justificacion="Registro duplicado")
+                services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, justificacion=motivo)
+        anulada = services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, justificacion="Registro duplicado")
         self.assertEqual(anulada.estado, "ANULADA")
         self.assertEqual(anulada.eventos.count(), 2)
         with self.assertRaises(ValidationError):
@@ -118,7 +119,7 @@ class DisciplinaTest(BaseInstitucionalTest):
         sancion = self.registrar()
         services.resolver_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, resolucion="Acuerdo vigente")
         with self.assertRaises(ValidationError):
-            services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, resolucion="Cambio obsoleto", justificacion="Error documental")
+            services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, justificacion="Error documental")
         sancion.refresh_from_db()
         self.assertEqual(sancion.resolucion, "Acuerdo vigente")
         self.assertEqual(sancion.eventos.count(), 2)
@@ -182,21 +183,18 @@ class DisciplinaTest(BaseInstitucionalTest):
         self.client.force_login(self.admin)
         self.assertNotContains(self.client.get(reverse("panel")), "confidencial")
 
-    def test_ambos_selectores_incluyen_aprobado_temporalmente_inactivo_sin_modificarlo(self):
+    def test_selector_incluye_aprobado_temporalmente_inactivo_sin_modificarlo(self):
         PeriodoInactividad.objects.create(jugador=self.jugador, motivo="RECESO_PERSONAL", fecha_inicio=timezone.localdate())
         self.jugador.refresh_from_db()
         antes = list(Jugador.objects.values())
         self.assertEqual(self.jugador.estado, "INACTIVO")
-        for clase in (SancionNuevaForm, SancionCorreccionForm):
-            with self.subTest(formulario=clase.__name__):
-                self.assertTrue(clase().fields["jugador"].queryset.filter(pk=self.jugador.pk).exists())
+        self.assertTrue(SancionNuevaForm().fields["jugador"].queryset.filter(pk=self.jugador.pk).exists())
         self.assertEqual(list(Jugador.objects.values()), antes)
 
     def test_selector_historico_se_conserva_hasta_confirmar_politica_de_pertenencia(self):
         historico = Jugador.objects.create(rut=rut(23000001), nombres="Histórico", apellidos="Sin solicitud", fecha_nacimiento=self.jugador.fecha_nacimiento, rama="VARONES", estado="INACTIVO")
         self.assertFalse(historico.solicitudes_inscripcion.filter(estado="APROBADA").exists())
-        for clase in (SancionNuevaForm, SancionCorreccionForm):
-            self.assertTrue(clase().fields["jugador"].queryset.filter(pk=historico.pk).exists())
+        self.assertTrue(SancionNuevaForm().fields["jugador"].queryset.filter(pk=historico.pk).exists())
 
     def test_no_permite_registrar_expediente_para_jugador_rechazado(self):
         self.jugador.estado = Jugador.Estado.RECHAZADO
@@ -221,18 +219,12 @@ class DisciplinaTest(BaseInstitucionalTest):
                                       revision=1, resolucion="x")
         with self.assertRaises(ValidationError):
             services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk,
-                                    revision=1, resolucion="Resolución suficientemente extensa",
-                                    justificacion="x")
-        with self.assertRaises(ValidationError):
-            services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk,
-                                    revision=1, resolucion="x",
-                                    justificacion="Justificación suficientemente extensa")
-
+                                    revision=1, justificacion="x")
     def test_lista_filtra_por_nombre_rut_estado_y_pagina_de_veinte(self):
         for numero in range(21):
             services.registrar_sancion(
                 usuario=self.comite, jugador=self.jugador, fecha=timezone.localdate(),
-                motivo=f"Motivo disciplinario de prueba {numero:02d}",
+                motivo=f"Motivo disciplinario de prueba {numero:02d}", confirmar=True,
             )
         self.client.force_login(self.comite)
         url = reverse("institucional:sanciones")

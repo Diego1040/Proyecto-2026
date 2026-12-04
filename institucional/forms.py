@@ -1,10 +1,15 @@
+from uuid import uuid4
+
 from django import forms
+from django.core import signing
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from ayllubasket.fechas import INICIO_CLUB
 
 from usuarios.models import Jugador, Usuario
 
+from .disciplina import jugadores_elegibles
 from .models import DocumentoNormativo, VersionDocumentoNormativo
 from .validators import limite_vigencia_normativa, validar_fecha_registro, validar_fechas_normativa, validar_pdf
 
@@ -149,33 +154,97 @@ class FiltrosActasForm(forms.Form):
         return datos
 
 
-class SancionNuevaForm(forms.Form):
-    jugador = forms.ModelChoiceField(queryset=Jugador.objects.none(), empty_label="Selecciona un jugador")
-    fecha = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
-    motivo = forms.CharField(min_length=10, widget=forms.Textarea(attrs={"rows": 5}))
+class FiltroFechasDisciplina(forms.Form):
+    desde = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    hasta = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("desde") and datos.get("hasta") and datos["desde"] > datos["hasta"]:
+            self.add_error("hasta", "La fecha final debe ser igual o posterior a la inicial.")
+        return datos
+
+
+class DatosIncidenteForm(forms.Form):
+    fecha = forms.DateField(label="Fecha del incidente", initial=timezone.localdate,
+                            widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
+    motivo = forms.CharField(min_length=10, widget=forms.Textarea(attrs={"rows": 4}))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Incluye jugadores inactivos: un expediente no depende de elegibilidad deportiva.
-        self.fields["jugador"].queryset = Jugador.objects.exclude(
-            estado=Jugador.Estado.RECHAZADO,
-        ).order_by("apellidos", "nombres")
+        self.fields["fecha"].widget.attrs.update(min=INICIO_CLUB.isoformat(), max=timezone.localdate().isoformat())
+
+    def clean_fecha(self):
+        fecha = self.cleaned_data["fecha"]
+        try:
+            validar_fecha_registro(fecha, "fecha")
+        except ValidationError as error:
+            raise ValidationError(error.message_dict["fecha"]) from error
+        return fecha
 
 
-class SancionCorreccionForm(SancionNuevaForm):
+class SelectorJugadorDisciplina(forms.Select):
+    def create_option(self, name, value, *args, **kwargs):
+        option = super().create_option(name, value, *args, **kwargs)
+        jugador = getattr(value, "instance", None)
+        if jugador and jugador.fecha_ingreso:
+            option["attrs"]["data-ingreso"] = jugador.fecha_ingreso.isoformat()
+        return option
+
+
+class JugadorDisciplinaField(forms.ModelChoiceField):
+    def label_from_instance(self, jugador):
+        return f"{jugador.apellidos}, {jugador.nombres} · {jugador.rut} · {jugador.get_estado_display()}"
+
+
+class SancionNuevaForm(DatosIncidenteForm):
+    clave_envio = forms.UUIDField(initial=uuid4, widget=forms.HiddenInput)
+    jugador = JugadorDisciplinaField(queryset=Jugador.objects.none(), widget=SelectorJugadorDisciplina, empty_label="Selecciona un jugador")
+    confirmar = forms.BooleanField(required=False, label="Confirmo que se trata de otro incidente")
+    aviso = forms.CharField(required=False, widget=forms.HiddenInput)
+    field_order = ["jugador", "fecha", "motivo", "confirmar"]
+
     def __init__(self, *args, **kwargs):
-        inicial = kwargs.get("initial") or {}
-        jugador_actual = inicial.get("jugador")
         super().__init__(*args, **kwargs)
-        if jugador_actual is not None:
-            jugador_id = getattr(jugador_actual, "pk", jugador_actual)
-            self.fields["jugador"].queryset = (
-                self.fields["jugador"].queryset
-                | Jugador.objects.filter(pk=jugador_id)
-            )
-    resolucion = forms.CharField(label="Texto de resolución", required=False, min_length=10, widget=forms.Textarea(attrs={"rows": 4}), help_text="Corregir este texto no cambia el estado del expediente. Para cerrarlo, utiliza Resolver expediente.")
+        self.fields["jugador"].queryset = jugadores_elegibles().order_by("apellidos", "nombres", "pk")
+        self.mostrar_aviso = False
+
+    def clean(self):
+        datos = super().clean()
+        marca = [str(datos.get("clave_envio")), str(self.data.get("jugador")), str(datos.get("fecha"))]
+        try:
+            self.mostrar_aviso = signing.loads(datos.get("aviso", ""), salt="rf020-aviso") == marca
+        except signing.BadSignature:
+            pass
+        datos["confirmar"] = self.mostrar_aviso and datos.get("confirmar", False)
+        self.marca_aviso = marca
+        return datos
+
+    def advertir_coincidencia(self):
+        self.mostrar_aviso = True
+        self.data = self.data.copy()
+        self.data["aviso"] = signing.dumps(self.marca_aviso, salt="rf020-aviso")
+        self.data.pop("confirmar", None)
+
+
+class SancionCorreccionForm(DatosIncidenteForm):
+    resolucion = forms.CharField(label="Resolución", help_text="La rectificación conserva el estado Resuelta y queda registrada en la bitácora.", min_length=10, widget=forms.Textarea(attrs={"rows": 4}))
     justificacion = forms.CharField(label="Justificación de la corrección", min_length=10, widget=forms.Textarea(attrs={"rows": 3}))
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+
+    def __init__(self, *args, expediente, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.expediente = expediente
+        if expediente.estado != "RESUELTA":
+            del self.fields["resolucion"]
+
+    def clean(self):
+        datos = super().clean()
+        if "jugador" in self.data and self.data["jugador"] != str(self.expediente.jugador_id):
+            self.add_error(None, "El jugador queda fijo después del registro.")
+        if "resolucion" not in self.fields and self.data.get("resolucion"):
+            self.add_error(None, "Usa Resolver expediente para registrar la resolución.")
+        return datos
 
 
 class SancionResolucionForm(forms.Form):
@@ -183,6 +252,6 @@ class SancionResolucionForm(forms.Form):
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
 
 
-class SancionAnulacionForm(SancionResolucionForm):
-    resolucion = forms.CharField(label="Resolución de anulación", min_length=10, widget=forms.Textarea(attrs={"rows": 5}), help_text="Registra la decisión que deja sin efecto el expediente.")
-    justificacion = forms.CharField(label="Justificación de la anulación", min_length=10, widget=forms.Textarea(attrs={"rows": 3}), help_text="Explica el fundamento de la decisión. Ambos campos son obligatorios.")
+class SancionAnulacionForm(forms.Form):
+    revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+    justificacion = forms.CharField(label="Justificación de la anulación", min_length=10, widget=forms.Textarea(attrs={"rows": 3}))
