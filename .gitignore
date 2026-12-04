@@ -11,3 +11,13 @@ respaldos_instaladores/
 # Respaldos locales de SQLite
 db.sqlite3.respaldo*
 db_respaldo_*.sqlite3
+
+# Respaldos locales
+respaldo_*/
+*.respaldo*
+
+# Diagnosticos temporales
+diagnostico_*.txt
+
+# Parches temporales
+*.patch
