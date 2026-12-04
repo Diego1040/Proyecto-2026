@@ -71,7 +71,7 @@
 
   {% else %}
     {# PASO 2: datos del partido y selección de jugadores #}
-    <form method="post" novalidate>
+    <form method="post" novalidate data-titulo="Generar nómina" data-confirmar="Se guardará la nómina con los jugadores marcados y quedará en el historial.">
       {% csrf_token %}
       <input type="hidden" name="categoria" value="{{ categoria.pk }}">
       {% if evento %}<input type="hidden" name="evento" value="{{ evento.pk }}">{% endif %}

@@ -33,7 +33,7 @@
         <small>{{ r.jugador.categoria_actual }} · desde {{ r.fecha_inicio|date:"d/m/Y" }}{% if r.fecha_fin %} hasta {{ r.fecha_fin|date:"d/m/Y" }}{% endif %} · reportado por {{ r.reportado_por.get_full_name|default:r.reportado_por.rut }} el {{ r.reportado_en|date:"d/m/Y" }}</small>
         <p class="desc">{{ r.descripcion|linebreaksbr }}</p>
         {% if puede_validar %}
-        <form method="post" class="decidir" novalidate>
+        <form method="post" class="decidir" novalidate data-titulo="Confirmar revisión" data-confirmar="La decisión quedará registrada y no se podrá cambiar después.">
           {% csrf_token %}
           <input type="hidden" name="reporte_id" value="{{ r.pk }}">
           <label class="campo">Comentario de revisión<textarea name="comentario" rows="1" style="min-height:44px" placeholder="Comentario (obligatorio si rechazas)"></textarea></label>
