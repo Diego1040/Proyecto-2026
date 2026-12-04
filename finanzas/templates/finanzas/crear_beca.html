@@ -12,7 +12,7 @@
         </div>
 
         <section class="tarjeta">
-            <form method="post">
+            <form method="post" novalidate>
                 {% csrf_token %}
 
                 {% if form.non_field_errors %}
