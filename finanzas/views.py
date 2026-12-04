@@ -1286,10 +1286,18 @@ def contexto_tesoreria(request):
     )
 
     if filtro_buscar:
-        lista_cuotas = lista_cuotas.filter(
-            Q(jugador__nombres__icontains=filtro_buscar)
-            | Q(jugador__apellidos__icontains=filtro_buscar)
-        )
+        # Nombre completo ("Sofía Morales"): cada palabra debe aparecer en el
+        # nombre, en los apellidos o en el RUT (con o sin puntos y guion).
+        for palabra in filtro_buscar.split():
+            rut = palabra.replace(".", "").upper()
+            if "-" not in rut and len(rut) > 1 and rut[:-1].isdigit():
+                rut = f"{rut[:-1]}-{rut[-1]}"
+            lista_cuotas = lista_cuotas.filter(
+                Q(jugador__nombres__icontains=palabra)
+                | Q(jugador__apellidos__icontains=palabra)
+                | Q(jugador__rut__icontains=palabra.replace(".", ""))
+                | Q(jugador__rut__iexact=rut)
+            )
 
     if filtro_estado == "VENCIDA":
         lista_cuotas = lista_cuotas.filter(
@@ -1365,7 +1373,43 @@ def contexto_tesoreria(request):
         "estados_cuota": [("VENCIDA", "Vencida"), *Cuota.Estado.choices],
         "filtros_query": filtros_query,
         "filtros_activos": filtros_activos,
+        "pagina_actual": request.GET.get("page", ""),
+        "medios_pago_manual": PagoManualForm.base_fields["medio_pago"].choices,
+        **_pago_previo(request),
     }
+
+
+def _pago_previo(request):
+    """Cuota a reabrir con lo que se había escrito cuando el pago manual tuvo un error."""
+    abrir = request.GET.get("abrir", "")
+    if not abrir.isdigit():
+        return {"abrir_cuota": None, "abrir_jugador": None, "medio_previo": "", "referencia_previa": ""}
+    cuota = Cuota.objects.filter(pk=int(abrir)).only("jugador_id").first()
+    return {
+        "abrir_cuota": cuota.pk if cuota else None,
+        "abrir_jugador": cuota.jugador_id if cuota else None,
+        "medio_previo": request.GET.get("medio", "")[:20],
+        "referencia_previa": request.GET.get("ref", "")[:100],
+    }
+
+
+def _volver_tesoreria(request, cuota_id=None, conservar_formulario=False):
+    """Vuelve a Tesorería conservando filtros y página; tras un error, reabre la cuota con lo escrito."""
+    parametros = {
+        clave: request.POST.get(f"volver_{clave}", "").strip()[:100]
+        for clave in ("buscar", "estado", "periodo", "page")
+    }
+    parametros = {clave: valor for clave, valor in parametros.items() if valor}
+    ancla = "#lista-pagos"
+    if conservar_formulario and cuota_id:
+        parametros.update({
+            "abrir": cuota_id,
+            "medio": request.POST.get("medio_pago", "")[:20],
+            "ref": request.POST.get("referencia", "")[:100],
+        })
+        ancla = f"#cuota-{cuota_id}"
+    consulta = f"?{urlencode(parametros)}" if parametros else ""
+    return redirect(f"{reverse('finanzas:tesoreria')}{consulta}{ancla}")
 
 
 
@@ -1537,7 +1581,7 @@ def registrar_pago_manual(request, cuota_id):
             request,
             f"Revisa los datos del pago: {errores}",
         )
-        return redirect("finanzas:tesoreria")
+        return _volver_tesoreria(request, cuota_id, conservar_formulario=True)
 
     try:
         with transaction.atomic():
@@ -1551,7 +1595,7 @@ def registrar_pago_manual(request, cuota_id):
                     request,
                     "La cuota ya no está pendiente.",
                 )
-                return redirect("finanzas:tesoreria")
+                return _volver_tesoreria(request)
 
             if Pago.objects.filter(
                 cuota=cuota,
@@ -1561,7 +1605,7 @@ def registrar_pago_manual(request, cuota_id):
                     request,
                     "La cuota ya tiene un pago confirmado.",
                 )
-                return redirect("finanzas:tesoreria")
+                return _volver_tesoreria(request)
 
             liberar_intentos_sin_token(cuota)
             if Pago.objects.filter(
@@ -1573,7 +1617,7 @@ def registrar_pago_manual(request, cuota_id):
                     "Existe un intento de Webpay sin resolver. "
                     "Verifica su estado antes de registrar un pago manual.",
                 )
-                return redirect("finanzas:tesoreria")
+                return _volver_tesoreria(request)
 
             pago = Pago.objects.create(
                 cuota=cuota,
@@ -1596,13 +1640,14 @@ def registrar_pago_manual(request, cuota_id):
             "No se pudo registrar el pago porque existe "
             "una operación incompatible. Revisa el estado de la cuota.",
         )
-        return redirect("finanzas:tesoreria")
+        return _volver_tesoreria(request)
 
     messages.success(
         request,
-        f"Pago manual de ${pago.monto:,.0f} registrado correctamente.",
+        # Monto en formato chileno: $15.000
+        f"Pago manual de ${pago.monto:,.0f} registrado correctamente.".replace(",", "."),
     )
-    return redirect("finanzas:tesoreria")
+    return _volver_tesoreria(request)
 
 
 @login_required

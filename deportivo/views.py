@@ -833,7 +833,7 @@ def ver_nomina(request, pk):
 
     # Al volver al historial se conservan los filtros con que se llegó (solo los conocidos)
     volver = QueryDict(mutable=True)
-    for clave in ("categoria", "desde", "hasta", "q"):
+    for clave in ("categoria", "desde", "hasta", "q", "pagina"):
         valor = request.GET.get(clave, "").strip()
         if valor:
             volver[clave] = valor[:100]
