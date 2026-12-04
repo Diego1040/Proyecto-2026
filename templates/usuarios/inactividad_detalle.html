@@ -1,39 +1,45 @@
-{% extends "base.html" %}
-{% block titulo %}Inactividad de {{ jugador.nombres }} {{ jugador.apellidos }} — Ayllu Basket{% endblock %}
-{% block contenido %}
-<main class="tablero wrap">
-  <a class="enlace-area" href="{% url 'gestion_inactividad' %}">Volver a gestión de inactividad</a>
-  <h1>{{ jugador.nombres }} {{ jugador.apellidos }}</h1>
-  <p>{{ jugador.rut }} · {{ jugador.get_estado_display }}</p>
-  <div class="grupos-tareas">
-    {% if puede_operar %}
-    <section class="grupo-tareas">
-      <h2>{% if abierto %}Registrar reincorporación{% else %}Registrar inactividad{% endif %}</h2>
-      <form method="post">
-        {% csrf_token %}
-        <input type="hidden" name="accion" value="{{ accion }}">
-        <input type="hidden" name="periodo" value="{{ abierto.pk|default:'' }}">
-        {{ form.non_field_errors }}
-        {% for campo in form %}
-          <div class="campo">{{ campo.label_tag }} {{ campo }} {{ campo.errors }}</div>
-        {% endfor %}
-        <button class="boton" type="submit">{% if abierto %}Guardar reincorporación{% else %}Guardar período{% endif %}</button>
-      </form>
-    </section>
-    {% endif %}
-    <section class="grupo-tareas">
-      <h2>Historial de períodos</h2>
-      {% for periodo in periodos %}
-        <article>
-          <h3>{{ periodo.get_motivo_display }} · {{ periodo.fecha_inicio|date:"d/m/Y" }}</h3>
-          <p>Registrado por {{ periodo.registrado_por|default:"Sin registro" }}</p>
-          {% if periodo.observaciones %}<p>{{ periodo.observaciones|linebreaksbr }}</p>{% endif %}
-          {% if periodo.fecha_reactivacion %}
-            <p>Reincorporación el {{ periodo.fecha_reactivacion|date:"d/m/Y" }} · {{ periodo.reactivado_por|default:"Sin registro" }}</p>
-          {% else %}<p>Período abierto</p>{% endif %}
-        </article>
-      {% empty %}<p>Sin períodos registrados.</p>{% endfor %}
-    </section>
-  </div>
-</main>
+{% extends "usuarios/categorias/base.html" %}
+{% load static %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'institucional/normativa.css' %}"><link rel="stylesheet" href="{% static 'css/inactividad.css' %}">{% endblock %}
+{% block titulo %}Inactividad de {{ jugador.nombres }} {{ jugador.apellidos }} · Ayllu Basket{% endblock %}
+{% block modulo %}
+<a class="cat-volver" href="{{ volver }}">← Volver a gestión de inactividad</a>
+<header class="cat-cabecera"><h1>{{ jugador.nombres }} {{ jugador.apellidos }}</h1></header>
+<dl class="tarjeta cat-identidad">
+  <div><dt>RUT</dt><dd>{{ jugador.rut }}</dd></div><div><dt>Categoría actual</dt><dd>{{ jugador.categoria_actual|default:"Sin asignar" }}</dd></div>
+  {% if jugador.fecha_ingreso %}<div><dt>Ingreso al club</dt><dd>{{ jugador.fecha_ingreso|date:"d/m/Y" }}</dd></div>{% endif %}
+  <div><dt>Estado actual</dt><dd><span class="cat-estado cat-estado-{{ jugador.estado|lower }}">{{ jugador.get_estado_display }}</span></dd></div>
+</dl>
+<section class="tarjeta cat-dato"><h2>Situación actual</h2>
+{% if abierto %}<h3>Período vigente · {{ abierto.get_motivo_display }}</h3>
+{% include "usuarios/inactividad_periodo.html" with periodo=abierto %}
+{% else %}<p>Sin período de inactividad abierto.</p>{% endif %}
+{% if not operable %}<p class="cat-nota">Antecedentes disponibles solo para consulta.</p>
+{% elif situacion_incoherente %}<p class="cat-aviso">El estado del jugador y su historial de períodos no coinciden. Administración debe revisar los antecedentes antes de registrar otra operación.</p>{% endif %}</section>
+{% if puede_operar and sin_fecha %}<p class="cat-aviso">La primera fecha disponible para registrar un nuevo período es el {{ primera_fecha|date:"d/m/Y" }}.</p>
+{% elif puede_operar %}
+<button class="btn rf017-accion" type="button" id="abrir-inactividad" aria-controls="inactividad" aria-expanded="false"{% if form.is_bound %} hidden{% endif %}>{% if abierto %}Registrar reincorporación{% else %}Registrar inactividad{% endif %}</button>
+<form class="tarjeta cat-formulario" id="inactividad" method="post"{% if not form.is_bound %} hidden{% endif %}{% if form.is_bound %} data-pendiente{% endif %} data-titulo="{% if abierto %}Confirmar reincorporación{% else %}Confirmar inactividad{% endif %}"
+  data-confirmar="{% if abierto %}El jugador volverá al estado activo. El cobro se reanudará desde el mes siguiente a la reincorporación.{% else %}El jugador pasará a inactivo. Se suspenderá la generación de nuevas mensualidades cubiertas por el receso.{% endif %}">
+  {% csrf_token %}<input type="hidden" name="accion" value="{{ accion }}"><input type="hidden" name="periodo" value="{{ abierto.pk|default:'' }}"><input type="hidden" name="revision" value="{{ revision }}">
+  <h2>{% if abierto %}Registrar reincorporación{% else %}Registrar inactividad{% endif %}</h2>
+  {% if abierto %}<p class="cat-nota">Al reincorporarse, podrá volver a las listas deportivas si cumple los demás requisitos. Las nuevas mensualidades se reanudan el mes siguiente.</p>
+  {% else %}<p class="cat-nota">El receso conserva la categoría y el historial. Durante este período se suspende la inclusión en nuevas listas deportivas y la generación de mensualidades. Las cuotas ya emitidas se conservan.</p>{% endif %}
+  {{ form.non_field_errors }}
+  {% for campo in form %}<div class="cat-campo"><label for="{{ campo.id_for_label }}">{{ campo.label }} <span aria-hidden="true">*</span></label>{{ campo }}
+  {% if campo.help_text %}<small id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</small>{% endif %}{{ campo.errors }}
+  <small data-error="{{ campo.name }}" aria-live="polite" class="errorlist"></small></div>{% endfor %}
+
+  <div class="cat-botones"><a class="btn gris" href="{{ request.get_full_path }}">Cancelar</a><button type="submit" class="btn" disabled>{% if abierto %}Registrar reincorporación{% else %}Registrar inactividad{% endif %}</button>
+  <noscript>Activa JavaScript para confirmar esta operación.</noscript></div>
+</form>
+{% include "institucional/dialogo_confirmar.html" %}
+{% endif %}
+<h2 class="cat-contador">Historial de períodos · {{ pagina.paginator.count }} finalizado{{ pagina.paginator.count|pluralize:"s" }}</h2>
+<div class="rf017-historial">{% for periodo in pagina %}<details class="tarjeta cat-movimiento"><summary><span>{{ periodo.get_motivo_display }}<small>Finalizado</small></span>
+<span>{{ periodo.fecha_inicio|date:"d/m/Y" }} – {{ periodo.fecha_reactivacion|date:"d/m/Y" }}</span></summary>
+{% include "usuarios/inactividad_periodo.html" %}</details>
+{% empty %}<p class="vacio">Sin períodos finalizados.</p>{% endfor %}</div>
+{% include "usuarios/categorias/paginacion.html" %}
 {% endblock %}
+{% block extra_js %}{% if puede_operar and not sin_fecha %}<script defer src="{% static 'institucional/confirmacion.js' %}"></script><script defer src="{% static 'js/inactividad.js' %}"></script>{% endif %}{% endblock %}

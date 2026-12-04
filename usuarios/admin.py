@@ -1,5 +1,9 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect
+
+from deportivo.permisos import es_administracion
 
 from .forms import UsuarioChangeForm, UsuarioCreationForm
 from .models import (
@@ -444,70 +448,24 @@ class PeriodoInactividadAdmin(admin.ModelAdmin):
         "reactivado_por",
     )
 
-    def get_fields(self, request, obj=None):
-        if obj is None:
-            return (
-                "jugador",
-                "motivo",
-                "fecha_inicio",
-                "observaciones",
-            )
+    def has_add_permission(self, request):
+        return es_administracion(request.user) and super().has_add_permission(request)
 
-        return (
-            "jugador",
-            "motivo",
-            "fecha_inicio",
-            "fecha_reactivacion",
-            "observaciones",
-            "registrado_por",
-            "reactivado_por",
-            "creado_en",
-            "actualizado_en",
-        )
+    def has_change_permission(self, request, obj=None):
+        return ((obj is None or obj.fecha_reactivacion is None)
+                and es_administracion(request.user) and super().has_change_permission(request, obj))
 
-    def get_readonly_fields(self, request, obj=None):
-        campos_auditoria = (
-            "registrado_por",
-            "reactivado_por",
-            "creado_en",
-            "actualizado_en",
-        )
+    def add_view(self, request, form_url="", extra_context=None):
+        if not self.has_add_permission(request):
+            raise PermissionDenied
+        return redirect("gestion_inactividad")
 
-        if obj is None:
-            return ()
-
-        if obj.fecha_reactivacion is not None:
-            return (
-                "jugador",
-                "motivo",
-                "fecha_inicio",
-                "fecha_reactivacion",
-                "observaciones",
-                *campos_auditoria,
-            )
-
-        return (
-            "jugador",
-            "motivo",
-            "fecha_inicio",
-            *campos_auditoria,
-        )
-
-    def save_model(self, request, obj, form, change):
-        if not change:
-            obj.registrado_por = request.user
-        else:
-            anterior = PeriodoInactividad.objects.get(
-                pk=obj.pk
-            )
-
-            if (
-                anterior.fecha_reactivacion is None
-                and obj.fecha_reactivacion is not None
-            ):
-                obj.reactivado_por = request.user
-
-        super().save_model(request, obj, form, change)
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        if self.has_change_permission(request):
+            periodo = get_object_or_404(PeriodoInactividad, pk=object_id)
+            if self.has_change_permission(request, periodo):
+                return redirect("inactividad_jugador", pk=periodo.jugador_id)
+        return super().change_view(request, object_id, form_url, extra_context)
 
     def has_delete_permission(self, request, obj=None):
         return False
