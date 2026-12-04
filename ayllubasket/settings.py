@@ -123,6 +123,8 @@ AUTH_PASSWORD_VALIDATORS = [
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
 LANGUAGE_CODE = 'es-cl'
+# Montos en formato chileno ($15.000): ver ayllubasket/formatos/es_CL/formats.py
+FORMAT_MODULE_PATH = ["ayllubasket.formatos"]
 
 TIME_ZONE = 'America/Santiago'
 
