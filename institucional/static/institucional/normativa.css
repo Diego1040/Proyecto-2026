@@ -1,0 +1,30 @@
+.rf-documental { overflow-wrap: anywhere; }
+.rf-documental .filtros-acta { display: flex; align-items: end; flex-wrap: wrap; max-width: none; gap: 1rem; }
+.rf-documental .filtros-acta > div { flex: 1 1 9rem; }
+.rf-documental .acciones-filtro, .acciones-borrador { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; }
+.acciones-borrador { margin-top: 1rem; }
+.rf-documental .estado-borrador { background: #e6e6e5; color: #444; }
+.rf-documental .estado-pendiente { background: #fff1cd; color: #704500; }
+.rf-documental .ficha-vigente { border-color: #31724c; }
+.rf-documental .ficha-borrador { border-color: #989898; }
+.rf-documental .historial-acta summary { display: block; padding: .6rem; }
+.rf-documental .historial-acta summary::before { content: "›"; display: inline-block; margin-right: .7rem; }
+.rf-documental .historial-acta details[open] > summary::before, .rf-documental .historial-acta[open] > summary::before { transform: rotate(90deg); }
+.rf-documental .historial-acta small { display: block; }
+.rf-documental [hidden] { display: none; }
+.rf-documental fieldset { min-width: 0; border: 1px solid var(--linea); padding: .8rem; }
+.rf-documental input[type=radio] { width: auto; }
+.rf-documental [aria-invalid=true], .rf-documental input:user-invalid, .rf-documental textarea:user-invalid { border: 2px solid #992919; }
+.rf-documental .errorlist, .rf-documental [data-error-fecha]:not(:empty) { color: #91291d; background: #fff0ec; padding: .4rem .7rem; }
+[data-dialogo-confirmar] { width: min(28rem,90vw); border: 1px solid var(--linea); border-radius: var(--radio); padding: 1.4rem; color: var(--tinta); }
+[data-dialogo-confirmar]::backdrop { background: #231e1b88; }
+[data-dialogo-confirmar] form { display: flex; gap: .7rem; justify-content: end; margin-top: 1rem; }
+[data-dialogo-confirmar] .destructiva { background: #99291d; color: white; }
+
+.rf-documental .ficha-pendiente { border-color: #a77621; }
+
+.rf-documental .advertencia-acta {
+  color: #694700; background: #fff2cf; border-left: 4px solid #a77621;
+  padding: .7rem 1rem; font-weight: 600;
+}
+.advertencia-acta::before { content: "⚠ "; }

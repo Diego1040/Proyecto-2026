@@ -3,18 +3,29 @@
 {% block modulo %}
 <a class="cat-volver" href="{{ volver }}">← Volver a categorías</a>
 <header class="cat-cabecera"><div><h1>{{ jugador.nombres }} {{ jugador.apellidos }}</h1>
-<p class="sub">RUT {{ jugador.rut }} · Nacimiento {{ jugador.fecha_nacimiento|date:"d/m/Y" }} · {{ jugador.get_rama_display }} · Estado {{ jugador.get_estado_display|lower }}</p></div></header>
+</div></header>
+<dl class="tarjeta cat-identidad">
+  <div><dt>RUT</dt><dd>{{ jugador.rut }}</dd></div>
+  <div><dt>Fecha de nacimiento</dt><dd>{{ jugador.fecha_nacimiento|date:"d/m/Y" }}</dd></div>
+  <div><dt>Edad cronológica</dt><dd>{{ jugador.edad }} años</dd></div>
+  <div><dt>Edad deportiva</dt><dd>{{ edad_deportiva }} años</dd></div>
+  <div><dt>Rama registrada</dt><dd>{{ jugador.get_rama_display }}</dd></div>
+  <div><dt>Estado actual</dt><dd><span class="cat-estado cat-estado-{{ jugador.estado|lower }}">{{ jugador.get_estado_display }}</span></dd></div>
+</dl>
 <div class="cat-par">
   <section class="tarjeta cat-dato"><h2>Categoría por edad</h2><strong>{{ natural|default:"Sin regla aplicable" }}</strong></section>
-  <section class="tarjeta cat-dato"><h2>Categoría actual</h2><strong>{{ jugador.categoria_actual|default:"Sin asignar" }}</strong>
+  <section class="tarjeta cat-dato cat-actual"><h2>Categoría actual</h2><strong>{{ jugador.categoria_actual|default:"Sin asignar" }}</strong>
     {% if excepcion %}<span class="cat-distintivo">Excepción deportiva</span>{% endif %}</section>
 </div>
 {% if revisar %}<p class="cat-aviso">Revisar excepción histórica. La categoría asignada queda fuera de los destinos permitidos por las reglas actuales. Se conserva el cambio original.</p>{% endif %}
-{% if jugador.estado != 'ACTIVO' %}<p class="cat-nota">Los nuevos ascensos están disponibles cuando el jugador está activo.</p>{% elif not destinos %}
+{% if jugador.estado != 'ACTIVO' %}<p class="cat-aviso"><strong>Ascenso no disponible.</strong> Solo se puede ascender a un jugador activo.</p>{% elif not destinos %}
 <p class="cat-nota">{% if natural and natural == jugador.categoria_actual %}No hay un ascenso disponible para esta asignación.{% else %}Se necesita una categoría asignada y una regla por edad vigente para registrar cambios.{% endif %}</p>{% endif %}
 <div class="cat-botones cat-acciones">
-  {% if destinos %}{% if restaurar %}<a class="btn" href="{% url 'cambio_categoria_jugador' jugador.pk 'restaurar' %}?volver={{ volver|urlencode:'' }}">Restaurar categoría por edad</a>
-  {% else %}<a class="btn" href="{% url 'cambio_categoria_jugador' jugador.pk 'ascender' %}?volver={{ volver|urlencode:'' }}">Registrar excepción deportiva</a>{% endif %}{% endif %}
-  <a class="btn gris" href="{% url 'historial_categoria_jugador' jugador.pk %}?volver={{ request.get_full_path|urlencode:'' }}">Consultar historial individual</a>
+  {% if destinos %}{% if restaurar %}<a class="btn" href="{% url 'cambio_categoria_jugador' jugador.pk 'restaurar' %}?volver={{ volver|urlencode:'' }}{% if pagina.number > 1 %}&amp;page={{ pagina.number }}{% endif %}">Restaurar categoría por edad</a>
+  {% else %}<a class="btn" href="{% url 'cambio_categoria_jugador' jugador.pk 'ascender' %}?volver={{ volver|urlencode:'' }}{% if pagina.number > 1 %}&amp;page={{ pagina.number }}{% endif %}">Registrar excepción deportiva</a>{% endif %}{% endif %}
 </div>
+<h2 class="cat-contador">Historial individual · {{ pagina.paginator.count }} movimiento{{ pagina.paginator.count|pluralize:"s" }}</h2>
+{% for r in pagina %}<details class="tarjeta cat-movimiento"><summary><span><strong>{{ r.etiqueta }}</strong><small>{{ r.fecha|date:"d/m/Y · H:i" }}</small></span><span>{{ r.categoria_anterior|default:"Sin asignar" }} → {{ r.categoria_nueva }}</span></summary>
+{% include "usuarios/categorias/datos_movimiento.html" %}</details>{% empty %}<p class="vacio">Aún no hay movimientos registrados.</p>{% endfor %}
+{% include "usuarios/categorias/paginacion.html" %}
 {% endblock %}

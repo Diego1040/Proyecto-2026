@@ -1,10 +1,15 @@
+from uuid import uuid4
+
 from django import forms
+from django.core import signing
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from ayllubasket.fechas import INICIO_CLUB
 
 from usuarios.models import Jugador, Usuario
 
+from .disciplina import jugadores_elegibles
 from .models import DocumentoNormativo, VersionDocumentoNormativo
 from .validators import limite_vigencia_normativa, validar_fecha_registro, validar_fechas_normativa, validar_pdf
 
@@ -28,7 +33,36 @@ class JustificacionVersionMixin:
         return self.cleaned_data["motivo_cambio"]
 
 
-class VersionDocumentoForm(JustificacionVersionMixin, forms.Form):
+class OpcionesPDFMixin:
+    def configurar_pdf(self, actual, permite_conservar):
+        base = "actual" if actual else "sin_pdf"
+        opciones = [(base, "Conservar PDF actual del borrador" if actual else "Continuar sin PDF")]
+        if permite_conservar:
+            opciones.append(("reutilizar", "Reutilizar PDF de la versión vigente"))
+        opciones.append(("adjuntar", "Reemplazar PDF" if actual else "Adjuntar PDF"))
+        if actual:
+            opciones.append(("quitar", "Quitar PDF del borrador"))
+        self.fields["accion_pdf"].choices = opciones
+        self.initial["accion_pdf"] = base
+        # Admite formularios abiertos antes de la actualización.
+        if self.is_bound and "accion_pdf" not in self.data:
+            self.data = self.data.copy()
+            self.data["accion_pdf"] = ("quitar" if self.data.get("quitar_pdf") else
+                                       "reutilizar" if self.data.get("conservar_pdf") else
+                                       "adjuntar" if self.files.get("archivo") else base)
+
+    def clean(self):
+        datos = super().clean()
+        accion = datos.get("accion_pdf")
+        if (accion == "adjuntar") != bool(datos.get("archivo")) and "archivo" not in self.errors:
+            self.add_error("archivo", "Selecciona un PDF y la opción de adjuntarlo o reemplazarlo.")
+        if (accion == "reutilizar") != bool(datos.get("conservar_pdf")):
+            self.add_error("accion_pdf", "La reutilización del PDF vigente requiere confirmación expresa.")
+        datos["quitar_pdf"] = accion == "quitar"
+        return datos
+
+
+class VersionDocumentoForm(OpcionesPDFMixin, JustificacionVersionMixin, forms.Form):
     titulo = forms.CharField(label="Título", max_length=200)
     visibilidad = forms.ChoiceField(
         choices=VersionDocumentoNormativo.Visibilidad.choices,
@@ -39,7 +73,7 @@ class VersionDocumentoForm(JustificacionVersionMixin, forms.Form):
     vigente_desde = forms.DateField(label="Vigente desde", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     archivo = forms.FileField(label="PDF", required=False, widget=forms.FileInput(attrs={"accept": ".pdf"}), help_text="Opcional en borrador. Obligatorio para publicar. Hasta 5 MiB y 200 páginas.")
     conservar_pdf = forms.BooleanField(required=False, label="Confirmo que el PDF vigente es adecuado para la visibilidad seleccionada")
-    quitar_pdf = forms.BooleanField(required=False, label="Quitar el PDF de este borrador")
+    accion_pdf = forms.ChoiceField(label="Documento PDF", widget=forms.RadioSelect)
 
     def __init__(self, *args, vigente=None, borrador=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -50,15 +84,16 @@ class VersionDocumentoForm(JustificacionVersionMixin, forms.Form):
         self.fields["vigente_desde"].help_text = "Igual o posterior a la emisión. Una fecha futura permite preparar el borrador."
         if not vigente or not vigente.archivo:
             del self.fields["conservar_pdf"]
-        if not borrador or not borrador.archivo:
-            del self.fields["quitar_pdf"]
+        self.configurar_pdf(bool(borrador and borrador.archivo), bool(vigente and vigente.archivo))
+        self.order_fields(["tipo", "titulo", "visibilidad", "fecha_documento", "vigente_desde",
+                           "motivo_cambio", "accion_pdf", "archivo", "conservar_pdf"])
 
     def clean(self):
         datos = super().clean()
         validar_fechas_normativa(datos.get("fecha_documento"), datos.get("vigente_desde"))
         return datos
 
-    motivo_cambio = forms.CharField(label="Justificación de la nueva versión", required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    motivo_cambio = forms.CharField(label="Justificación de la nueva versión", min_length=10, required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
     def clean_archivo(self):
         archivo = self.cleaned_data.get("archivo")
@@ -78,7 +113,7 @@ class DocumentoNuevoForm(VersionDocumentoForm):
 class FiltrosNormativaForm(forms.Form):
     q = forms.CharField(label="Buscar documento", required=False, max_length=200, widget=forms.TextInput(attrs={"placeholder": "Código o título"}))
     tipo = forms.ChoiceField(required=False, choices=[("", "Todos los tipos"), *DocumentoNormativo.Tipo.choices])
-    estado = forms.ChoiceField(required=False, choices=[("", "Todos"), ("BORRADOR", "Borrador"), ("VIGENTE", "Vigente"), ("PENDIENTE", "Actualización pendiente")])
+    estado = forms.ChoiceField(required=False, choices=[("", "Todos"), ("BORRADOR", "Borrador"), ("VIGENTE", "Vigente"), ("PENDIENTE", "Vigente con borrador")])
     visibilidad = forms.ChoiceField(required=False, choices=[("", "Todas"), *VersionDocumentoNormativo.Visibilidad.choices])
 
 
@@ -98,15 +133,15 @@ class MiembroForm(forms.Form):
         self.fields["destinatario"].queryset = Usuario.objects.order_by("rut")
 
 
-class VersionActaForm(JustificacionVersionMixin, forms.Form):
+class VersionActaForm(OpcionesPDFMixin, JustificacionVersionMixin, forms.Form):
     fecha_reunion = forms.DateField(label="Fecha de reunión", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     titulo = forms.CharField(label="Título de la reunión", max_length=200)
-    acuerdos = forms.CharField(label="Acuerdos de la reunión", widget=forms.Textarea(attrs={"rows": 5}))
+    acuerdos = forms.CharField(min_length=10, label="Acuerdos de la reunión", widget=forms.Textarea(attrs={"rows": 5}))
     archivo = forms.FileField(label="Documento PDF del acta", required=False, widget=forms.FileInput(attrs={"accept": ".pdf,application/pdf"}),
                               help_text="Opcional para guardar un borrador. Obligatorio para publicar. Hasta 5 MiB y 200 páginas.")
     conservar_pdf = forms.BooleanField(label="Confirmo que el PDF vigente sigue siendo válido para esta corrección", required=False)
-    quitar_pdf = forms.BooleanField(label="Quitar el PDF de este borrador", required=False)
-    motivo_cambio = forms.CharField(label="Justificación de la corrección", required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    accion_pdf = forms.ChoiceField(label="Documento PDF", widget=forms.RadioSelect)
+    motivo_cambio = forms.CharField(label="Justificación de la corrección", min_length=10, required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
     def __init__(self, *args, permite_conservar=False, permite_quitar=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -116,8 +151,8 @@ class VersionActaForm(JustificacionVersionMixin, forms.Form):
         fecha.help_text = f"Entre {INICIO_CLUB:%d/%m/%Y} y {hoy:%d/%m/%Y}, inclusive."
         if not permite_conservar:
             del self.fields["conservar_pdf"]
-        if not permite_quitar:
-            del self.fields["quitar_pdf"]
+        self.configurar_pdf(permite_quitar, permite_conservar)
+        self.order_fields(["titulo", "fecha_reunion", "acuerdos", "motivo_cambio", "accion_pdf", "archivo", "conservar_pdf"])
 
     def clean_fecha_reunion(self):
         fecha = self.cleaned_data["fecha_reunion"]
@@ -149,33 +184,97 @@ class FiltrosActasForm(forms.Form):
         return datos
 
 
-class SancionNuevaForm(forms.Form):
-    jugador = forms.ModelChoiceField(queryset=Jugador.objects.none(), empty_label="Selecciona un jugador")
-    fecha = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
-    motivo = forms.CharField(min_length=10, widget=forms.Textarea(attrs={"rows": 5}))
+class FiltroFechasDisciplina(forms.Form):
+    desde = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    hasta = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("desde") and datos.get("hasta") and datos["desde"] > datos["hasta"]:
+            self.add_error("hasta", "La fecha final debe ser igual o posterior a la inicial.")
+        return datos
+
+
+class DatosIncidenteForm(forms.Form):
+    fecha = forms.DateField(label="Fecha del incidente", initial=timezone.localdate,
+                            widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
+    motivo = forms.CharField(min_length=10, widget=forms.Textarea(attrs={"rows": 4}))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Incluye jugadores inactivos: un expediente no depende de elegibilidad deportiva.
-        self.fields["jugador"].queryset = Jugador.objects.exclude(
-            estado=Jugador.Estado.RECHAZADO,
-        ).order_by("apellidos", "nombres")
+        self.fields["fecha"].widget.attrs.update(min=INICIO_CLUB.isoformat(), max=timezone.localdate().isoformat())
+
+    def clean_fecha(self):
+        fecha = self.cleaned_data["fecha"]
+        try:
+            validar_fecha_registro(fecha, "fecha")
+        except ValidationError as error:
+            raise ValidationError(error.message_dict["fecha"]) from error
+        return fecha
 
 
-class SancionCorreccionForm(SancionNuevaForm):
+class SelectorJugadorDisciplina(forms.Select):
+    def create_option(self, name, value, *args, **kwargs):
+        option = super().create_option(name, value, *args, **kwargs)
+        jugador = getattr(value, "instance", None)
+        if jugador and jugador.fecha_ingreso:
+            option["attrs"]["data-ingreso"] = jugador.fecha_ingreso.isoformat()
+        return option
+
+
+class JugadorDisciplinaField(forms.ModelChoiceField):
+    def label_from_instance(self, jugador):
+        return f"{jugador.apellidos}, {jugador.nombres} · {jugador.rut} · {jugador.get_estado_display()}"
+
+
+class SancionNuevaForm(DatosIncidenteForm):
+    clave_envio = forms.UUIDField(initial=uuid4, widget=forms.HiddenInput)
+    jugador = JugadorDisciplinaField(queryset=Jugador.objects.none(), widget=SelectorJugadorDisciplina, empty_label="Selecciona un jugador")
+    confirmar = forms.BooleanField(required=False, label="Confirmo que se trata de otro incidente")
+    aviso = forms.CharField(required=False, widget=forms.HiddenInput)
+    field_order = ["jugador", "fecha", "motivo", "confirmar"]
+
     def __init__(self, *args, **kwargs):
-        inicial = kwargs.get("initial") or {}
-        jugador_actual = inicial.get("jugador")
         super().__init__(*args, **kwargs)
-        if jugador_actual is not None:
-            jugador_id = getattr(jugador_actual, "pk", jugador_actual)
-            self.fields["jugador"].queryset = (
-                self.fields["jugador"].queryset
-                | Jugador.objects.filter(pk=jugador_id)
-            )
-    resolucion = forms.CharField(label="Texto de resolución", required=False, min_length=10, widget=forms.Textarea(attrs={"rows": 4}), help_text="Corregir este texto no cambia el estado del expediente. Para cerrarlo, utiliza Resolver expediente.")
+        self.fields["jugador"].queryset = jugadores_elegibles().order_by("apellidos", "nombres", "pk")
+        self.mostrar_aviso = False
+
+    def clean(self):
+        datos = super().clean()
+        marca = [str(datos.get("clave_envio")), str(self.data.get("jugador")), str(datos.get("fecha"))]
+        try:
+            self.mostrar_aviso = signing.loads(datos.get("aviso", ""), salt="rf020-aviso") == marca
+        except signing.BadSignature:
+            pass
+        datos["confirmar"] = self.mostrar_aviso and datos.get("confirmar", False)
+        self.marca_aviso = marca
+        return datos
+
+    def advertir_coincidencia(self):
+        self.mostrar_aviso = True
+        self.data = self.data.copy()
+        self.data["aviso"] = signing.dumps(self.marca_aviso, salt="rf020-aviso")
+        self.data.pop("confirmar", None)
+
+
+class SancionCorreccionForm(DatosIncidenteForm):
+    resolucion = forms.CharField(label="Resolución", help_text="La rectificación conserva el estado Resuelta y queda registrada en la bitácora.", min_length=10, widget=forms.Textarea(attrs={"rows": 4}))
     justificacion = forms.CharField(label="Justificación de la corrección", min_length=10, widget=forms.Textarea(attrs={"rows": 3}))
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+
+    def __init__(self, *args, expediente, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.expediente = expediente
+        if expediente.estado != "RESUELTA":
+            del self.fields["resolucion"]
+
+    def clean(self):
+        datos = super().clean()
+        if "jugador" in self.data and self.data["jugador"] != str(self.expediente.jugador_id):
+            self.add_error(None, "El jugador queda fijo después del registro.")
+        if "resolucion" not in self.fields and self.data.get("resolucion"):
+            self.add_error(None, "Usa Resolver expediente para registrar la resolución.")
+        return datos
 
 
 class SancionResolucionForm(forms.Form):
@@ -183,6 +282,6 @@ class SancionResolucionForm(forms.Form):
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
 
 
-class SancionAnulacionForm(SancionResolucionForm):
-    resolucion = forms.CharField(label="Resolución de anulación", min_length=10, widget=forms.Textarea(attrs={"rows": 5}), help_text="Registra la decisión que deja sin efecto el expediente.")
-    justificacion = forms.CharField(label="Justificación de la anulación", min_length=10, widget=forms.Textarea(attrs={"rows": 3}), help_text="Explica el fundamento de la decisión. Ambos campos son obligatorios.")
+class SancionAnulacionForm(forms.Form):
+    revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+    justificacion = forms.CharField(label="Justificación de la anulación", min_length=10, widget=forms.Textarea(attrs={"rows": 3}))

@@ -11,7 +11,7 @@ from .base import BaseInstitucionalTest
 class FechasInstitucionalesTest(BaseInstitucionalTest):
     def test_acta_rechaza_reunion_futura_al_crear_y_editar(self):
         self.client.force_login(self.secretaria)
-        datos = dict(codigo="A1", titulo="Histórica", fecha_reunion="3000-01-01", acuerdos="Acuerdo")
+        datos = dict(codigo="A1", titulo="Histórica", fecha_reunion="3000-01-01", acuerdos="Acuerdo de la reunión")
         respuesta = self.client.post(reverse("institucional:acta_nueva"), datos)
         self.assertIn("fecha_reunion", respuesta.context["form"].errors)
         self.assertFalse(Acta.objects.exists())

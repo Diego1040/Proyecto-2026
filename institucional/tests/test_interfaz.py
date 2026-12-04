@@ -133,16 +133,15 @@ class InterfazInstitucionalTest(BaseInstitucionalTest):
 
     def test_resolucion_en_correccion_pendiente_conserva_texto_y_estado(self):
         sancion = self.registrar()
-        sancion = services.corregir_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1,
-                                           jugador=sancion.jugador, fecha=sancion.fecha, motivo=sancion.motivo,
-                                           resolucion="Texto previo sin cerrar el expediente", justificacion="Anotación previa")
+        # Simula un texto heredado de la interfaz anterior.
+        type(sancion).objects.filter(pk=sancion.pk).update(resolucion="Texto previo sin cerrar el expediente")
+        sancion.refresh_from_db()
         self.client.force_login(self.comite)
         url = reverse("institucional:sancion_corregir", args=[sancion.pk])
         respuesta = self.client.get(url)
-        self.assertContains(respuesta, sancion.resolucion)
-        self.assertIn("resolucion", [f.name for f in respuesta.context["form"].visible_fields()])
+        self.assertNotIn("resolucion", [f.name for f in respuesta.context["form"].visible_fields()])
         respuesta = self.client.post(url, {"jugador": sancion.jugador_id, "fecha": sancion.fecha,
-                                           "motivo": "Motivo corregido", "resolucion": sancion.resolucion,
+                                           "motivo": "Motivo corregido",
                                            "justificacion": "Corrección del motivo", "revision": sancion.revision})
         self.assertEqual(respuesta.status_code, 302)
         sancion.refresh_from_db()

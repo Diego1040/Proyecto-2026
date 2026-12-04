@@ -1,0 +1,15 @@
+{% load static %}
+{% comment %}
+Confirmación y bloqueo de doble envío, con el mismo diálogo que usa Institucional.
+- Todo formulario POST se envía una sola vez (evita registros duplicados por doble clic).
+- Si el formulario tiene data-confirmar="...", antes de enviarlo pide confirmar.
+{% endcomment %}
+{% include "institucional/dialogo_confirmar.html" %}
+<style>
+[data-dialogo-confirmar]{width:min(28rem,90vw);border:1px solid var(--linea);border-radius:8px;padding:1.4rem;color:var(--tinta)}
+[data-dialogo-confirmar]::backdrop{background:#231e1b88}
+[data-dialogo-confirmar] form{display:flex;gap:.7rem;justify-content:end;margin-top:1rem}
+[data-dialogo-confirmar] .boton{font:inherit;cursor:pointer;padding:10px 20px}
+</style>
+<script>document.body.dataset.areaConfirmar = "";</script>
+<script defer src="{% static 'institucional/confirmacion.js' %}"></script>

@@ -27,6 +27,33 @@ class NormativaTest(BaseInstitucionalTest):
         self.assertEqual(VersionDocumentoNormativo.objects.get().estado, "BORRADOR")
         self.assertFalse(self.admin.is_staff)
 
+    def test_justificacion_corta_con_espacios_no_abre_version(self):
+        vigente = self.crear()
+        services.publicar_documento(usuario=self.admin, version_id=vigente.pk)
+        with self.assertRaises(ValidationError):
+            services.nueva_version_documento(usuario=self.admin, documento_id=vigente.documento_id,
+                datos=self.datos_documento(titulo="Nueva edición", motivo_cambio="   Revisión   "))
+        self.assertEqual(vigente.documento.versiones.count(), 1)
+
+    def test_accion_pdf_exclusiva_y_confirmacion_de_reutilizacion(self):
+        self.client.force_login(self.admin)
+        v = self.crear()
+        services.publicar_documento(usuario=self.admin, version_id=v.pk)
+        url = reverse("institucional:documento_version_nueva", args=[v.documento_id])
+        datos = self.datos_documento(titulo="Normativa revisada", motivo_cambio="Revisión del Comité")
+        for opcion, extras in (("reutilizar", {}), ("adjuntar", {}), ("sin_pdf", {"archivo": pdf()}),
+                               ("actual", {}), ("quitar", {})):
+            with self.subTest(opcion=opcion):
+                respuesta = self.client.post(url, {**datos, "accion_pdf": opcion, **extras})
+                self.assertTrue(respuesta.context["form"].errors)
+                self.assertEqual(v.documento.versiones.count(), 1)
+        respuesta = self.client.post(url, {**datos, "accion_pdf": "reutilizar", "conservar_pdf": "on"})
+        self.assertEqual(respuesta.status_code, 302)
+        b = v.documento.versiones.get(estado="BORRADOR")
+        self.assertEqual(b.archivo.name, v.archivo.name)
+        self.assertEqual(self.client.post(url, {**datos, "accion_pdf": "sin_pdf"}).status_code, 200)
+        self.assertEqual(v.documento.versiones.count(), 2)
+
     def test_borrador_oculto_a_miembro_incluso_descarga_directa(self):
         version = self.crear()
         self.client.force_login(self.miembro)
@@ -176,7 +203,7 @@ class NormativaTest(BaseInstitucionalTest):
         VersionDocumentoNormativo.objects.filter(pk=v.pk).update(version="2")
         services.publicar_documento(usuario=self.admin, version_id=v.pk)
         b = services.nueva_version_documento(usuario=self.admin, documento_id=v.documento_id,
-                                            datos=self.datos_documento(titulo="Nueva edición", motivo_cambio="Revisión"))
+                                            datos=self.datos_documento(titulo="Nueva edición", motivo_cambio="Revisión del documento"))
         self.assertEqual((b.numero, b.version, b.documento.codigo), (2, "2", "NOR-002"))
         self.assertEqual(VersionDocumentoNormativo.objects.get(pk=v.pk).version, "2")
 
@@ -269,7 +296,7 @@ class NormativaTest(BaseInstitucionalTest):
         v = self.crear()
         services.publicar_documento(usuario=self.admin, version_id=v.pk)
         services.nueva_version_documento(usuario=self.admin, documento_id=v.documento_id,
-                                         datos=self.datos_documento(visibilidad="PUBLICO", motivo_cambio="Difundir"))
+                                         datos=self.datos_documento(visibilidad="PUBLICO", motivo_cambio="Difundir el reglamento"))
         seleccion = self.client.get(url, {"q": v.documento.codigo, "estado": "PENDIENTE"}).context["pagina"]
         self.assertEqual([fila.pk for fila in seleccion], [v.pk])
         self.client.force_login(self.miembro)

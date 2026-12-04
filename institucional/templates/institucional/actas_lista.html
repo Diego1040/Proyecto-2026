@@ -16,7 +16,7 @@
     <table class="tabla-ayllu"><thead><tr><th scope="col">Acta</th><th scope="col">Fecha de reunión</th><th scope="col">Versión</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead><tbody>
     {% for v in pagina %}<tr><td><small>{{ v.acta.codigo }}</small><strong>{{ v.titulo }}</strong></td>
       <td>{{ v.fecha_reunion|date:"d/m/Y" }}</td><td>V{{ v.numero }}{% if v.numero_borrador and v.estado == 'PUBLICADA' %}<small>V{{ v.numero_borrador }} en borrador</small>{% endif %}</td>
-      <td>{% if v.estado == 'BORRADOR' %}<span class="pill estado-borrador">Borrador</span>{% elif v.numero_borrador %}<span class="pill estado-borrador">Corrección pendiente</span><small>V{{ v.numero }} sigue vigente</small>{% else %}<span class="pill estado-vigente">Vigente</span>{% endif %}</td>
+      <td>{% if v.estado == 'BORRADOR' %}<span class="pill estado-borrador">Borrador</span>{% elif v.numero_borrador %}<span class="pill estado-pendiente">Vigente con corrección pendiente</span><small>V{{ v.numero }} sigue vigente</small>{% else %}<span class="pill estado-vigente">Vigente</span>{% endif %}</td>
       <td><a class="enlace" href="{% url 'institucional:acta_detalle' v.acta_id %}{% querystring %}">{% if v.estado == 'BORRADOR' %}Ver borrador{% else %}Consultar{% endif %}</a></td></tr>{% endfor %}
     </tbody></table>
   </div>

@@ -257,6 +257,7 @@ class BecaForm(forms.ModelForm):
     jugador = forms.ModelChoiceField(
         queryset=Jugador.objects.none(),
         label="Jugador",
+        empty_label="Selecciona un jugador",
     )
 
     fecha_inicio = forms.DateField(
