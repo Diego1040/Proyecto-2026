@@ -1592,13 +1592,44 @@ def listar_becas(request):
         .order_by("-fecha_inicio", "jugador__apellidos")
     )
 
+    # Búsqueda por nombre, apellido o RUT y filtro por estado
+    texto = request.GET.get("q", "").strip()[:100]
+    if texto:
+        # El RUT se guarda como 12345678-9: se acepta con o sin puntos y guion
+        rut = texto.replace(".", "").replace(" ", "").upper()
+        if "-" not in rut and len(rut) > 1:
+            rut = f"{rut[:-1]}-{rut[-1]}"
+        becas = becas.filter(
+            Q(jugador__nombres__icontains=texto)
+            | Q(jugador__apellidos__icontains=texto)
+            | Q(jugador__rut__icontains=texto)
+            | Q(jugador__rut__icontains=texto.replace(".", ""))
+            | Q(jugador__rut__iexact=rut)
+        )
+    estado = request.GET.get("estado", "")
+    if estado in Beca.Estado.values:
+        becas = becas.filter(estado=estado)
+    else:
+        estado = ""
+
+    # 20 becas por página, conservando los filtros en los enlaces
+    pagina = Paginator(becas, 20).get_page(request.GET.get("pagina"))
+    parametros = request.GET.copy()
+    parametros.pop("pagina", None)
+
     return render(
         request,
         "finanzas/listar_becas.html",
         {
-    "becas": becas,
-    "hoy": timezone.localdate(),
-},
+            "becas": pagina.object_list,
+            "pagina": pagina,
+            "parametros": parametros.urlencode(),
+            "texto": texto,
+            "estado_actual": estado,
+            "estados": Beca.Estado.choices,
+            "hay_filtros": bool(texto or estado),
+            "hoy": timezone.localdate(),
+        },
     )
 
 

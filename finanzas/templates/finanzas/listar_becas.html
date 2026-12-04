@@ -14,7 +14,24 @@
             <a class="btn gris" href="{% url 'panel' %}">Volver a mi panel</a>
         </div>
 
+        <form method="get" class="tarjeta filtro-becas" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:16px">
+            <div class="campo" style="flex:1 1 240px">
+                <label for="q">Buscar jugador</label>
+                <input id="q" type="search" name="q" value="{{ texto }}" maxlength="100" placeholder="Nombre, apellido o RUT">
+            </div>
+            <div class="campo">
+                <label for="estado">Estado</label>
+                <select id="estado" name="estado">
+                    <option value="">Todos</option>
+                    {% for valor, etiqueta in estados %}<option value="{{ valor }}"{% if estado_actual == valor %} selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
+                </select>
+            </div>
+            <button class="btn" type="submit">Filtrar</button>
+            {% if hay_filtros %}<a class="enlace" href="{% url 'finanzas:listar_becas' %}">Limpiar filtros</a>{% endif %}
+        </form>
+
         <section class="tarjeta">
+            <p class="sub" style="margin-top:0">{{ pagina.paginator.count }} beca{{ pagina.paginator.count|pluralize }}</p>
             {% if becas %}
                 <div class="tabla-contenedor" role="region" tabindex="0" aria-label="Listado de becas">
                     <table class="tabla-ayllu">
@@ -75,6 +92,11 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                </div>
+                {% include "deportivo/_paginacion.html" %}
+            {% elif hay_filtros %}
+                <div class="vacio">
+                    <p><strong>No hay becas que coincidan con la búsqueda.</strong></p>
                 </div>
             {% else %}
                 <div class="vacio">
