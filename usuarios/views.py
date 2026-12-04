@@ -4,7 +4,8 @@ from django.contrib.auth.views import PasswordResetConfirmView, INTERNAL_RESET_S
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.views.decorators.http import require_GET, require_POST
-from django.db.models import Prefetch
+from django.core.paginator import Paginator
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import format_html
@@ -251,11 +252,35 @@ def solicitudes_administracion(request):
             estado=estado
         )
 
+    # Búsqueda por nombre, apellido o RUT (con o sin puntos y guion)
+    texto = request.GET.get("q", "").strip()[:100]
+    if texto:
+        # El RUT se guarda como 12345678-9: se acepta con o sin puntos y guion
+        rut = texto.replace(".", "").replace(" ", "").upper()
+        if "-" not in rut and len(rut) > 1:
+            rut = f"{rut[:-1]}-{rut[-1]}"
+        solicitudes = solicitudes.filter(
+            Q(jugador__nombres__icontains=texto)
+            | Q(jugador__apellidos__icontains=texto)
+            | Q(jugador__rut__icontains=texto)
+            | Q(jugador__rut__icontains=texto.replace(".", ""))
+            | Q(jugador__rut__iexact=rut)
+        )
+
+    # 20 solicitudes por página, conservando los filtros en los enlaces
+    pagina = Paginator(solicitudes, 20).get_page(request.GET.get("pagina"))
+    parametros = request.GET.copy()
+    parametros.pop("pagina", None)
+
     return render(
         request,
         "usuarios/solicitudes_lista.html",
         {
-            "solicitudes": solicitudes,
+            "solicitudes": pagina.object_list,
+            "pagina": pagina,
+            "parametros": parametros.urlencode(),
+            "texto": texto,
+            "hay_filtros": bool(estado or texto),
             "estado_actual": estado,
             "estados": SolicitudInscripcion.Estado.choices,
         },

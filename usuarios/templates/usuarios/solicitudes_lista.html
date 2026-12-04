@@ -37,10 +37,18 @@ Solicitudes — Administración — Ayllu Basket
         </select>
       </div>
 
+      <div class="campo">
+        <label for="q">Buscar jugador</label>
+        <input id="q" type="search" name="q" value="{{ texto }}" maxlength="100" placeholder="Nombre, apellido o RUT">
+      </div>
+
       <button class="boton chico" type="submit">
         Filtrar
       </button>
+      {% if hay_filtros %}<a class="enlace" href="{% url 'solicitudes_administracion' %}">Limpiar filtros</a>{% endif %}
     </form>
+
+    <p class="sub">{{ pagina.paginator.count }} solicitud{{ pagina.paginator.count|pluralize:"es" }}</p>
 
     <div class="tarjeta tabla-contenedor" tabindex="0" role="region" aria-label="Listado de solicitudes">
       <table class="tabla-ayllu">
@@ -93,6 +101,7 @@ Solicitudes — Administración — Ayllu Basket
         </tbody>
       </table>
     </div>
+    {% include "deportivo/_paginacion.html" %}
   </div>
 </section>
 {% endblock %}
