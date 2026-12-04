@@ -151,7 +151,7 @@
                 <li>Solo se importarán las filas válidas. Las filas con errores quedan para revisión.</li>
                 <li>No se crearán usuarios ni apoderados automáticamente.</li>
               </ul>
-              <form method="post" action="{% url 'importacion_jugadores_confirmar' proceso.id %}">
+              <form method="post" novalidate action="{% url 'importacion_jugadores_confirmar' proceso.id %}">
                 {% csrf_token %}
                 <label class="hu19-consentimiento"><input type="checkbox" name="confirmar" value="si" required> <span>Revisé el resumen y los pendientes y confirmo la importación.</span></label>
                 <button class="boton hu19-boton-confirmar" type="submit">Importar {{ proceso.resumen.importables }} jugador{{ proceso.resumen.importables|pluralize:"es" }} válido{{ proceso.resumen.importables|pluralize }}</button>
@@ -169,7 +169,7 @@
         <details class="hu19-otro-archivo"{% if form.errors %} open{% endif %}>
           <summary>Validar otro archivo <span>Reemplaza el proceso actual</span></summary>
       {% endif %}
-      <form method="post" enctype="multipart/form-data" class="tarjeta hu19-carga" action="{% url 'importacion_jugadores' %}" aria-labelledby="hu19-carga-titulo">
+      <form method="post" novalidate enctype="multipart/form-data" class="tarjeta hu19-carga" action="{% url 'importacion_jugadores' %}" aria-labelledby="hu19-carga-titulo">
         {% csrf_token %}
         <p class="hu19-etapa">Paso 1 · Archivo y temporada</p>
         <h2 id="hu19-carga-titulo">{% if proceso %}Seleccionar otro archivo{% else %}Seleccionar archivo y temporada{% endif %}</h2>

@@ -751,6 +751,16 @@ class ContactoApoderadoForm(forms.ModelForm):
     def clean_telefono(self):
         return validar_telefono(self.cleaned_data.get("telefono"))
 
+    def clean_email(self):
+        # Este correo pasa a ser el de la cuenta: no puede pertenecer a otra cuenta
+        # (misma regla que en "Mis datos personales").
+        email = (self.cleaned_data.get("email") or "").strip()
+        if email and self.instance.usuario_id:
+            otras_cuentas = Usuario.objects.filter(email__iexact=email).exclude(pk=self.instance.usuario_id)
+            if otras_cuentas.exists():
+                raise forms.ValidationError("Este correo ya está registrado en otra cuenta.")
+        return email
+
 class SolicitudActivacionForm(forms.Form):
     rut = forms.CharField(label="RUT", max_length=12, widget=forms.TextInput(attrs=ATRIBUTOS_RUT))
     email = forms.EmailField(label="Correo electrónico")

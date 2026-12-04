@@ -196,7 +196,7 @@ Solicitud #{{ solicitud.pk }} — Ayllu Basket
         <h2>Resolver solicitud</h2>
         <p>Revisa los antecedentes y selecciona una única decisión.</p>
 
-        <form method="post"
+        <form method="post" novalidate
               action="{% url 'solicitud_resolver' solicitud.pk %}"
               id="form-resolver-solicitud">
           {% csrf_token %}
@@ -254,6 +254,32 @@ Solicitud #{{ solicitud.pk }} — Ayllu Basket
               opcion.addEventListener("change", actualizarMotivo);
             });
             actualizarMotivo();
+
+            // Sin decisión o sin motivo de rechazo: se avisa junto al campo
+            // (sin el aviso del navegador). El servidor igual lo valida.
+            function avisar(lugar, texto) {
+              let aviso = lugar.querySelector(".yerro[data-aviso]");
+              if (!aviso) {
+                aviso = document.createElement("span");
+                aviso.className = "yerro";
+                aviso.setAttribute("data-aviso", "");
+                aviso.setAttribute("role", "alert");
+                lugar.appendChild(aviso);
+              }
+              aviso.textContent = texto;
+            }
+            form.addEventListener("submit", function (evento) {
+              form.querySelectorAll(".yerro[data-aviso]").forEach(function (a) { a.remove(); });
+              const decision = form.querySelector('input[name="decision"]:checked');
+              if (!decision) {
+                evento.preventDefault();
+                avisar(form.querySelector(".rf004-opciones"), "Elige si apruebas o rechazas la solicitud.");
+              } else if (decision.value === "RECHAZAR" && campoMotivo && !campoMotivo.value.trim()) {
+                evento.preventDefault();
+                avisar(campoMotivo.closest(".campo"), "Indica el motivo del rechazo.");
+                campoMotivo.focus();
+              }
+            });
           })();
         </script>
 

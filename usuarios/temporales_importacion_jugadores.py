@@ -47,7 +47,13 @@ def eliminar(identificador):
     # La ruta resuelta y su padre se comprueban antes de cualquier borrado recursivo.
     ruta = directorio(identificador)
     if ruta.exists():
-        shutil.rmtree(ruta)
+        try:
+            shutil.rmtree(ruta)
+        except OSError:
+            # En Windows un archivo abierto (por ejemplo, un reporte que se está
+            # descargando) no se puede borrar. Se deja para limpiar_vencidos(),
+            # que lo elimina cuando vence, en vez de mostrar un error 500.
+            pass
 
 
 def limpiar_vencidos():

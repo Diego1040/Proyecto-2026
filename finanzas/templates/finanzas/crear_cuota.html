@@ -39,7 +39,7 @@
       <p class="sub">Registra una mensualidad pendiente para un jugador del club.</p>
     </div>
 
-    <form method="post" class="tarjeta pad">
+    <form method="post" class="tarjeta pad" novalidate>
       {% csrf_token %}
       {% if form.non_field_errors %}
         <div class="errores-generales" role="alert">{{ form.non_field_errors }}</div>
