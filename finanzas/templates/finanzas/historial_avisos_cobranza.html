@@ -1,64 +1,261 @@
 {% extends "base.html" %}
-{% block titulo %}Historial de avisos — Ayllu Basket{% endblock %}
+{% block titulo %}Avisos de Tesorería — Ayllu Basket{% endblock %}
 {% block contenido %}
+<style>
+  .avisos-alumnos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+    align-items: start;
+    gap: 14px;
+  }
+  .aviso-alumno {
+    min-width: 0;
+    align-self: start;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid #e1e5ea;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(25, 35, 50, .045);
+  }
+  .aviso-alumno > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 82px;
+    padding: 14px 16px;
+    color: #242b35;
+    background: #fff;
+    cursor: pointer;
+    list-style: none;
+  }
+  .aviso-alumno > summary::-webkit-details-marker { display: none; }
+  .aviso-alumno > summary::marker { content: ""; }
+  .aviso-alumno > summary:hover { background: #fafafa; }
+  .aviso-alumno > summary:focus-visible {
+    outline: 2px solid #b9431c;
+    outline-offset: -3px;
+    border-radius: 9px;
+  }
+  .aviso-alumno__identidad {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  .aviso-alumno__identidad small {
+    color: #687385;
+    font-size: .74rem;
+    line-height: 1.25;
+  }
+  .aviso-alumno__identidad strong {
+    color: #20262e;
+    font-size: .98rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .aviso-alumno__cantidad {
+    color: #687385;
+    font-size: .75rem;
+  }
+  .aviso-alumno__acciones {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 7px;
+  }
+  .aviso-alumno__etiquetas {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .aviso-alumno__etiqueta {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 3px 7px;
+    border: 1px solid #dce8e2;
+    border-radius: 6px;
+    color: #216448;
+    background: #e9f5ee;
+    font-size: .69rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .aviso-alumno__etiqueta--nuevo {
+    color: #a12c20;
+    border-color: #f0c5c1;
+    background: #fff0ee;
+  }
+  .aviso-alumno__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 9px;
+    border: 1px solid #e0e4e9;
+    border-radius: 8px;
+    color: #414955;
+    background: #f7f8fa;
+    font-size: .73rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .aviso-alumno__toggle .cuando-abierto { display: none; }
+  .aviso-alumno[open] .aviso-alumno__toggle .cuando-cerrado { display: none; }
+  .aviso-alumno[open] .aviso-alumno__toggle .cuando-abierto { display: inline; }
+  .aviso-alumno__flecha {
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg) translateY(-2px);
+    transition: transform .18s ease;
+  }
+  .aviso-alumno[open] .aviso-alumno__flecha {
+    transform: rotate(225deg) translate(-1px, -1px);
+  }
+  .aviso-alumno__contenido {
+    padding: 13px 15px 15px;
+    border-top: 1px solid #e8ebef;
+    color: #343b45;
+    background: #fcfcfd;
+    overflow-wrap: anywhere;
+  }
+  .aviso-individual {
+    padding: 11px 0;
+    border-bottom: 1px solid #e8ebef;
+  }
+  .aviso-individual:first-child { padding-top: 0; }
+  .aviso-individual:last-of-type { border-bottom: 0; }
+  .aviso-individual__cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 7px;
+  }
+  .aviso-individual__fecha { color: #687385; font-size: .74rem; }
+  .aviso-individual p { margin: 5px 0; font-size: .82rem; line-height: 1.45; }
+  .aviso-individual .sub { color: #697586; font-size: .76rem; }
+  .aviso-individual form { margin-top: 9px; }
+  .aviso-individual .btn {
+    min-height: 33px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: .74rem;
+  }
+  .aviso-alumno__pendientes {
+    margin-top: 10px;
+    padding: 10px 11px;
+    border: 1px solid #e8ebef;
+    border-radius: 8px;
+    background: #fff;
+  }
+  .aviso-alumno__pendientes p { margin: 0 0 5px; font-size: .78rem; }
+  .aviso-alumno__pendientes ul { margin: 4px 0 0; padding-left: 19px; }
+  .aviso-alumno__pendientes li { margin: 4px 0; color: #4b5563; font-size: .76rem; line-height: 1.4; }
+  @media (max-width: 620px) {
+    .avisos-alumnos { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .aviso-alumno > summary { min-height: 74px; padding: 12px; gap: 8px; }
+    .aviso-alumno__identidad strong { font-size: .9rem; }
+    .aviso-alumno__acciones { gap: 5px; }
+    .aviso-alumno__toggle { padding: 6px 7px; font-size: .69rem; }
+    .aviso-alumno__contenido { padding: 11px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .aviso-alumno__flecha { transition: none; }
+  }
+</style>
 <main class="wrap pagina-operativa">
   <header class="cabecera">
     <p class="etiqueta-seccion">Estado de cuenta</p>
-    <h1>Historial de avisos</h1>
+    <h1>Avisos de Tesorería</h1>
     <p class="sub">Todos los avisos de Tesorería dirigidos a esta cuenta.</p>
     <p class="sub">{{ avisos_cobranza_total }} avisos · {{ avisos_cobranza_no_leidos }} sin leer</p>
     <a class="btn gris" href="{% url 'finanzas:mis_cuotas' %}">Volver a Mis cuotas</a>
   </header>
 
-  <section class="lista-cuotas" aria-label="Avisos de Tesorería">
-    {% for aviso in pagina_avisos %}
-      <article class="tarjeta pad">
-        <div class="cab-cuota">
-          <div>
-            <small>{{ aviso.fecha_aviso|date:"d/m/Y" }}</small>
-            <h2>{{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</h2>
-          </div>
-          {% if aviso.fecha_lectura %}<span class="pill ok">Leído</span>{% else %}<span class="pill esp">Nuevo</span>{% endif %}
+  <section class="avisos-alumnos" aria-label="Avisos de Tesorería agrupados por alumno">
+    {% for grupo in pagina_jugadores %}
+      <details class="aviso-alumno">
+        <summary>
+          <span class="aviso-alumno__identidad">
+            <small>Último aviso · {{ grupo.fecha_reciente|date:"d/m/Y" }}</small>
+            <strong>{{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}</strong>
+            <span class="aviso-alumno__cantidad">{{ grupo.total }} aviso{{ grupo.total|pluralize }}</span>
+          </span>
+          <span class="aviso-alumno__acciones">
+            <span class="aviso-alumno__etiquetas">
+              {% if grupo.no_leidos %}
+                <span class="aviso-alumno__etiqueta aviso-alumno__etiqueta--nuevo">{{ grupo.no_leidos }} nuevo{{ grupo.no_leidos|pluralize }}</span>
+              {% else %}
+                <span class="aviso-alumno__etiqueta">Todos leídos</span>
+              {% endif %}
+            </span>
+            <span class="aviso-alumno__toggle">
+              <span class="cuando-cerrado">Ver detalles</span>
+              <span class="cuando-abierto">Ocultar</span>
+              <span class="aviso-alumno__flecha" aria-hidden="true"></span>
+            </span>
+          </span>
+        </summary>
+
+        <div class="aviso-alumno__contenido">
+          {% for aviso in grupo.avisos %}
+            <article class="aviso-individual">
+              <div class="aviso-individual__cabecera">
+                <span class="aviso-individual__fecha">{{ aviso.fecha_aviso|date:"d/m/Y" }}</span>
+                {% if aviso.fecha_lectura %}<span class="pill ok">Leído</span>{% else %}<span class="pill esp">Nuevo</span>{% endif %}
+              </div>
+              <p><strong>Medio registrado:</strong> {{ aviso.medio }}</p>
+              {% if aviso.detalle %}<p>{{ aviso.detalle }}</p>{% endif %}
+              <p class="sub">Registrado por {{ aviso.responsable.get_full_name|default:aviso.responsable.rut }}</p>
+              {% if not aviso.fecha_lectura %}
+                <form method="post" action="{% url 'finanzas:marcar_aviso_cobranza_leido' aviso.id %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="volver_a_historial" value="1">
+                  <input type="hidden" name="pagina_regreso" value="{{ pagina_jugadores.number }}">
+                  <button class="btn gris" type="submit">Marcar como leído</button>
+                </form>
+              {% else %}
+                <p class="sub">Leído el {{ aviso.fecha_lectura|date:"d/m/Y H:i" }}</p>
+              {% endif %}
+            </article>
+          {% endfor %}
+
+          {% with pendientes=grupo.jugador.cuotas_pendientes_aviso %}
+            <div class="aviso-alumno__pendientes">
+              {% if pendientes %}
+                <p><strong>Cuotas pendientes actualmente:</strong> {{ pendientes|length }}</p>
+                <ul>
+                  {% for cuota_pendiente in pendientes %}
+                    <li>{{ cuota_pendiente.periodo|date:"F Y" }} · ${{ cuota_pendiente.monto|floatformat:0 }} · vence {{ cuota_pendiente.fecha_vencimiento|date:"d/m/Y" }}</li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <p class="sub">Actualmente no hay cuotas pendientes para este jugador.</p>
+              {% endif %}
+            </div>
+          {% endwith %}
         </div>
-        <p><strong>Medio registrado:</strong> {{ aviso.medio }}</p>
-        {% if aviso.detalle %}<p>{{ aviso.detalle }}</p>{% endif %}
-        <p class="sub">Registrado por {{ aviso.responsable.get_full_name|default:aviso.responsable.rut }}</p>
-        {% with pendientes=aviso.jugador.cuotas_pendientes_aviso %}
-          {% if pendientes %}
-            <p><strong>Cuotas pendientes actualmente:</strong> {{ pendientes|length }}</p>
-            <ul>
-              {% for cuota_pendiente in pendientes %}
-                <li>{{ cuota_pendiente.periodo|date:"F Y" }} · ${{ cuota_pendiente.monto|floatformat:0 }} · vence {{ cuota_pendiente.fecha_vencimiento|date:"d/m/Y" }}</li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p class="sub">Este aviso se conserva como historial. Actualmente no hay cuotas pendientes para este jugador.</p>
-          {% endif %}
-        {% endwith %}
-        {% if not aviso.fecha_lectura %}
-          <form method="post" action="{% url 'finanzas:marcar_aviso_cobranza_leido' aviso.id %}">
-            {% csrf_token %}
-            <input type="hidden" name="volver_a_historial" value="1">
-            <input type="hidden" name="pagina_regreso" value="{{ pagina_avisos.number }}">
-            <button class="btn gris" type="submit">Marcar como leído</button>
-          </form>
-        {% else %}
-          <p class="sub">Leído el {{ aviso.fecha_lectura|date:"d/m/Y H:i" }}</p>
-        {% endif %}
-      </article>
+      </details>
     {% empty %}
       <p class="tarjeta vacio">No tienes avisos de Tesorería registrados.</p>
     {% endfor %}
   </section>
 
-  {% if pagina_avisos.paginator.num_pages > 1 %}
-    <nav class="paginacion" aria-label="Paginación del historial de avisos">
-      {% if pagina_avisos.has_previous %}
-        <a class="btn gris" href="?page={{ pagina_avisos.previous_page_number }}">Anterior</a>
+  {% if pagina_jugadores.paginator.num_pages > 1 %}
+    <nav class="paginacion" aria-label="Paginación de alumnos con avisos">
+      {% if pagina_jugadores.has_previous %}
+        <a class="btn gris" href="?page={{ pagina_jugadores.previous_page_number }}">Anterior</a>
       {% endif %}
-      <span>Página {{ pagina_avisos.number }} de {{ pagina_avisos.paginator.num_pages }}</span>
-      {% if pagina_avisos.has_next %}
-        <a class="btn gris" href="?page={{ pagina_avisos.next_page_number }}">Siguiente</a>
+      <span>Página {{ pagina_jugadores.number }} de {{ pagina_jugadores.paginator.num_pages }}</span>
+      {% if pagina_jugadores.has_next %}
+        <a class="btn gris" href="?page={{ pagina_jugadores.next_page_number }}">Siguiente</a>
       {% endif %}
     </nav>
   {% endif %}

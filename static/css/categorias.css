@@ -16,7 +16,7 @@
 .cat-fila>a {justify-self:end}
 .cat-fila small,.cat-trayecto strong,.cat-dato strong {display:block}
 .cat-fila small,.cat-nota {color:#5d5955}
-.cat-distintivo {display:inline-block;width:fit-content;background:var(--naranja-suave);color:var(--naranja-texto);border-radius:5px;padding:2px 8px;font-size:.88rem;font-weight:600}
+.cat-distintivo {display:inline-block;width:fit-content;background:#fff1c7;color:#704500;border-radius:5px;padding:2px 8px;font-size:.88rem;font-weight:600}
 .cat-movil {display:none}
 .cat-paginas {margin-top:18px;justify-content:center}
 .cat-par,.cat-trayecto {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
@@ -50,3 +50,26 @@
   .cat-trayecto {gap:8px}.cat-trayecto strong {font-size:1.25rem}
   .cat-botones .btn,.cat-fila .btn {min-height:44px}
 }
+
+.cat-actual { border-inline-start:4px solid var(--accion); }
+.cat-filtros { align-items:end; }
+.cat-filtros .cat-botones { min-height:44px; }
+.cat-lista .vacio,.rf-categorias .cat-movimiento { padding:1rem; }
+.rf-categorias summary { cursor:pointer; font-weight:600; }
+.rf-categorias details .cat-datos { margin-block:1rem; }
+@media(min-width:901px){.cat-filtros-listado { grid-template-columns:repeat(5,minmax(0,1fr)); }}
+
+.cat-identidad {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:1rem;padding:1rem;margin-bottom:1rem}
+.cat-identidad dt,.cat-movimiento small {color:#534e49;font-size:.94rem}
+.cat-identidad dd {margin:.25rem 0 0;font-weight:600}
+.cat-estado {display:inline-block;border-radius:.3rem;background:#e8e6e3;padding:.12rem .55rem}
+.cat-estado-activo {background:#dff2e5;color:#245232}
+.cat-estado-inactivo {background:#fff1c7;color:#704500}
+.cat-movimiento {margin:.6rem 0}
+.cat-movimiento summary {display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:.75rem}
+.cat-movimiento summary small {display:block;font-weight:400}
+.cat-movimiento summary::after {content:"›";font-size:1.4rem}
+.cat-movimiento[open] summary::after {transform:rotate(90deg)}
+.cat-movimiento[open] .cat-datos {border-top:1px solid var(--linea);padding-top:1rem}
+@media(min-width:901px){.cat-filtros:not(.cat-filtros-listado) .cat-busqueda {grid-column:1/-1}}
+@media(max-width:540px){.cat-movimiento summary {grid-template-columns:1fr auto}.cat-movimiento summary span:nth-child(2){grid-row:2}.cat-movimiento summary::after{grid-column:2;grid-row:1/3}}

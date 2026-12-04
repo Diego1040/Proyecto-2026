@@ -75,6 +75,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'institucional.context_processors.accesos_institucionales',
+                "finanzas.context_processors.avisos_tesoreria_no_leidos",
             ],
         },
     },

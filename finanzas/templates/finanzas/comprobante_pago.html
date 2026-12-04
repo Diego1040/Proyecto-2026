@@ -34,7 +34,7 @@
 
             <div class="fila">
                 <span class="etiqueta">Monto pagado</span>
-                <span class="monto">${{ pago.monto|floatformat:0 }}</span>
+                <span class="monto">${{ pago.monto|floatformat:"0g" }}</span>
             </div>
         </section>
 
@@ -51,7 +51,7 @@
 
             <div class="fila">
                 <span class="etiqueta">Concepto</span>
-                <span class="valor">{{ pago.cuota.concepto }}</span>
+                <span class="valor">Mensualidad</span>
             </div>
 
             <div class="fila">

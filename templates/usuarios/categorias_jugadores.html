@@ -9,10 +9,10 @@
 {% include "usuarios/categorias/filtros.html" %}
 <h2 class="cat-contador">{{ pagina.paginator.count }} jugador{{ pagina.paginator.count|pluralize:",es" }} encontrado{{ pagina.paginator.count|pluralize:"s" }}</h2>
 <div class="tarjeta cat-lista">
-  <div class="cat-fila cat-columnas" aria-hidden="true"><span>Jugador</span><span>Categoría actual</span><span>Asignación</span><span></span></div>
+  <div class="cat-fila cat-columnas" aria-hidden="true"><span>Jugador</span><span>Categoría actual</span><span>Asignación</span><span>Acciones</span></div>
   {% for jugador in pagina %}
   <div class="cat-fila">
-    <div><strong>{{ jugador.nombres }} {{ jugador.apellidos }}</strong><small>{{ jugador.rut }}</small></div>
+    <div><strong>{{ jugador.nombres }} {{ jugador.apellidos }}</strong><small>{{ jugador.rut }} · {{ jugador.get_estado_display }}</small></div>
     <div><span class="cat-movil">Categoría actual</span>{{ jugador.categoria_actual|default:"Sin asignar" }}</div>
     <div>{% if jugador.ultimo_tipo == 'EXCEPCION_MANUAL' %}<span class="cat-distintivo">Excepción deportiva</span>{% elif jugador.categoria_actual_id and not jugador.ultimo_tipo %}Sin historial{% elif jugador.categoria_actual_id %}Por edad{% else %}Sin asignación{% endif %}</div>
     <a class="btn gris chico" aria-label="Ver detalle de {{ jugador.nombres }} {{ jugador.apellidos }}" href="{% url 'detalle_categoria_jugador' jugador.pk %}?volver={{ request.get_full_path|urlencode:'' }}">Ver detalle</a>

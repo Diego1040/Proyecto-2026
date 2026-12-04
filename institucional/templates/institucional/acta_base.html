@@ -1,4 +1,5 @@
 {% extends "institucional/base.html" %}
 {% load static %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'institucional/actas.css' %}"><script defer src="{% static 'institucional/actas.js' %}"></script>{% endblock %}
-{% block institucional %}<section class="rf-actas">{% block acta %}{% endblock %}</section>{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'institucional/actas.css' %}"><script defer src="{% static 'institucional/actas.js' %}"></script><link rel="stylesheet" href="{% static 'institucional/normativa.css' %}"><script defer src="{% static 'institucional/confirmacion.js' %}"></script>{% endblock %}
+{% block institucional %}<section class="rf-actas rf-documental">{% block acta %}{% endblock %}</section>
+{% include "institucional/dialogo_confirmar.html" %}{% endblock %}

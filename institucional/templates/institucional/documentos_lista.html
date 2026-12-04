@@ -4,11 +4,11 @@
 <p>{% if institucional_accesos.gestionar_normativa %}Gestiona las publicaciones y versiones de la normativa.{% elif institucional_accesos.normativa %}Consulta la normativa pública e interna vigente.{% else %}Consulta la normativa pública vigente. Los documentos internos requieren una cuenta habilitada.{% endif %}</p></div>
 {% if institucional_accesos.gestionar_normativa %}<a class="boton" href="{% url 'institucional:documento_nuevo' %}{% querystring %}">Nuevo documento</a>{% endif %}</header>
 <form method="get" class="tarjeta formulario-institucional filtros-acta">{% for campo in filtros %}<div>{% include "institucional/campo_formulario.html" %}</div>{% endfor %}
-<div class="acciones-filtro"><button class="boton">Buscar</button><a class="enlace" href="{% url 'institucional:documentos' %}">Limpiar filtros</a></div></form>
+<div class="acciones-filtro"><button class="boton">Filtrar</button><a class="enlace" href="{% url 'institucional:documentos' %}">Limpiar filtros</a></div></form>
 <section class="tarjeta tarjeta-tabla"><h2>{{ pagina.paginator.count }} documento{{ pagina.paginator.count|pluralize:"s" }}</h2>
 {% if pagina %}<div class="tabla-contenedor" role="region" tabindex="0" aria-label="Resultados de normativa"><table class="tabla-ayllu"><thead><tr><th>Documento</th><th>Tipo</th><th>Versión y vigencia</th><th>Visibilidad</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
 {% for v in pagina %}<tr><td><small>{{ v.documento.codigo }}</small><strong>{{ v.titulo }}</strong></td><td>{{ v.documento.get_tipo_display }}</td><td>V{{ v.numero }}<small>Desde {{ v.vigente_desde|date:"d/m/Y" }}</small></td>
-<td>{{ v.get_visibilidad_display }}</td><td>{% if v.estado == 'VIGENTE' and v.pendiente %}<span class="pill estado-borrador">Actualización pendiente</span><small>V{{ v.numero }} sigue vigente</small>{% else %}<span class="pill estado-{{ v.estado|lower }}">{{ v.get_estado_display }}</span>{% endif %}</td>
+<td>{{ v.get_visibilidad_display }}</td><td>{% if v.estado == 'VIGENTE' and v.pendiente %}<span class="pill estado-pendiente">Vigente con borrador</span><small>V{{ v.numero }} sigue vigente</small>{% else %}<span class="pill estado-{{ v.estado|lower }}">{{ v.get_estado_display }}</span>{% endif %}</td>
 <td><a class="enlace" href="{% url 'institucional:documento_detalle' v.documento_id %}{% querystring %}">Consultar</a></td></tr>{% endfor %}</tbody></table></div>
 {% else %}<p>No hay documentos disponibles con estos filtros.</p>{% endif %}
 {% if pagina.has_other_pages %}<nav class="paginacion-actas" aria-label="Páginas de normativa">{% if pagina.has_previous %}<a href="{% querystring page=pagina.previous_page_number %}">← Anterior</a>{% endif %}

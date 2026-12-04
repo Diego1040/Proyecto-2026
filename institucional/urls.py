@@ -25,6 +25,7 @@ urlpatterns = [
     path("actas/versiones/<int:version_id>/pdf/", views.acta_pdf, name="acta_pdf"),
     path("actas/versiones/<int:version_id>/descartar/", views.acta_descartar, name="acta_descartar"),
     path("actas/versiones/<int:version_id>/publicar/", views.acta_publicar, name="acta_publicar"),
+    path("actas/versiones/<int:version_id>/visualizar/", views.acta_descargar, {"adjunto": False}, name="acta_visualizar"),
     path("actas/versiones/<int:version_id>/descargar/", views.acta_descargar, name="acta_descargar"),
     path("comite/", views.sanciones, name="sanciones"),
     path("comite/nueva/", views.sancion_nueva, name="sancion_nueva"),

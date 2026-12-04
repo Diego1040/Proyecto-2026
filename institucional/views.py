@@ -3,7 +3,8 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import OuterRef, Q, Subquery, Value
+from django.db.models.functions import Replace
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError
 from django.http import FileResponse, Http404
@@ -15,7 +16,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from . import permisos, services
 from .forms import (
-    FiltrosActasForm, FiltrosNormativaForm, DocumentoNuevoForm, MiembroForm, SancionAnulacionForm,
+    FiltroFechasDisciplina, FiltrosActasForm, FiltrosNormativaForm, DocumentoNuevoForm, MiembroForm, SancionAnulacionForm,
     SancionCorreccionForm, SancionNuevaForm, SancionResolucionForm,
     VersionActaForm, VersionDocumentoForm,
 )
@@ -396,7 +397,7 @@ def acta_version(request, pk=None, version_id=None):
             "mensaje": "Primero termina el borrador existente." if acta.versiones.exists() else "No hay una versión publicada.",
             "volver": _volver_acta(request, pk) if acta.versiones.exists() else _volver_acta(request)})
     referencia = version or vigente
-    inicial = {c: getattr(referencia, c) for c in services.CAMPOS_ACTA} if referencia else {}
+    inicial = {c: getattr(referencia, c) for c in services.CAMPOS_ACTA} if referencia else {"fecha_reunion": timezone.localdate()}
     inicial["motivo_cambio"] = version.motivo_cambio if version else ""
     form = VersionActaForm(request.POST if request.method == "POST" else None, request.FILES or None, initial=inicial,
                            requiere_justificacion=modo == "corregir" or bool(version and version.numero > 1),
@@ -477,17 +478,55 @@ def acta_descartar(request, version_id):
 
 @acceso_requerido(permisos.puede_consultar_actas)
 @require_GET
-def acta_descargar(request, version_id):
+def acta_descargar(request, version_id, adjunto=True):
     versiones = VersionActa.objects.all()
     if not permisos.puede_gestionar_actas(request.user):
         versiones = versiones.filter(estado=VersionActa.Estado.PUBLICADA)
-    return _descargar(get_object_or_404(versiones, pk=version_id))
+    return _descargar(get_object_or_404(versiones, pk=version_id), adjunto=adjunto)
 
 
 @acceso_requerido(permisos.puede_consultar_sanciones)
 @require_GET
 def sanciones(request):
-    return render(request, "institucional/sanciones_lista.html", {"sanciones": Sancion.objects.select_related("jugador")})
+    queryset = Sancion.objects.select_related("jugador")
+    busqueda = request.GET.get("q", "").strip()
+    for termino in busqueda.split():
+        numero = termino.upper().removeprefix("EXP-")
+        if termino.upper().startswith("EXP-") and numero.isascii() and numero.isdigit():
+            queryset = queryset.filter(pk=int(numero)) if len(numero) <= 18 else queryset.none()
+            continue
+        rut_simple = termino.replace(".", "").replace("-", "")
+        queryset = queryset.alias(
+            rut_simple=Replace(Replace("jugador__rut", Value("."), Value("")), Value("-"), Value(""))
+        ).filter(
+            Q(jugador__nombres__icontains=termino)
+            | Q(jugador__apellidos__icontains=termino)
+            | Q(rut_simple__icontains=rut_simple)
+        )
+
+    estado = request.GET.get("estado", "").strip()
+    estados_validos = {valor for valor, _ in Sancion.Estado.choices}
+    if estado in estados_validos:
+        queryset = queryset.filter(estado=estado)
+
+    fechas = FiltroFechasDisciplina(request.GET)
+    if fechas.is_valid():
+        for campo, operador in (("desde", "gte"), ("hasta", "lte")):
+            if valor := fechas.cleaned_data[campo]:
+                queryset = queryset.filter(**{f"fecha__{operador}": valor})
+    else:
+        queryset = queryset.none()
+    pagina = Paginator(queryset.order_by("-fecha", "-pk"), 20).get_page(request.GET.get("pagina"))
+    parametros = request.GET.copy()
+    parametros.pop("pagina", None)
+    return render(request, "institucional/sanciones_lista.html", {
+        "sanciones": pagina.object_list,
+        "pagina": pagina,
+        "parametros": parametros.urlencode(),
+        "busqueda": busqueda, "fechas": fechas,
+        "estado_seleccionado": estado if estado in estados_validos else "",
+        "estados": Sancion.Estado.choices,
+    })
 
 
 @acceso_requerido(permisos.puede_consultar_sanciones)
@@ -501,18 +540,22 @@ def sancion_detalle(request, pk):
 @acceso_requerido(permisos.puede_registrar_sanciones)
 @require_http_methods(["GET", "POST"])
 def sancion_nueva(request):
-    form = SancionNuevaForm(request.POST or None)
+    form = SancionNuevaForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
         try:
-            sancion = services.registrar_sancion(usuario=request.user, **form.cleaned_data)
+            datos = {k: v for k, v in form.cleaned_data.items() if k != "aviso"}
+            sancion, creado = services.registrar_sancion_con_resultado(usuario=request.user, **datos)
         except ValidationError as error:
             _error_formulario(form, error)
+            if "confirmar" in form.errors:
+                form.advertir_coincidencia()
         else:
-            messages.success(request, "Expediente registrado en el área del Comité.")
-            return redirect("institucional:sancion_detalle", pk=sancion.pk)
-    return render(request, "institucional/formulario.html", {
-        "form": form, "titulo": "Registrar sanción", "texto_boton": "Registrar sanción",
-        "volver_url": reverse("institucional:sanciones"), "volver_texto": "Cancelar y volver a expedientes",
+            if creado:
+                messages.success(request, f"Expediente {sancion.folio} registrado correctamente.")
+            return redirect(reverse("institucional:sancion_detalle", args=[sancion.pk], query=request.GET))
+    return render(request, "institucional/sancion_form.html", {
+        "form": form, "titulo": "Registrar expediente", "texto_boton": "Registrar expediente",
+        "volver_url": reverse("institucional:sanciones", query=request.GET), "volver_texto": "Cancelar y volver a expedientes",
     })
 
 
@@ -523,15 +566,14 @@ def sancion_accion(request, pk, accion):
     services.exigir(permisos.puede_corregir_sanciones(request.user) if corregir else permisos.puede_resolver_sanciones(request.user))
     sancion = get_object_or_404(Sancion.objects.select_related("jugador"), pk=pk)
     if sancion.estado == "ANULADA" or (accion == "resolver" and sancion.estado != "REGISTRADA"):
-        raise Http404
+        messages.info(request, "Esta acción ya no está disponible para el estado actual del expediente.")
+        return redirect(reverse("institucional:sancion_detalle", args=[pk], query=request.GET))
     clases = {"corregir": SancionCorreccionForm, "resolver": SancionResolucionForm, "anular": SancionAnulacionForm}
     inicial = {"revision": sancion.revision}
     if corregir:
         inicial.update(jugador=sancion.jugador, fecha=sancion.fecha, motivo=sancion.motivo, resolucion=sancion.resolucion)
-    form = clases[accion](request.POST or None, initial=inicial)
-    if corregir and sancion.estado == "RESUELTA":
-        form.fields["resolucion"].required = True
-        form.fields["resolucion"].help_text = "Obligatoria en un expediente resuelto. La corrección conserva su estado."
+    form = clases[accion](request.POST if request.method == "POST" else None, initial=inicial,
+                          **({"expediente": sancion} if corregir else {}))
     if request.method == "POST" and form.is_valid():
         operacion = {"corregir": services.corregir_sancion, "resolver": services.resolver_sancion, "anular": services.anular_sancion}[accion]
         try:
@@ -540,12 +582,12 @@ def sancion_accion(request, pk, accion):
             _error_formulario(form, error)
         else:
             messages.success(request, "Cambio registrado en la bitácora privada.")
-            return redirect("institucional:sancion_detalle", pk=pk)
+            return redirect(reverse("institucional:sancion_detalle", args=[pk], query=request.GET))
     titulos = {"corregir": "Corregir expediente", "resolver": "Resolver expediente", "anular": "Anular expediente"}
     botones = {"corregir": "Guardar corrección", "resolver": "Resolver expediente", "anular": "Anular expediente"}
-    return render(request, "institucional/formulario.html", {
-        "form": form, "titulo": titulos[accion], "texto_boton": botones[accion], "expediente": sancion,
-        "resolucion_opcional": corregir and sancion.estado == "REGISTRADA",
-        "volver_url": reverse("institucional:sancion_detalle", args=[pk]),
+    return render(request, "institucional/sancion_form.html", {
+        "originales": {"fecha": sancion.fecha.isoformat(), "motivo": sancion.motivo, "resolucion": sancion.resolucion},
+        "accion": accion, "form": form, "titulo": titulos[accion], "texto_boton": botones[accion], "expediente": sancion,
+        "volver_url": reverse("institucional:sancion_detalle", args=[pk], query=request.GET),
         "volver_texto": "Cancelar y volver al expediente",
     })

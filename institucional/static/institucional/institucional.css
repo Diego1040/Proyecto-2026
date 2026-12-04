@@ -59,3 +59,88 @@
 .ayuda-tabla{display:none;color:var(--naranja-texto);font-size:.9rem;margin-bottom:12px}
 @media(max-width:1100px){.ayuda-tabla{display:block}}
 @media(max-width:700px){.institucional .panel-opciones,.rejilla-institucional{grid-template-columns:minmax(0,1fr)}.institucional .datos-detalle{grid-template-columns:minmax(0,1fr)}.campo-amplio{grid-column:auto}.contexto-formulario{padding:12px}}
+
+/* UI-RF020-BUSCADOR: inicio */
+/* Dos filtros en la misma fila; el botón queda debajo, alineado a la izquierda. */
+.institucional form.filtros-expedientes{
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:end;
+  gap:18px 20px;
+  padding:22px;
+}
+.institucional form.filtros-expedientes .filtros-expedientes__campo{
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:stretch;
+  gap:8px;
+  min-width:0;
+  width:100%;
+}
+.institucional form.filtros-expedientes .filtros-expedientes__campo label{
+  display:block !important;
+  width:100%;
+  margin:0;
+  font-weight:600;
+  line-height:1.35;
+}
+.institucional form.filtros-expedientes .filtros-expedientes__campo input,
+.institucional form.filtros-expedientes .filtros-expedientes__campo select{
+  box-sizing:border-box !important;
+  display:block !important;
+  width:100% !important;
+  min-width:0;
+  max-width:100%;
+  min-height:50px;
+  padding:12px 14px;
+  border:1px solid var(--linea);
+  border-radius:6px;
+  font:inherit;
+  background:var(--blanco);
+  color:var(--tinta);
+}
+.institucional form.filtros-expedientes .filtros-expedientes__campo input:focus-visible,
+.institucional form.filtros-expedientes .filtros-expedientes__campo select:focus-visible{
+  outline:2px solid var(--naranja);
+  outline-offset:2px;
+}
+.institucional form.filtros-expedientes .filtros-expedientes__acciones{
+  grid-column:1/-1;
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:flex-start;
+  flex-wrap:wrap;
+  gap:12px;
+  min-width:0;
+  margin:0;
+}
+.institucional form.filtros-expedientes .filtros-expedientes__acciones .boton{
+  box-sizing:border-box;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:auto;
+  min-width:110px;
+  min-height:48px;
+  padding:10px 18px;
+  white-space:nowrap;
+}
+.institucional form.filtros-expedientes .filtros-expedientes__acciones .enlace{
+  display:inline-flex;
+  align-items:center;
+  min-height:36px;
+  white-space:nowrap;
+}
+@media(max-width:650px){
+  .institucional form.filtros-expedientes{
+    grid-template-columns:minmax(0,1fr);
+    gap:16px;
+    padding:18px;
+  }
+  .institucional form.filtros-expedientes .filtros-expedientes__acciones{
+    grid-column:auto;
+  }
+}
+/* UI-RF020-BUSCADOR: fin */
+

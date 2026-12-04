@@ -11,7 +11,7 @@ from .base import BaseInstitucionalTest
 class FechasInstitucionalesTest(BaseInstitucionalTest):
     def test_acta_rechaza_reunion_futura_al_crear_y_editar(self):
         self.client.force_login(self.secretaria)
-        datos = dict(codigo="A1", titulo="Histórica", fecha_reunion="3000-01-01", acuerdos="Acuerdo")
+        datos = dict(codigo="A1", titulo="Histórica", fecha_reunion="3000-01-01", acuerdos="Acuerdo de la reunión")
         respuesta = self.client.post(reverse("institucional:acta_nueva"), datos)
         self.assertIn("fecha_reunion", respuesta.context["form"].errors)
         self.assertFalse(Acta.objects.exists())
@@ -48,11 +48,11 @@ class FechasInstitucionalesTest(BaseInstitucionalTest):
     def test_sancion_rechaza_fecha_extrema_sin_crear_eventos(self):
         jugador = self.jugador_aprobado()
         self.client.force_login(self.comite)
-        datos = dict(jugador=jugador.pk, fecha="1000-01-01", motivo="Prueba")
+        datos = dict(jugador=jugador.pk, fecha="1000-01-01", motivo="Prueba de fecha extrema")
         respuesta = self.client.post(reverse("institucional:sancion_nueva"), datos)
         self.assertIn("fecha", respuesta.context["form"].errors)
         self.assertFalse(Sancion.objects.exists())
-        sancion = services.registrar_sancion(usuario=self.comite, jugador=jugador, fecha=timezone.localdate(), motivo="Inicial")
+        sancion = services.registrar_sancion(usuario=self.comite, jugador=jugador, fecha=timezone.localdate(), motivo="Registro inicial")
         datos.update(justificacion="Corrección", revision=sancion.revision)
         url = reverse("institucional:sancion_corregir", args=[sancion.pk])
         self.assertIn("fecha", self.client.post(url, datos).context["form"].errors)

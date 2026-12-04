@@ -1,12 +1,17 @@
 """Operaciones autorizadas y atómicas del área institucional."""
 
+from functools import wraps
+from time import sleep
+from uuid import uuid4
+
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import F, Max
 from django.utils import timezone
 
 from usuarios.services import registrar_auditoria
 
+from .disciplina import jugadores_elegibles
 from .models import Acta, CorrelativoActa, CorrelativoNormativa, DocumentoNormativo, EventoDisciplinario, Sancion, VersionActa, VersionDocumentoNormativo
 from .permisos import (
     GRUPO_MIEMBROS, puede_gestionar_miembros, puede_gestionar_normativa,
@@ -21,6 +26,18 @@ from .validators import validar_fecha_registro, validar_pdf
 def exigir(condicion):
     if not condicion:
         raise PermissionDenied
+
+
+MINIMO_TEXTO_DISCIPLINARIO = 10
+
+
+def _validar_texto_sancion(valor, etiqueta, obligatorio=True):
+    texto = (valor or "").strip()
+    if obligatorio and len(texto) < MINIMO_TEXTO_DISCIPLINARIO:
+        raise ValidationError(f"{etiqueta} debe contener al menos {MINIMO_TEXTO_DISCIPLINARIO} caracteres.")
+    if not obligatorio and texto and len(texto) < MINIMO_TEXTO_DISCIPLINARIO:
+        raise ValidationError(f"{etiqueta} debe contener al menos {MINIMO_TEXTO_DISCIPLINARIO} caracteres.")
+    return texto
 
 
 def verificar_adjunto(version, obligatorio=False):
@@ -152,8 +169,8 @@ def nueva_version_documento(*, usuario, documento_id, datos, archivo=None, conse
         numero = versiones.aggregate(n=Max("numero"))["n"] + 1
         version = VersionDocumentoNormativo(documento_id=documento_id, numero=numero, version=str(numero),
                                             creada_por=usuario, **_datos_normativa(datos, vigente.visibilidad))
-        if not version.motivo_cambio:
-            raise ValidationError({"motivo_cambio": "Justifica la creación de la nueva versión."})
+        if len(version.motivo_cambio.strip()) < 10:
+            raise ValidationError({"motivo_cambio": "Justifica la nueva versión con al menos 10 caracteres."})
         if not archivo and not _cambia_normativa(version, vigente):
             raise ValidationError("Modifica un dato del documento o adjunta otro PDF.")
         if conservar_pdf:
@@ -183,8 +200,8 @@ def editar_documento(*, usuario, version_id, datos=None, archivo=None, quitar_pd
                 if valor != getattr(version, campo):
                     setattr(version, campo, valor)
                     cambios.append(campo)
-        if version.numero > 1 and not version.motivo_cambio.strip():
-            raise ValidationError({"motivo_cambio": "La nueva versión requiere justificación."})
+        if version.numero > 1 and len(version.motivo_cambio.strip()) < 10:
+            raise ValidationError({"motivo_cambio": "La nueva versión requiere una justificación de al menos 10 caracteres."})
         if sum(map(bool, (archivo, quitar_pdf, conservar_pdf))) > 1:
             raise ValidationError("Elige una sola acción para el documento PDF.")
         vigente = _vigente_normativa(version.documento_id)
@@ -228,8 +245,8 @@ def validar_publicacion_normativa(version):
     except ValidationError as error:
         errores.extend(error.messages)
     vigente = _vigente_normativa(version.documento_id)
-    if vigente and not version.motivo_cambio.strip():
-        errores.append("La nueva versión requiere justificación.")
+    if vigente and len(version.motivo_cambio.strip()) < 10:
+        errores.append("La nueva versión requiere una justificación de al menos 10 caracteres.")
     if vigente and not _cambia_normativa(version, vigente) and version.archivo.name == vigente.archivo.name:
         errores.append("Modifica un dato o reemplaza el PDF antes de publicar.")
     if errores:
@@ -306,7 +323,10 @@ def _valor_acta(valor):
 
 
 def _contenido_acta(datos):
-    return {campo: _valor_acta(datos[campo]) for campo in (*CAMPOS_ACTA, "motivo_cambio")}
+    contenido = {campo: _valor_acta(datos[campo]) for campo in (*CAMPOS_ACTA, "motivo_cambio")}
+    if len(contenido["acuerdos"]) < 10:
+        raise ValidationError({"acuerdos": "Escribe al menos 10 caracteres en los acuerdos."})
+    return contenido
 
 
 def crear_acta(*, usuario, datos, archivo=None, codigo=None):
@@ -341,8 +361,8 @@ def nueva_version_acta(*, usuario, acta_id, datos, archivo=None, conservar_pdf=F
         if origen_id is not None and str(anterior.pk) != str(origen_id):
             raise ValidationError("Se publicó otra versión mientras preparabas la corrección. Vuelve al acta y revisa la vigente.")
         version = VersionActa(acta_id=acta_id, numero=anterior.numero + 1, creada_por=usuario, **_contenido_acta(datos))
-        if not version.motivo_cambio:
-            raise ValidationError({"motivo_cambio": "Explica por qué se corrige la publicación."})
+        if len(version.motivo_cambio.strip()) < 10:
+            raise ValidationError({"motivo_cambio": "Justifica la corrección con al menos 10 caracteres."})
         if not archivo and not _contenido_distinto(version, anterior):
             raise ValidationError("Modifica el contenido o adjunta otro PDF. La justificación por sí sola no cambia el acta.")
         if conservar_pdf:
@@ -377,8 +397,8 @@ def editar_acta(*, usuario, version_id, datos=None, archivo=None, quitar_pdf=Fal
                 if valor != _valor_acta(getattr(version, campo)):
                     setattr(version, campo, valor)
                     modificados.append(campo)
-        if version.numero > 1 and not version.motivo_cambio.strip():
-            raise ValidationError({"motivo_cambio": "Explica por qué se corrige la publicación."})
+        if version.numero > 1 and len(version.motivo_cambio.strip()) < 10:
+            raise ValidationError({"motivo_cambio": "Justifica la corrección con al menos 10 caracteres."})
         if sum(map(bool, (archivo, quitar_pdf, conservar_pdf))) > 1:
             raise ValidationError("Elige una sola acción para el PDF.")
         if quitar_pdf and anterior:
@@ -399,11 +419,15 @@ def editar_acta(*, usuario, version_id, datos=None, archivo=None, quitar_pdf=Fal
 
 
 def validar_publicacion_acta(version):
-    verificar_adjunto(version, obligatorio=True)
+    if len(version.acuerdos.strip()) < 10:
+        raise ValidationError({"acuerdos": "Escribe al menos 10 caracteres en los acuerdos."})
+    if not version.archivo:
+        raise ValidationError("Debes adjuntar un PDF antes de publicar")
+    verificar_adjunto(version)
     if version.numero > 1:
         anterior = _vigente(version.acta_id)
-        if not version.motivo_cambio.strip():
-            raise ValidationError("La corrección requiere justificación.")
+        if len(version.motivo_cambio.strip()) < 10:
+            raise ValidationError("Justifica la corrección con al menos 10 caracteres.")
         if anterior and not _contenido_distinto(version, anterior) and anterior.archivo.name == version.archivo.name:
             raise ValidationError("La corrección requiere un cambio de contenido o el reemplazo del PDF.")
 
@@ -439,7 +463,7 @@ def _foto_sancion(sancion):
     return {"jugador_id": sancion.jugador_id, "jugador": str(sancion.jugador),
             "fecha": sancion.fecha.isoformat(), "motivo": sancion.motivo,
             "resolucion": sancion.resolucion, "estado": sancion.estado,
-            "revision": sancion.revision}
+            "decision_anulacion": sancion.decision_anulacion, "revision": sancion.revision}
 
 
 def _evento_privado(sancion, usuario, accion, *, antes=None, justificacion=""):
@@ -450,15 +474,58 @@ def _evento_privado(sancion, usuario, accion, *, antes=None, justificacion=""):
     )
 
 
-@transaction.atomic
-def registrar_sancion(*, usuario, jugador, fecha, motivo):
-    exigir(puede_registrar_sanciones(usuario))
-    sancion = Sancion(jugador=jugador, fecha=fecha, motivo=motivo.strip(), creada_por=usuario, actualizada_por=usuario)
-    sancion.full_clean()
-    validar_fecha_registro(sancion.fecha, "fecha")
-    sancion.save()
-    _evento_privado(sancion, usuario, "REGISTRADA")
+def _reintentar_bloqueo_sqlite(operacion):
+    @wraps(operacion)
+    def ejecutar(*args, **kwargs):
+        for intento in range(6):
+            try:
+                return operacion(*args, **kwargs)
+            except OperationalError as error:
+                if connection.vendor != "sqlite" or "locked" not in str(error).lower():
+                    raise
+                if intento == 5:
+                    raise ValidationError("Hay otra operación en curso. Vuelve a enviar este formulario.") from error
+                sleep(0.025 * (2 ** intento))
+    return ejecutar
+
+
+def registrar_sancion(**datos):
+    sancion, _ = registrar_sancion_con_resultado(**datos)
     return sancion
+
+
+@_reintentar_bloqueo_sqlite
+def registrar_sancion_con_resultado(*, usuario, jugador, fecha, motivo, clave_envio=None, confirmar=False):
+    exigir(puede_registrar_sanciones(usuario))
+    motivo = _validar_texto_sancion(motivo, "El motivo")
+    fecha = Sancion._meta.get_field("fecha").clean(fecha, None)
+    validar_fecha_registro(fecha, "fecha")
+    clave = clave_envio or uuid4()
+    with transaction.atomic():
+        # La primera operación es una escritura. SQLite serializa escritores;
+        # en PostgreSQL el bloqueo por jugador ordena los incidentes distintos.
+        try:
+            with transaction.atomic():
+                sancion = Sancion.objects.create(clave_envio=clave, jugador=jugador, fecha=fecha,
+                    motivo=motivo, creada_por=usuario, actualizada_por=usuario)
+        except IntegrityError:
+            anterior = Sancion.objects.filter(clave_envio=clave, creada_por=usuario).first()
+            if anterior is None:
+                raise ValidationError("No se pudo registrar este envío. Abre un formulario nuevo.")
+            original = anterior.eventos.get(accion="REGISTRADA").despues
+            if (original["jugador_id"], original["fecha"], original["motivo"]) != (jugador.pk, fecha.isoformat(), motivo):
+                raise ValidationError("El envío ya fue utilizado para otros datos. Abre un formulario nuevo.")
+            return anterior, False
+        elegible = jugadores_elegibles().select_for_update(no_key=True).filter(pk=jugador.pk).first()
+        if not elegible:
+            raise ValidationError({"jugador": "Selecciona un jugador con pertenencia acreditada al club."})
+        if elegible.fecha_ingreso and fecha < elegible.fecha_ingreso:
+            raise ValidationError({"fecha": "El incidente es anterior a la fecha de ingreso registrada."})
+        if not confirmar and Sancion.objects.filter(jugador=jugador, fecha=fecha).exclude(
+            pk=sancion.pk).exclude(estado=Sancion.Estado.ANULADA).exists():
+            raise ValidationError({"confirmar": "Ya existe un expediente sin anular para este jugador y fecha. Confirma si corresponde a un incidente diferente."})
+        _evento_privado(sancion, usuario, "REGISTRADA")
+        return sancion, True
 
 
 def _sancion_actual(sancion_id, revision):
@@ -478,7 +545,7 @@ def _guardar_sancion(sancion, usuario, accion, antes, justificacion=""):
     sancion.full_clean()
     if accion == "CORREGIDA":
         validar_fecha_registro(sancion.fecha, "fecha")
-    campos = ("jugador_id", "fecha", "motivo", "resolucion", "estado", "resuelta_por_id", "resuelta_en", "revision", "actualizada_por_id", "actualizada_en")
+    campos = ("anulada_en", "anulada_por_id", "decision_anulacion", "fecha", "motivo", "resolucion", "estado", "resuelta_por_id", "resuelta_en", "revision", "actualizada_por_id", "actualizada_en")
     # La comparación de revisión también evita escrituras obsoletas en SQLite,
     # donde select_for_update no proporciona un bloqueo de fila.
     actualizadas = Sancion.objects.filter(pk=sancion.pk, revision=revision).update(**{campo: getattr(sancion, campo) for campo in campos})
@@ -488,47 +555,63 @@ def _guardar_sancion(sancion, usuario, accion, antes, justificacion=""):
     return sancion
 
 
+def _rectificar_texto(anterior, nuevo):
+    # Los textarea convierten saltos LF a CRLF al enviar el formulario.
+    def comparable(texto):
+        return texto.replace("\r\n", "\n").replace("\r", "\n").strip()
+    return anterior if comparable(anterior) == comparable(nuevo) else nuevo
+
+
+@_reintentar_bloqueo_sqlite
 @transaction.atomic
-def corregir_sancion(*, usuario, sancion_id, revision, jugador, fecha, motivo, resolucion, justificacion):
+def corregir_sancion(*, usuario, sancion_id, revision, fecha, motivo, justificacion, jugador=None, resolucion=None):
     exigir(puede_corregir_sanciones(usuario))
-    if not justificacion.strip():
-        raise ValidationError("Toda corrección requiere justificación.")
+    justificacion = _validar_texto_sancion(justificacion, "La justificación")
+    motivo = _validar_texto_sancion(motivo, "El motivo")
     sancion = _sancion_actual(sancion_id, revision)
+    if jugador is not None and jugador.pk != sancion.jugador_id:
+        raise ValidationError("El jugador queda fijo después del registro.")
     antes = _foto_sancion(sancion)
-    sancion.jugador, sancion.fecha = jugador, fecha
-    sancion.motivo, sancion.resolucion = motivo.strip(), resolucion.strip()
-    return _guardar_sancion(sancion, usuario, "CORREGIDA", antes, justificacion.strip())
+    if sancion.estado == Sancion.Estado.REGISTRADA:
+        if resolucion:
+            raise ValidationError("Usa Resolver expediente para registrar la resolución.")
+    else:
+        sancion.resolucion = _rectificar_texto(sancion.resolucion, _validar_texto_sancion(resolucion, "La resolución"))
+    fecha = Sancion._meta.get_field("fecha").clean(fecha, sancion)
+    if fecha != sancion.fecha and sancion.jugador.fecha_ingreso and fecha < sancion.jugador.fecha_ingreso:
+        raise ValidationError({"fecha": "El incidente es anterior a la fecha de ingreso registrada."})
+    sancion.fecha, sancion.motivo = fecha, _rectificar_texto(sancion.motivo, motivo)
+    if antes == _foto_sancion(sancion):
+        raise ValidationError("Modifica al menos un dato del expediente antes de guardar la corrección.")
+    return _guardar_sancion(sancion, usuario, "CORREGIDA", antes, justificacion)
 
 
+@_reintentar_bloqueo_sqlite
 @transaction.atomic
 def resolver_sancion(*, usuario, sancion_id, revision, resolucion):
     exigir(puede_resolver_sanciones(usuario))
-    if not resolucion.strip():
-        raise ValidationError("La resolución es obligatoria.")
+    resolucion = _validar_texto_sancion(resolucion, "La resolución")
     sancion = _sancion_actual(sancion_id, revision)
     if sancion.estado != Sancion.Estado.REGISTRADA:
         raise ValidationError("Sólo se puede resolver un expediente registrado.")
     antes = _foto_sancion(sancion)
-    sancion.estado, sancion.resolucion = Sancion.Estado.RESUELTA, resolucion.strip()
+    sancion.estado, sancion.resolucion = Sancion.Estado.RESUELTA, resolucion
     sancion.resuelta_por, sancion.resuelta_en = usuario, timezone.now()
     return _guardar_sancion(sancion, usuario, "RESUELTA", antes)
 
 
+@_reintentar_bloqueo_sqlite
 @transaction.atomic
-def anular_sancion(*, usuario, sancion_id, revision, resolucion, justificacion):
+def anular_sancion(*, usuario, sancion_id, revision, justificacion):
     exigir(puede_resolver_sanciones(usuario))
-    if not justificacion.strip() or not resolucion.strip():
-        raise ValidationError("La anulación requiere justificación y resolución.")
+    justificacion = _validar_texto_sancion(justificacion, "La justificación")
     sancion = _sancion_actual(sancion_id, revision)
     antes = _foto_sancion(sancion)
-    sancion.estado, sancion.resolucion = Sancion.Estado.ANULADA, resolucion.strip()
-    sancion.resuelta_por, sancion.resuelta_en = usuario, timezone.now()
-    return _guardar_sancion(sancion, usuario, "ANULADA", antes, justificacion.strip())
+    sancion.estado, sancion.decision_anulacion = Sancion.Estado.ANULADA, "Expediente anulado"
+    sancion.anulada_por, sancion.anulada_en = usuario, timezone.now()
+    return _guardar_sancion(sancion, usuario, "ANULADA", antes, justificacion)
 
 
-@transaction.atomic
 def consultar_sancion(*, usuario, sancion_id):
     exigir(puede_consultar_sanciones(usuario))
-    sancion = Sancion.objects.select_related("jugador", "creada_por", "actualizada_por", "resuelta_por").get(pk=sancion_id)
-    _evento_privado(sancion, usuario, "CONSULTADA")
-    return sancion
+    return Sancion.objects.select_related("jugador", "creada_por", "actualizada_por", "resuelta_por").get(pk=sancion_id)

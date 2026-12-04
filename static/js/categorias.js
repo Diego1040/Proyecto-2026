@@ -4,11 +4,15 @@ const confirmar = document.getElementById("confirmar-categoria");
 let enviando = false;
 
 function actualizarConfirmacion() {
-  confirmar.disabled = enviando || !motivo.value.trim() || !formulario.elements.categoria_id.value;
+  const corto = motivo.value.trim().length < 10;
+  motivo.setCustomValidity(corto ? "Escribe al menos 10 caracteres." : "");
+  document.getElementById("ayuda-motivo").textContent = corto ? "Escribe al menos 10 caracteres." : "";
+  confirmar.disabled = enviando || !formulario.checkValidity() || !formulario.elements.categoria_id.value;
 }
 formulario.addEventListener("input", actualizarConfirmacion);
 formulario.addEventListener("submit", (evento) => {
-  if (enviando || !motivo.value.trim()) {
+  if (evento.defaultPrevented) return;
+  if (enviando || !formulario.checkValidity()) {
     evento.preventDefault();
     actualizarConfirmacion();
     return;
@@ -21,3 +25,9 @@ window.addEventListener("pageshow", () => {
   actualizarConfirmacion();
 });
 actualizarConfirmacion();
+window.addEventListener("beforeunload", evento => {
+  if (!enviando && motivo.value.trim()) {
+    evento.preventDefault();
+    evento.returnValue = "";
+  }
+});

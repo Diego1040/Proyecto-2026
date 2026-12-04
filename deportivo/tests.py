@@ -70,7 +70,7 @@ class AsistenciaTest(TestCase):
         self.client.force_login(self.entrenador)
         self.client.post(reverse("deportivo:entrenamientos"), {
             "categoria_id": self.u15.pk, "nombre": "Táctico",
-            "fecha": timezone.localdate().isoformat(), "duracion": 60,
+            "fecha": (timezone.localdate() + timedelta(days=1)).isoformat(), "duracion": 60,
             # CAMBIO (HU-06): campos obligatorios de la planificacion
             "hora_inicio": "18:30", "objetivo": "Defensa en zona",
             "responsable_id": self.entrenador.pk,

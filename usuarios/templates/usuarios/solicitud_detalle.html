@@ -184,86 +184,153 @@ Solicitud #{{ solicitud.pk }} — Ayllu Basket
 
     <!-- ACCIONES ADMINISTRATIVAS -->
     <div class="tarjeta acciones-revision">
-      <h2>Acciones</h2>
-      <!-- PENDIENTE -->
       {% if solicitud.estado == "PENDIENTE" %}
-        <p>
-          La solicitud todavía no ha sido tomada
-          para revisión.
-        </p>
+        <h2>Acciones</h2>
+        <p>La solicitud todavía no ha sido tomada para revisión.</p>
         <form method="post" action="{% url 'solicitud_iniciar_revision' solicitud.pk %}">
           {% csrf_token %}
-          <button class="boton" type="submit">
-            Tomar en revisión
-          </button>
-        </form>
-      {% endif %}
-
-      <!-- EN REVISIÓN -->
-      {% if solicitud.estado == "EN_REVISION" %}
-        <p>
-          Revisa los antecedentes antes de aprobar
-          o rechazar esta solicitud.
-        </p>
-
-        <!-- Aprobar -->
-        <form method="post" action="{% url 'solicitud_aprobar' solicitud.pk %}">
-          {% csrf_token %}
-          <button class="boton" type="submit">
-            Aprobar solicitud
-          </button>
+          <button class="boton" type="submit">Tomar en revisión</button>
         </form>
 
-        <!-- Rechazar -->
-        <form method="post" action="{% url 'solicitud_rechazar' solicitud.pk %}" class="form-rechazo">
+      {% elif solicitud.estado == "EN_REVISION" %}
+        <h2>Resolver solicitud</h2>
+        <p>Revisa los antecedentes y selecciona una única decisión.</p>
+
+        <form method="post"
+              action="{% url 'solicitud_resolver' solicitud.pk %}"
+              id="form-resolver-solicitud">
           {% csrf_token %}
-          <div class="campo">
-            {{ rechazo_form.motivo.label_tag }}
-            {{ rechazo_form.motivo }}
-            <span class="ayuda">{{ rechazo_form.motivo.help_text }}</span>
-            {% for error in rechazo_form.motivo.errors %}
-              <span class="yerro">
-                {{ error }}
-              </span>
-            {% endfor %}
+
+          <fieldset class="rf004-opciones">
+            <legend>Decisión</legend>
+            <label class="rf004-opcion">
+              <input type="radio" name="decision" value="APROBAR" required>
+              <span>Aprobar</span>
+            </label>
+            <label class="rf004-opcion">
+              <input type="radio" name="decision" value="RECHAZAR" required>
+              <span>Rechazar</span>
+            </label>
+          </fieldset>
+
+          <div class="rf004-motivo" id="campo-motivo-rechazo" hidden>
+            <div class="campo">
+              {{ rechazo_form.motivo.label_tag }}
+              {{ rechazo_form.motivo }}
+              <span class="ayuda">{{ rechazo_form.motivo.help_text }}</span>
+              {% for error in rechazo_form.motivo.errors %}
+                <span class="yerro">{{ error }}</span>
+              {% endfor %}
+            </div>
           </div>
-          <button type="submit" class="boton boton-secundario">
-            Rechazar solicitud
+
+          <button type="submit" class="boton" id="confirmar-resolucion">
+            Confirmar
           </button>
         </form>
-      {% endif %}
 
-      <!-- YA REVISADA -->
-      {% if solicitud.fecha_revision %}
-        <hr>
-        <dl class="datos-detalle">
-          <dt>Revisada por</dt>
-          <dd>
-            {{ solicitud.revisado_por|default:"—" }}
-          </dd>
-          <dt>Fecha de revisión</dt>
-          <dd>
-            {{ solicitud.fecha_revision|date:"d/m/Y H:i" }}
-          </dd>
-          {% if solicitud.usuario_autorizado %}
-            <dt>Cuenta autorizada</dt>
-            <dd>{{ solicitud.usuario_autorizado.rut }}</dd>
-          {% endif %}
-        </dl>
-      {% endif %}
+        <script>
+          (function () {
+            const form = document.getElementById("form-resolver-solicitud");
+            if (!form) return;
 
-      <!-- MOTIVO DE RECHAZO -->
-      {% if solicitud.motivo_rechazo %}
-        <div class="motivo-rechazo">
-          <strong>
-            Motivo del rechazo:
-          </strong>
+            const contenedorMotivo = document.getElementById("campo-motivo-rechazo");
+            const campoMotivo = form.querySelector('[name="motivo"]');
+            const opciones = form.querySelectorAll('input[name="decision"]');
+
+            function actualizarMotivo() {
+              const rechazar = form.querySelector(
+                'input[name="decision"]:checked'
+              )?.value === "RECHAZAR";
+
+              contenedorMotivo.hidden = !rechazar;
+              if (campoMotivo) {
+                campoMotivo.required = rechazar;
+                campoMotivo.disabled = !rechazar;
+              }
+            }
+
+            opciones.forEach(function (opcion) {
+              opcion.addEventListener("change", actualizarMotivo);
+            });
+            actualizarMotivo();
+          })();
+        </script>
+
+      {% elif solicitud.estado == "APROBADA" %}
+        <h2>Resolución</h2>
+        <div class="rf004-resolucion rf004-resolucion--aprobada">
+          <strong>Solicitud aprobada</strong>
           <p>
-            {{ solicitud.motivo_rechazo }}
+            Aprobada el {{ solicitud.fecha_revision|date:"d/m/Y H:i" }}
+            por {{ solicitud.revisado_por|default:"—" }}.
           </p>
+          {% if solicitud.usuario_autorizado %}
+            <p><strong>Cuenta autorizada:</strong> {{ solicitud.usuario_autorizado.rut }}</p>
+          {% endif %}
+        </div>
+
+      {% elif solicitud.estado == "RECHAZADA" %}
+        <h2>Resolución</h2>
+        <div class="rf004-resolucion rf004-resolucion--rechazada">
+          <strong>Solicitud rechazada</strong>
+          <p>
+            Rechazada el {{ solicitud.fecha_revision|date:"d/m/Y H:i" }}
+            por {{ solicitud.revisado_por|default:"—" }}.
+          </p>
+          <p><strong>Motivo:</strong> {{ solicitud.motivo_rechazo }}</p>
         </div>
       {% endif %}
     </div>
+
+    <style>
+      .acciones-revision .rf004-opciones {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .75rem 1.25rem;
+        margin: 1rem 0;
+        padding: .85rem 1rem;
+        border: 1px solid #dedbd6;
+        border-radius: 12px;
+      }
+      .acciones-revision .rf004-opciones legend {
+        padding: 0 .35rem;
+        font-weight: 700;
+      }
+      .acciones-revision .rf004-opcion {
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        cursor: pointer;
+      }
+      .acciones-revision .rf004-motivo {
+        margin: .9rem 0 1rem;
+      }
+      .acciones-revision .rf004-motivo[hidden] {
+        display: none !important;
+      }
+      .acciones-revision .rf004-resolucion {
+        padding: .9rem 1rem;
+        border-left: 4px solid #8b8b8b;
+        border-radius: 8px;
+        background: #f7f7f6;
+      }
+      .acciones-revision .rf004-resolucion--aprobada {
+        border-left-color: #27845b;
+      }
+      .acciones-revision .rf004-resolucion--rechazada {
+        border-left-color: #b5473c;
+      }
+      .acciones-revision .rf004-resolucion p {
+        margin: .45rem 0 0;
+      }
+      @media (max-width: 600px) {
+        .acciones-revision .rf004-opciones {
+          flex-direction: column;
+          gap: .8rem;
+        }
+      }
+    </style>
 
     <!-- Volver -->
     <p>

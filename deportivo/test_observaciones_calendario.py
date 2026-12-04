@@ -88,7 +88,7 @@ class CalendarioObservacionesTest(TestCase):
         pagina1 = self.client.get(self.url)
         self.assertEqual(len(pagina1.context["entradas"]), 20)
         self.assertContains(pagina1, "Página 1 de 2")
-        self.assertContains(pagina1, "← Volver a mi panel", count=2)
+        self.assertNotContains(pagina1, "← Volver a mi panel")
         for params in ({"tipo": "x"}, {"desde": "abc"}, {"hasta": "3000-99-01"}, {"pagina": "999"}):
             with self.subTest(params=params):
                 self.assertEqual(self.client.get(self.url, params).status_code, 200)

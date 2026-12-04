@@ -49,6 +49,11 @@ path(
     views.panel_tesoreria,
     name="tesoreria",
 ),
+    path(
+        "tesoreria/morosidad/",
+        views.morosidad_tesoreria,
+        name="morosidad_tesoreria",
+    ),
     path("tesoreria/cobranza/", views.cobranza_jugador, name="cobranza_jugador"),
 path(
     "tesoreria/cuotas/nueva/",

@@ -1,29 +1,27 @@
 {% extends "institucional/normativa_base.html" %}
 {% block acta %}
+<a class="boton boton-secundario" href="{% url 'institucional:documentos' %}{% querystring %}">← Volver a normativa</a>
 <header class="cab-institucional"><div><p class="etiqueta-seccion">{{ documento.codigo }} · {{ documento.get_tipo_display }}</p><h1>{{ principal.titulo }}</h1></div>
-<a class="boton boton-secundario" href="{% url 'institucional:documentos' %}{% querystring %}">← Volver a normativa</a></header>
-<div class="{% if gestion %}detalle-acta{% endif %}">
+</header>
+<div>
 <div class="versiones-acta">
-{% if vigente %}<article class="tarjeta ficha-acta"><h2>Versión vigente · V{{ vigente.numero }}</h2>{% include "institucional/normativa_version.html" with v=vigente %}</article>{% endif %}
-{% if borrador %}<article class="tarjeta ficha-acta ficha-borrador"><h2>{% if vigente %}Actualización pendiente{% else %}Borrador inicial{% endif %} · V{{ borrador.numero }}</h2>
+{% if vigente %}<article class="tarjeta ficha-acta ficha-vigente"><h2>Versión vigente · V{{ vigente.numero }}</h2>{% include "institucional/normativa_version.html" with v=vigente %}</article>{% endif %}
+{% if borrador %}<article class="tarjeta ficha-acta ficha-borrador{% if vigente %} ficha-pendiente{% endif %}"><h2>{% if vigente %}Borrador de actualización{% else %}Borrador inicial{% endif %} · V{{ borrador.numero }}</h2>
 {% if vigente and borrador.titulo != vigente.titulo %}<p><strong>{{ borrador.titulo }}</strong></p>{% endif %}
 {% include "institucional/normativa_version.html" with v=borrador %}
-{% include "institucional/normativa_adjunto.html" with v=borrador %}</article>{% endif %}
-</div>
-{% if gestion %}
-<aside class="tarjeta acciones-acta"><h2>Acciones del documento</h2>
-{% if borrador %}
-<a class="boton boton-secundario" href="{% url 'institucional:documento_editar' borrador.pk %}{% querystring %}">Editar borrador</a>
-{% if institucional_accesos.publicar_normativa %}<form method="post" action="{% url 'institucional:documento_publicar' borrador.pk %}{% querystring %}" data-confirmar="{% if borrador.visibilidad == 'PUBLICO' %}Cualquier visitante podrá consultar y descargar esta versión sin iniciar sesión.{% else %}Solo los miembros habilitados podrán consultar y descargar esta versión.{% endif %}{% if vigente %} La versión anterior quedará como histórica.{% endif %}">
+{% if gestion %}<div class="acciones-borrador">
+{% if institucional_accesos.publicar_normativa %}<form method="post" action="{% url 'institucional:documento_publicar' borrador.pk %}{% querystring %}" data-titulo="Publicar normativa" data-confirmar="{% if borrador.visibilidad == 'PUBLICO' %}Cualquier visitante podrá consultar y descargar esta versión sin iniciar sesión.{% else %}Solo los miembros habilitados podrán consultar y descargar esta versión.{% endif %}{% if vigente %} La versión anterior quedará como histórica.{% endif %}">
 {% csrf_token %}<input type="hidden" name="revision" value="{{ borrador.actualizada_en.isoformat }}"><button class="boton" {% if bloqueo %}disabled aria-describedby="pdf-pendiente-{{ borrador.pk }}"{% endif %}>Publicar como vigente</button></form>
-{% if bloqueo %}<small id="pdf-pendiente-{{ borrador.pk }}">{{ bloqueo }}</small>{% endif %}{% endif %}
-<form method="post" action="{% url 'institucional:documento_descartar' borrador.pk %}{% querystring %}" data-confirmar="{% if vigente %}Se descartará la actualización. La publicación vigente y su documento se conservarán.{% else %}Se eliminará este borrador. Su código quedará reservado.{% endif %}">
+{% endif %}
+<a class="boton boton-secundario" href="{% url 'institucional:documento_editar' borrador.pk %}{% querystring %}">Editar borrador</a>
+<form method="post" action="{% url 'institucional:documento_descartar' borrador.pk %}{% querystring %}" data-destructiva data-titulo="Descartar borrador" data-confirmar="{% if vigente %}Se descartará la actualización. La publicación vigente y su documento se conservarán.{% else %}Se eliminará este borrador. Su código quedará reservado.{% endif %}">
 {% csrf_token %}<input type="hidden" name="revision" value="{{ borrador.actualizada_en.isoformat }}"><button class="boton boton-secundario destructiva" name="confirmar" value="si">Descartar borrador</button></form>
-{% else %}<a class="boton" href="{% url 'institucional:documento_version_nueva' documento.pk %}{% querystring %}">Crear nueva versión</a>{% endif %}
-</aside>{% endif %}
+</div>{% if bloqueo %}<small id="pdf-pendiente-{{ borrador.pk }}">{{ bloqueo }}</small>{% endif %}
+{% include "institucional/normativa_adjunto.html" with v=borrador %}{% endif %}</article>{% elif gestion %}<a class="boton" href="{% url 'institucional:documento_version_nueva' documento.pk %}{% querystring %}">Crear nueva versión</a>{% endif %}
+</div>
 </div>
 {% if historicas %}<details class="tarjeta historial-acta"><summary>Versiones anteriores ({{ historicas|length }})</summary>
-{% for v in historicas %}<details class="antecedente"><summary>V{{ v.numero }} · {{ v.titulo }} <small>Versión anterior · Publicada el {{ v.publicado_en|date:"d/m/Y H:i" }} · Ver detalle</small></summary>
+{% for v in historicas %}<details class="antecedente"><summary>V{{ v.numero }} · {{ v.titulo }} <small>Versión anterior · Publicada el {{ v.publicado_en|date:"d/m/Y H:i" }} · {{ v.publicado_por.get_full_name|default:v.publicado_por|default:"Responsable sin registrar" }}</small></summary>
 {% include "institucional/normativa_version.html" %}</details>{% endfor %}</details>{% endif %}
 {% if gestion %}<details class="tarjeta historial-acta"><summary>Historial de gestión ({{ historial|length }})</summary>
 <ul>{% for registro, accion, numero in historial %}<li><strong>{{ accion }}{% if numero %} · V{{ numero }}{% endif %}</strong>

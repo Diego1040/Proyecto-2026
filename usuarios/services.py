@@ -333,6 +333,20 @@ def rechazar_solicitud_inscripcion(
     solicitud.full_clean()
     solicitud.save()
 
+    jugador = Jugador.objects.select_for_update().get(pk=solicitud.jugador_id)
+    ultima_solicitud_id = (
+        SolicitudInscripcion.objects.filter(jugador_id=jugador.pk)
+        .order_by("-fecha_solicitud", "-pk")
+        .values_list("pk", flat=True)
+        .first()
+    )
+    if (
+        ultima_solicitud_id == solicitud.pk
+        and jugador.estado == Jugador.Estado.PENDIENTE
+    ):
+        jugador.estado = Jugador.Estado.RECHAZADO
+        jugador.save(update_fields=["estado", "updated_at"])
+
     registrar_auditoria(
         usuario=usuario,
         accion="SOLICITUD_RECHAZADA",
@@ -345,7 +359,6 @@ def rechazar_solicitud_inscripcion(
         },
     )
 
-    jugador = solicitud.jugador
     if calcular_edad(jugador.fecha_nacimiento) >= 18:
         correo = jugador.email
     else:
@@ -394,6 +407,11 @@ def ascensos_por_edad(jugador, natural, reglas):
 
 
 def destinos_excepcion_categoria(jugador, reglas):
+    if jugador.estado not in (Jugador.Estado.ACTIVO, Jugador.Estado.INACTIVO):
+        return []
+    ultima = jugador.solicitudes_inscripcion.order_by("-fecha_solicitud", "-pk").values_list("estado", flat=True).first()
+    if ultima is not None and ultima != SolicitudInscripcion.Estado.APROBADA:
+        return []
     natural = categoria_natural(jugador)
     if not natural or not jugador.categoria_actual_id:
         return []
@@ -401,7 +419,8 @@ def destinos_excepcion_categoria(jugador, reglas):
         return [natural]
     if jugador.estado != Jugador.Estado.ACTIVO:
         return []
-    return ascensos_por_edad(jugador, natural, reglas)
+    candidatos = ascensos_por_edad(jugador, natural, reglas)
+    return candidatos if len(candidatos) == 1 else []
 
 
 def categoria_natural(jugador, temporada=None):
@@ -423,10 +442,8 @@ def cambiar_categoria_manual(
     revision=None,
     accion=None,
 ):
-    if not motivo or not motivo.strip():
-        raise ValidationError(
-            "Escribe el motivo del cambio."
-        )
+    if len((motivo or "").strip()) < 10:
+        raise ValidationError("Escribe un motivo de al menos 10 caracteres.")
 
     if usuario is None or not usuario.is_active or not es_administracion(usuario):
         raise ValidationError("Solo Administración puede registrar una excepción de categoría.")
@@ -598,6 +615,11 @@ def crear_solicitud_inscripcion(
 
     solicitud.full_clean()
     solicitud.save()
+
+    # Una nueva solicitud reabre el estado de un jugador previamente rechazado.
+    if jugador.estado == Jugador.Estado.RECHAZADO:
+        jugador.estado = Jugador.Estado.PENDIENTE
+        jugador.save(update_fields=["estado", "updated_at"])
 
     return solicitud
 

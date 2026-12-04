@@ -1,4 +1,18 @@
 {% load static %}
+<style>
+  .menu-avisos-tesoreria {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .menu-avisos-tesoreria__contador {
+    color: #b42318;
+    font-size: .82rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+</style>
 <header class="cabecera-club">
   <div class="wrap identidad-club">
     <a class="marca-club" href="{% url 'inicio' %}">
@@ -6,7 +20,20 @@
       <span><b>Ayllu Basket</b><small>Club deportivo · Arica</small></span>
     </a>
     <div class="cuenta-club">
-      {% if user.get_full_name %}<span>{{ user.get_full_name }}</span>{% endif %}
+      {% if user.get_full_name or roles_encabezado %}
+      <div class="cuenta-club__identidad">
+        <span class="cuenta-club__nombre">
+          {% if user.get_full_name %}{{ user.get_full_name }}{% endif %}
+          {% if roles_encabezado %}
+            <span class="cuenta-club__roles" aria-label="Roles del usuario">
+              {% for rol in roles_encabezado %}
+                <span class="cuenta-club__rol">{{ rol }}</span>
+              {% endfor %}
+            </span>
+          {% endif %}
+        </span>
+      </div>
+      {% endif %}
       <form action="{% url 'logout' %}" method="post">
         {% csrf_token %}<button type="submit">Cerrar sesión</button>
       </form>
@@ -42,9 +69,20 @@
       {% if user.apoderado %}{% include "componentes/enlace_menu.html" with destino="perfil_apoderado" texto="Mis jugadores" %}{% endif %}
       {% if user.jugador or user.apoderado %}
         {% include "componentes/enlace_menu.html" with destino="finanzas:mis_cuotas" texto="Mis cuotas" %}
+        <span class="menu-avisos-tesoreria">
+          {% include "componentes/enlace_menu.html" with destino="finanzas:historial_avisos_cobranza" texto="Avisos" %}
+          {% if avisos_tesoreria_no_leidos %}
+            <span class="menu-avisos-tesoreria__contador" aria-label="{{ avisos_tesoreria_no_leidos }} avisos de Tesorería sin leer">({{ avisos_tesoreria_no_leidos }})</span>
+          {% endif %}
+        </span>
         {% include "componentes/enlace_lesion.html" with plantilla="componentes/enlace_menu.html" %}
       {% endif %}
-      {% if institucional_acceso_tesoreria %}<a href="{% url 'finanzas:tesoreria' %}">Tesorería</a>{% endif %}
+      {% if institucional_acceso_tesoreria %}
+        {% include "componentes/enlace_menu.html" with destino="finanzas:tesoreria" texto="Tesorería" %}
+        {% include "componentes/enlace_menu.html" with destino="finanzas:morosidad_tesoreria" texto="Morosidad" %}
+        {% include "componentes/enlace_menu.html" with destino="finanzas:cobranza_jugador" texto="Cobranza" %}
+        {% include "componentes/enlace_menu.html" with destino="finanzas:listar_becas" texto="Gestionar becas" %}
+      {% endif %}
       {% if institucional_accesos.gestionar_actas %}{% include "componentes/enlace_menu.html" with destino="institucional:actas" texto="Actas" %}{% endif %}
       {% if institucional_accesos.comite %}{% include "componentes/enlace_menu.html" with destino="institucional:sanciones" texto="Disciplina" %}{% endif %}
       {% if institucional_disponible or user.jugador or user.apoderado %}

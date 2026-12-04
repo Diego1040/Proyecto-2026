@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from finanzas.models import Cuota, NotificacionFinanciera
@@ -81,11 +82,17 @@ class Command(BaseCommand):
             periodo.month,
             min(dia_vencimiento, ultimo_dia),
         )
+        hoy = timezone.localdate()
+        limite_fecha_ingreso = date(periodo.year, periodo.month, ultimo_dia)
+        regla_fecha_ingreso = Q(fecha_ingreso__lte=limite_fecha_ingreso)
+        if periodo >= date(hoy.year, hoy.month, 1):
+            regla_fecha_ingreso |= Q(fecha_ingreso__isnull=True)
+
         jugadores = jugadores_con_cobertura_mensual(periodo).filter(
             estado=Jugador.Estado.ACTIVO,
             tiene_beca_en_periodo=False,
             tiene_inactividad_en_periodo=False,
-        ).order_by("pk")
+        ).filter(regla_fecha_ingreso).order_by("pk")
 
         if options.get("simular"):
             total_elegibles = jugadores.count()

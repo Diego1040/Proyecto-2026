@@ -532,20 +532,34 @@ class FiltrosCuotasTesoreriaTests(TestCase):
             procedencia=Jugador.Procedencia.INDEPENDIENTE,
         )
 
+        hoy = timezone.localdate()
+        mes_actual = hoy.replace(day=1)
+        mes_anterior = (mes_actual - timedelta(days=1)).replace(day=1)
+        mes_anterior_2 = (mes_anterior - timedelta(days=1)).replace(day=1)
+
         self.cuota_octubre = self.crear_cuota(
-            date(2026, 10, 1), Cuota.Estado.PAGADA
+            mes_anterior_2,
+            Cuota.Estado.PAGADA,
+            mes_anterior_2.replace(day=28),
         )
         self.cuota_noviembre = self.crear_cuota(
-            date(2026, 11, 1), Cuota.Estado.PENDIENTE
+            mes_anterior,
+            Cuota.Estado.PENDIENTE,
+            hoy - timedelta(days=1),
+        )
+        self.cuota_diciembre = self.crear_cuota(
+            mes_actual,
+            Cuota.Estado.PENDIENTE,
+            hoy + timedelta(days=10),
         )
 
-    def crear_cuota(self, periodo, estado):
+    def crear_cuota(self, periodo, estado, fecha_vencimiento):
         return Cuota.objects.create(
             jugador=self.jugador,
-            concepto="Cuota mensual",
+            concepto="Mensualidad",
             periodo=periodo,
             monto=Decimal("15000"),
-            fecha_vencimiento=periodo.replace(day=28),
+            fecha_vencimiento=fecha_vencimiento,
             estado=estado,
         )
 
@@ -555,23 +569,40 @@ class FiltrosCuotasTesoreriaTests(TestCase):
             for cuota in respuesta.context["pagina"].object_list
         }
 
-    def test_filtra_cuotas_por_estado(self):
-        respuesta = self.client.get(
+    def test_filtra_cuotas_por_estado_calculado(self):
+        pendientes = self.client.get(
             reverse("finanzas:tesoreria"),
             {"estado": "PENDIENTE"},
         )
+        vencidas = self.client.get(
+            reverse("finanzas:tesoreria"),
+            {"estado": "VENCIDA"},
+        )
 
-        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(pendientes.status_code, 200)
         self.assertEqual(
-            self.obtener_ids(respuesta),
+            self.obtener_ids(pendientes),
+            {self.cuota_diciembre.pk},
+        )
+        self.assertEqual(pendientes.context["filtro_estado"], "PENDIENTE")
+
+        self.assertEqual(vencidas.status_code, 200)
+        self.assertEqual(
+            self.obtener_ids(vencidas),
             {self.cuota_noviembre.pk},
         )
-        self.assertEqual(respuesta.context["filtro_estado"], "PENDIENTE")
+        self.assertEqual(vencidas.context["filtro_estado"], "VENCIDA")
+        self.assertContains(vencidas, "Vencida")
+        self.assertEqual(
+            vencidas.context["pagina_jugadores"].paginator.per_page,
+            20,
+        )
 
     def test_combina_busqueda_de_jugador_y_periodo(self):
+        periodo = self.cuota_octubre.periodo.strftime("%Y-%m")
         respuesta = self.client.get(
             reverse("finanzas:tesoreria"),
-            {"buscar": "Tomas", "periodo": "2026-10"},
+            {"buscar": "Tomas", "periodo": periodo},
         )
 
         self.assertEqual(respuesta.status_code, 200)
@@ -579,9 +610,9 @@ class FiltrosCuotasTesoreriaTests(TestCase):
             self.obtener_ids(respuesta),
             {self.cuota_octubre.pk},
         )
-        self.assertEqual(respuesta.context["filtro_periodo"], "2026-10")
+        self.assertEqual(respuesta.context["filtro_periodo"], periodo)
         self.assertIn("buscar=Tomas", respuesta.context["filtros_query"])
-        self.assertIn("periodo=2026-10", respuesta.context["filtros_query"])
+        self.assertIn("periodo=" + periodo, respuesta.context["filtros_query"])
 
     def test_ignora_valores_de_filtro_no_validos(self):
         respuesta = self.client.get(
@@ -592,10 +623,15 @@ class FiltrosCuotasTesoreriaTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(
             self.obtener_ids(respuesta),
-            {self.cuota_octubre.pk, self.cuota_noviembre.pk},
+            {
+                self.cuota_octubre.pk,
+                self.cuota_noviembre.pk,
+                self.cuota_diciembre.pk,
+            },
         )
         self.assertEqual(respuesta.context["filtro_estado"], "")
         self.assertEqual(respuesta.context["filtro_periodo"], "")
+
 
 
 
@@ -774,39 +810,137 @@ class AvisosCobranzaSeleccionTests(TestCase):
 
 class FiltrosMisCuotasTest(TestCase):
     def setUp(self):
-        from usuarios.models import Apoderado, ApoderadoJugador, Jugador
-        from django.contrib.auth import get_user_model
-        self.cuenta = get_user_model().objects.create_user(rut="12345678-5", password="Clave.Prueba2026")
-        apoderado = Apoderado.objects.create(
-            usuario=self.cuenta, rut="12345678-5", nombres="Valentina", apellidos="Morales Díaz",
-            telefono="+56911111111", email="valentina@example.com",
+        self.cuenta = Usuario.objects.create_user(
+            rut="12345678-5",
+            password="Clave.Prueba2026",
         )
+        apoderado = Apoderado.objects.create(
+            usuario=self.cuenta,
+            rut="12345678-5",
+            nombres="Valentina",
+            apellidos="Morales Díaz",
+            telefono="+56911111111",
+            email="valentina@example.com",
+        )
+        hoy = timezone.localdate()
+        mes_actual = hoy.replace(day=1)
+        mes_anterior = (mes_actual - timedelta(days=1)).replace(day=1)
+        mes_anterior_2 = (mes_anterior - timedelta(days=1)).replace(day=1)
+        mes_anterior_3 = (mes_anterior_2 - timedelta(days=1)).replace(day=1)
+
         self.tomas = Jugador.objects.create(
-            rut="23100001-1", nombres="Tomás", apellidos="Morales", fecha_nacimiento=date(2012, 1, 1), rama="VARONES",
+            rut="23100001-1",
+            nombres="Tomás",
+            apellidos="Morales",
+            fecha_nacimiento=date(2012, 1, 1),
+            rama="VARONES",
         )
         self.sofia = Jugador.objects.create(
-            rut="23100002-K", nombres="Sofía", apellidos="Morales", fecha_nacimiento=date(2014, 1, 1), rama="DAMAS",
+            rut="23100002-K",
+            nombres="Sofía",
+            apellidos="Morales",
+            fecha_nacimiento=date(2014, 1, 1),
+            rama="DAMAS",
         )
+
         for jugador in (self.tomas, self.sofia):
-            ApoderadoJugador.objects.create(apoderado=apoderado, jugador=jugador, parentesco="Madre",
-                                            es_principal=True, puede_gestionar=True)
-        Cuota.objects.create(jugador=self.tomas, concepto="Cuota", periodo=date(2026, 10, 1), monto=15000,
-                             fecha_vencimiento=date(2026, 10, 10))
-        Cuota.objects.create(jugador=self.tomas, concepto="Cuota", periodo=date(2026, 11, 1), monto=15000,
-                             fecha_vencimiento=date(2026, 11, 10), estado=Cuota.Estado.PAGADA)
-        Cuota.objects.create(jugador=self.sofia, concepto="Cuota", periodo=date(2026, 11, 1), monto=15000,
-                             fecha_vencimiento=date(2026, 11, 10))
+            ApoderadoJugador.objects.create(
+                apoderado=apoderado,
+                jugador=jugador,
+                parentesco="Madre",
+                es_principal=True,
+                puede_gestionar=True,
+            )
+
+        self.cuota_tomas_vencida_reciente = self.crear_cuota(
+            self.tomas,
+            mes_anterior,
+            hoy - timedelta(days=1),
+        )
+        self.cuota_tomas_vencida_anterior = self.crear_cuota(
+            self.tomas,
+            mes_anterior_2,
+            hoy - timedelta(days=30),
+        )
+        self.cuota_tomas_pagada = self.crear_cuota(
+            self.tomas,
+            mes_anterior_3,
+            hoy - timedelta(days=60),
+            estado=Cuota.Estado.PAGADA,
+        )
+        self.cuota_sofia_pendiente = self.crear_cuota(
+            self.sofia,
+            mes_actual,
+            hoy + timedelta(days=10),
+        )
+
         self.client.force_login(self.cuenta)
         self.url = reverse("finanzas:mis_cuotas")
 
-    def test_filtra_por_jugador_y_estado(self):
-        self.assertEqual(len(self.client.get(self.url).context["cuotas"]), 3)
-        self.assertEqual(len(self.client.get(self.url, {"jugador": self.sofia.pk}).context["cuotas"]), 1)
-        self.assertEqual(len(self.client.get(self.url, {"estado": "PENDIENTE"}).context["cuotas"]), 2)
-        filtradas = self.client.get(self.url, {"jugador": self.tomas.pk, "estado": "PAGADA"}).context["cuotas"]
-        self.assertEqual([c.jugador_id for c in filtradas], [self.tomas.pk])
+    def crear_cuota(self, jugador, periodo, vencimiento, estado=Cuota.Estado.PENDIENTE):
+        return Cuota.objects.create(
+            jugador=jugador,
+            concepto="Mensualidad",
+            periodo=periodo,
+            monto=Decimal("15000"),
+            fecha_vencimiento=vencimiento,
+            estado=estado,
+        )
+
+    def test_filtra_por_jugador_y_estado_calculado(self):
+        self.assertEqual(len(self.client.get(self.url).context["cuotas"]), 4)
+        self.assertEqual(
+            len(self.client.get(self.url, {"jugador": self.sofia.pk}).context["cuotas"]),
+            1,
+        )
+        self.assertEqual(
+            len(self.client.get(self.url, {"estado": "PENDIENTE"}).context["cuotas"]),
+            1,
+        )
+        self.assertEqual(
+            len(self.client.get(self.url, {"estado": "VENCIDA"}).context["cuotas"]),
+            2,
+        )
+        filtradas = self.client.get(
+            self.url,
+            {"jugador": self.tomas.pk, "estado": "PAGADA"},
+        ).context["cuotas"]
+        self.assertEqual([cuota.jugador_id for cuota in filtradas], [self.tomas.pk])
 
     def test_filtros_invalidos_se_ignoran(self):
-        respuesta = self.client.get(self.url, {"jugador": "xyz", "estado": "HACKEADO"})
+        respuesta = self.client.get(
+            self.url,
+            {"jugador": "xyz", "estado": "HACKEADO"},
+        )
         self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(len(respuesta.context["cuotas"]), 3)
+        self.assertEqual(len(respuesta.context["cuotas"]), 4)
+
+    def test_resumen_y_alerta_respetan_morosidad_central(self):
+        respuesta = self.client.get(self.url)
+        self.assertEqual(respuesta.context["deuda_vencida_total"], Decimal("30000"))
+        self.assertEqual(
+            respuesta.context["pendiente_por_vencer_total"],
+            Decimal("15000"),
+        )
+        alertas = respuesta.context["alertas_morosidad"]
+        self.assertEqual(len(alertas), 1)
+        self.assertEqual(alertas[0]["jugador"].pk, self.tomas.pk)
+        self.assertEqual(alertas[0]["meses_impagos"], 2)
+        self.assertContains(respuesta, "no puede ser convocado a partidos")
+
+    def test_cuotas_de_cada_jugador_se_ordenan_vencidas_pendientes_y_pagadas(self):
+        respuesta = self.client.get(self.url)
+        grupo_tomas = next(
+            grupo
+            for grupo in respuesta.context["jugadores_agrupados"]
+            if grupo["jugador"].pk == self.tomas.pk
+        )
+        self.assertEqual(
+            [cuota.estado_visual for cuota in grupo_tomas["cuotas"]],
+            ["VENCIDA", "VENCIDA", Cuota.Estado.PAGADA],
+        )
+        self.assertEqual(
+            respuesta.context["pagina_jugadores"].paginator.per_page,
+            20,
+        )
+

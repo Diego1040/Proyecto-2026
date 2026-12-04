@@ -9,8 +9,9 @@
 <p class="ayuda-formulario">Los campos con asterisco (*) son obligatorios.</p><div class="rejilla-institucional">
 <div><strong>Código del documento</strong><div class="numero-acta">{{ codigo }}</div>{% if not documento %}<small>Referencial. El código definitivo se asigna al guardar.</small>{% endif %}</div>
 <div><strong>Versión</strong><div class="numero-acta">V{{ numero }}</div>{% if documento %}<small>{{ documento.get_tipo_display }}</small>{% endif %}</div>
-{% for campo in form.visible_fields %}<div class="{% if campo.name != 'fecha_documento' and campo.name != 'vigente_desde' %}campo-amplio{% endif %}">
-{% if campo.name == 'conservar_pdf' or campo.name == 'quitar_pdf' %}<label class="opcion-pdf">{{ campo }} {{ campo.label }}</label>{{ campo.errors }}
+{% for campo in form.visible_fields %}<div {% if campo.name == "archivo" %}data-control-pdf="adjuntar"{% elif campo.name == "conservar_pdf" %}data-control-pdf="reutilizar"{% endif %} class="{% if campo.name != 'fecha_documento' and campo.name != 'vigente_desde' %}campo-amplio{% endif %}">
+{% if campo.name == 'accion_pdf' %}<fieldset id="gestion-pdf"><legend>{{ campo.label }}</legend>{{ campo }}{{ campo.errors }}</fieldset>
+{% elif campo.name == 'conservar_pdf' %}<label class="opcion-pdf">{{ campo }} {{ campo.label }}</label>{{ campo.errors }}
 {% if campo.name == 'conservar_pdf' %}<a class="enlace" href="{% url 'institucional:documento_visualizar' vigente.pk %}" target="_blank" rel="noopener">Consultar PDF vigente</a>{% endif %}
 {% else %}{% include "institucional/campo_formulario.html" %}{% endif %}
 {% if campo.name == 'fecha_documento' or campo.name == 'vigente_desde' %}<small class="campo-obligatorio" aria-live="polite" data-error-fecha="{{ campo.name }}"></small>{% endif %}

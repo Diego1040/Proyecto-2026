@@ -24,7 +24,9 @@ class ReincorporacionForm(forms.Form):
 def jugadores_autorizados(usuario):
     if not (usuario.has_perm("usuarios.view_periodoinactividad") or usuario.has_perm("usuarios.change_periodoinactividad")):
         raise PermissionDenied
-    return Jugador.objects.exclude(estado=Jugador.Estado.PENDIENTE)
+    return Jugador.objects.exclude(
+        estado__in=(Jugador.Estado.PENDIENTE, Jugador.Estado.RECHAZADO)
+    )
 
 
 @login_required

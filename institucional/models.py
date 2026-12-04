@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -174,6 +176,10 @@ class Sancion(models.Model):
         RESUELTA = "RESUELTA", "Resuelta"
         ANULADA = "ANULADA", "Anulada"
 
+    clave_envio = models.UUIDField(null=True, blank=True, unique=True, editable=False)
+    decision_anulacion = models.TextField(blank=True)
+    anulada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    anulada_en = models.DateTimeField(null=True, blank=True)
     jugador = models.ForeignKey("usuarios.Jugador", on_delete=models.PROTECT, related_name="+")
     fecha = models.DateField()
     motivo = models.TextField()
@@ -193,13 +199,17 @@ class Sancion(models.Model):
         permissions = [("resolver_sancion", "Puede resolver y anular sanciones")]
         constraints = [
             models.CheckConstraint(condition=models.Q(revision__gte=1), name="inst_sancion_revision_positiva"),
-            models.CheckConstraint(condition=(models.Q(estado="REGISTRADA", resuelta_en__isnull=True, resuelta_por__isnull=True) | (models.Q(estado__in=["RESUELTA", "ANULADA"], resuelta_en__isnull=False, resuelta_por__isnull=False) & ~models.Q(resolucion=""))), name="inst_sancion_cierre_coherente"),
+            models.CheckConstraint(condition=(models.Q(estado="REGISTRADA", resuelta_en__isnull=True, resuelta_por__isnull=True) | (models.Q(estado="ANULADA") & ~models.Q(decision_anulacion="")) | (models.Q(estado="RESUELTA", resuelta_en__isnull=False, resuelta_por__isnull=False) & ~models.Q(resolucion=""))), name="inst_sancion_cierre_coherente"),
         ]
 
     def clean(self):
         super().clean()
-        if self.estado in (self.Estado.RESUELTA, self.Estado.ANULADA) and not self.resolucion.strip():
+        if self.estado == self.Estado.RESUELTA and not self.resolucion.strip():
             raise ValidationError({"resolucion": "La resolución es obligatoria al cerrar un expediente."})
+
+    @property
+    def folio(self):
+        return f"EXP-{self.pk:04d}"
 
     def delete(self, *args, **kwargs):
         raise ValidationError("El expediente se conserva. Registra una anulación justificada.")
@@ -239,8 +249,19 @@ class EventoDisciplinario(models.Model):
 
     @property
     def cambios(self):
-        etiquetas = {"jugador": "Jugador", "fecha": "Fecha", "motivo": "Motivo", "resolucion": "Resolución", "estado": "Estado"}
-        return [{"campo": etiqueta, "antes": self.antes.get(campo, "—"), "despues": self.despues.get(campo, "—")}
+        etiquetas = {"jugador": "Jugador", "fecha": "Fecha", "motivo": "Motivo", "resolucion": "Resolución", "decision_anulacion": "Decisión de anulación", "estado": "Estado"}
+        def mostrar(campo, valor):
+            if campo == "fecha" and isinstance(valor, str):
+                try:
+                    return date.fromisoformat(valor).strftime("%d/%m/%Y")
+                except ValueError:
+                    return valor
+            if campo == "estado":
+                return dict(Sancion.Estado.choices).get(valor, valor)
+            return valor
+
+        return [{"campo": etiqueta, "antes": mostrar(campo, self.antes.get(campo, "—")),
+                 "despues": mostrar(campo, self.despues.get(campo, "—"))}
                 for campo, etiqueta in etiquetas.items()
                 if self.antes.get(campo) != self.despues.get(campo)]
 
