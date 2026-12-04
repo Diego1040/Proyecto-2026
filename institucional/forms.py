@@ -44,7 +44,7 @@ class VersionDocumentoForm(JustificacionVersionMixin, forms.Form):
     vigente_desde = forms.DateField(label="Vigente desde", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     archivo = forms.FileField(label="PDF", required=False, widget=forms.FileInput(attrs={"accept": ".pdf"}), help_text="Opcional en borrador. Obligatorio para publicar. Hasta 5 MiB y 200 páginas.")
     conservar_pdf = forms.BooleanField(required=False, label="Confirmo que el PDF vigente es adecuado para la visibilidad seleccionada")
-    quitar_pdf = forms.BooleanField(required=False, label="Quitar el PDF de este borrador")
+    accion_pdf = forms.ChoiceField(label="Documento PDF", widget=forms.RadioSelect)
 
     def __init__(self, *args, vigente=None, borrador=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -55,15 +55,37 @@ class VersionDocumentoForm(JustificacionVersionMixin, forms.Form):
         self.fields["vigente_desde"].help_text = "Igual o posterior a la emisión. Una fecha futura permite preparar el borrador."
         if not vigente or not vigente.archivo:
             del self.fields["conservar_pdf"]
-        if not borrador or not borrador.archivo:
-            del self.fields["quitar_pdf"]
+        actual = bool(borrador and borrador.archivo)
+        base = "actual" if actual else "sin_pdf"
+        opciones = [(base, "Conservar PDF actual del borrador" if actual else "Continuar sin PDF")]
+        if vigente and vigente.archivo:
+            opciones.append(("reutilizar", "Reutilizar PDF de la versión vigente"))
+        opciones.append(("adjuntar", "Reemplazar PDF" if actual else "Adjuntar PDF"))
+        if actual:
+            opciones.append(("quitar", "Quitar PDF del borrador"))
+        self.fields["accion_pdf"].choices = opciones
+        self.initial["accion_pdf"] = base
+        self.order_fields(["tipo", "titulo", "visibilidad", "fecha_documento", "vigente_desde",
+                           "motivo_cambio", "accion_pdf", "archivo", "conservar_pdf"])
+        # Admite formularios abiertos antes de la actualización.
+        if self.is_bound and "accion_pdf" not in self.data:
+            self.data = self.data.copy()
+            self.data["accion_pdf"] = ("quitar" if self.data.get("quitar_pdf") else
+                                       "reutilizar" if self.data.get("conservar_pdf") else
+                                       "adjuntar" if self.files.get("archivo") else base)
 
     def clean(self):
         datos = super().clean()
+        accion = datos.get("accion_pdf")
+        if (accion == "adjuntar") != bool(datos.get("archivo")) and "archivo" not in self.errors:
+            self.add_error("archivo", "Selecciona un PDF y la opción de adjuntarlo o reemplazarlo.")
+        if (accion == "reutilizar") != bool(datos.get("conservar_pdf")):
+            self.add_error("accion_pdf", "Confirma que el PDF vigente es adecuado para la visibilidad seleccionada.")
+        datos["quitar_pdf"] = accion == "quitar"
         validar_fechas_normativa(datos.get("fecha_documento"), datos.get("vigente_desde"))
         return datos
 
-    motivo_cambio = forms.CharField(label="Justificación de la nueva versión", required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    motivo_cambio = forms.CharField(label="Justificación de la nueva versión", min_length=10, required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
     def clean_archivo(self):
         archivo = self.cleaned_data.get("archivo")
@@ -83,7 +105,7 @@ class DocumentoNuevoForm(VersionDocumentoForm):
 class FiltrosNormativaForm(forms.Form):
     q = forms.CharField(label="Buscar documento", required=False, max_length=200, widget=forms.TextInput(attrs={"placeholder": "Código o título"}))
     tipo = forms.ChoiceField(required=False, choices=[("", "Todos los tipos"), *DocumentoNormativo.Tipo.choices])
-    estado = forms.ChoiceField(required=False, choices=[("", "Todos"), ("BORRADOR", "Borrador"), ("VIGENTE", "Vigente"), ("PENDIENTE", "Actualización pendiente")])
+    estado = forms.ChoiceField(required=False, choices=[("", "Todos"), ("BORRADOR", "Borrador"), ("VIGENTE", "Vigente"), ("PENDIENTE", "Vigente con borrador")])
     visibilidad = forms.ChoiceField(required=False, choices=[("", "Todas"), *VersionDocumentoNormativo.Visibilidad.choices])
 
 

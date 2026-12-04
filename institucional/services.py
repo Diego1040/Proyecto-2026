@@ -169,8 +169,8 @@ def nueva_version_documento(*, usuario, documento_id, datos, archivo=None, conse
         numero = versiones.aggregate(n=Max("numero"))["n"] + 1
         version = VersionDocumentoNormativo(documento_id=documento_id, numero=numero, version=str(numero),
                                             creada_por=usuario, **_datos_normativa(datos, vigente.visibilidad))
-        if not version.motivo_cambio:
-            raise ValidationError({"motivo_cambio": "Justifica la creación de la nueva versión."})
+        if len(version.motivo_cambio.strip()) < 10:
+            raise ValidationError({"motivo_cambio": "Justifica la nueva versión con al menos 10 caracteres."})
         if not archivo and not _cambia_normativa(version, vigente):
             raise ValidationError("Modifica un dato del documento o adjunta otro PDF.")
         if conservar_pdf:
@@ -200,8 +200,8 @@ def editar_documento(*, usuario, version_id, datos=None, archivo=None, quitar_pd
                 if valor != getattr(version, campo):
                     setattr(version, campo, valor)
                     cambios.append(campo)
-        if version.numero > 1 and not version.motivo_cambio.strip():
-            raise ValidationError({"motivo_cambio": "La nueva versión requiere justificación."})
+        if version.numero > 1 and len(version.motivo_cambio.strip()) < 10:
+            raise ValidationError({"motivo_cambio": "La nueva versión requiere una justificación de al menos 10 caracteres."})
         if sum(map(bool, (archivo, quitar_pdf, conservar_pdf))) > 1:
             raise ValidationError("Elige una sola acción para el documento PDF.")
         vigente = _vigente_normativa(version.documento_id)
@@ -245,8 +245,8 @@ def validar_publicacion_normativa(version):
     except ValidationError as error:
         errores.extend(error.messages)
     vigente = _vigente_normativa(version.documento_id)
-    if vigente and not version.motivo_cambio.strip():
-        errores.append("La nueva versión requiere justificación.")
+    if vigente and len(version.motivo_cambio.strip()) < 10:
+        errores.append("La nueva versión requiere una justificación de al menos 10 caracteres.")
     if vigente and not _cambia_normativa(version, vigente) and version.archivo.name == vigente.archivo.name:
         errores.append("Modifica un dato o reemplaza el PDF antes de publicar.")
     if errores:

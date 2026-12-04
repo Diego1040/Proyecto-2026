@@ -2,5 +2,5 @@
 <div><dt>Vigente desde</dt><dd>{{ v.vigente_desde|date:"d/m/Y" }}</dd></div>{% if v.publicado_en %}<div><dt>Publicación</dt><dd>{{ v.publicado_en|date:"d/m/Y H:i" }}</dd></div>{% endif %}</dl>
 {% if gestion and v.motivo_cambio %}<h3>Justificación de la actualización</h3><p class="texto-largo">{{ v.motivo_cambio }}</p>{% endif %}
 <div class="documento-acta"><div><strong>Documento PDF</strong><small>{{ v.archivo_nombre|default:"Sin PDF adjunto" }}</small></div>
-{% if v.archivo %}<div><a class="boton boton-secundario" target="_blank" rel="noopener" href="{% url 'institucional:documento_visualizar' v.pk %}">Visualizar PDF</a>
-<a class="enlace" href="{% url 'institucional:documento_descargar' v.pk %}">Descargar PDF</a></div>{% endif %}</div>
+{% if v.archivo %}<div><a class="boton boton-secundario" target="_blank" rel="noopener" href="{% url 'institucional:documento_visualizar' v.pk %}">{% include "institucional/icono_pdf.html" only %} Visualizar PDF</a>
+<a class="boton boton-secundario" href="{% url 'institucional:documento_descargar' v.pk %}">{% include "institucional/icono_pdf.html" with descargar=True only %} Descargar PDF</a></div>{% endif %}</div>

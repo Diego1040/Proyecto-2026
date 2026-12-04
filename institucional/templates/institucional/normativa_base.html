@@ -1,2 +1,6 @@
 {% extends "institucional/acta_base.html" %}
 {% block titulo %}Reglamentos y normativas — Ayllu Basket{% endblock %}
+{% load static %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'institucional/normativa.css' %}"><script defer src="{% static 'institucional/confirmacion.js' %}"></script>{% endblock %}
+{% block institucional %}<section class="rf-actas rf-normativa">{% block acta %}{% endblock %}</section>
+<dialog data-dialogo-confirmar aria-labelledby="titulo-confirmar"><h2 id="titulo-confirmar"></h2><p></p><form method="dialog"><button value="cancelar" class="boton boton-secundario" autofocus>Cancelar</button> <button value="confirmar" class="boton">Confirmar</button></form></dialog>{% endblock %}

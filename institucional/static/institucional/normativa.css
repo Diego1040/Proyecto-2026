@@ -1,0 +1,24 @@
+.rf-normativa { overflow-wrap: anywhere; }
+.rf-normativa .filtros-acta { display: flex; align-items: end; flex-wrap: wrap; max-width: none; gap: 1rem; }
+.rf-normativa .filtros-acta > div { flex: 1 1 9rem; }
+.rf-normativa .acciones-filtro, .acciones-borrador { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; }
+.acciones-borrador { margin-top: 1rem; }
+.rf-normativa .estado-borrador { background: #e6e6e5; color: #444; }
+.rf-normativa .estado-pendiente { background: #fff1cd; color: #704500; }
+.rf-normativa .ficha-vigente { border-color: #31724c; }
+.rf-normativa .ficha-borrador { border-color: #989898; }
+.rf-normativa .historial-acta summary { display: block; padding: .6rem; }
+.rf-normativa .historial-acta summary::before { content: "›"; display: inline-block; margin-right: .7rem; }
+.rf-normativa .historial-acta details[open] > summary::before, .rf-normativa .historial-acta[open] > summary::before { transform: rotate(90deg); }
+.rf-normativa .historial-acta small { display: block; }
+.rf-normativa [hidden] { display: none; }
+.rf-normativa fieldset { min-width: 0; border: 1px solid var(--linea); padding: .8rem; }
+.rf-normativa input[type=radio] { width: auto; }
+.rf-normativa [aria-invalid=true], .rf-normativa input:user-invalid, .rf-normativa textarea:user-invalid { border: 2px solid #992919; }
+.rf-normativa .errorlist, .rf-normativa [data-error-fecha]:not(:empty) { color: #91291d; background: #fff0ec; padding: .4rem .7rem; }
+[data-dialogo-confirmar] { width: min(28rem,90vw); border: 1px solid var(--linea); border-radius: var(--radio); padding: 1.4rem; color: var(--tinta); }
+[data-dialogo-confirmar]::backdrop { background: #231e1b88; }
+[data-dialogo-confirmar] form { display: flex; gap: .7rem; justify-content: end; margin-top: 1rem; }
+[data-dialogo-confirmar] .destructiva { background: #99291d; color: white; }
+
+.rf-normativa .ficha-pendiente { border-color: #a77621; }
