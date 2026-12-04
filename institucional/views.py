@@ -3,7 +3,8 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import OuterRef, Q, Subquery, Value
+from django.db.models.functions import Replace
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError
 from django.http import FileResponse, Http404
@@ -487,7 +488,34 @@ def acta_descargar(request, version_id):
 @acceso_requerido(permisos.puede_consultar_sanciones)
 @require_GET
 def sanciones(request):
-    return render(request, "institucional/sanciones_lista.html", {"sanciones": Sancion.objects.select_related("jugador")})
+    queryset = Sancion.objects.select_related("jugador")
+    busqueda = request.GET.get("q", "").strip()
+    for termino in busqueda.split():
+        rut_simple = termino.replace(".", "").replace("-", "")
+        queryset = queryset.alias(
+            rut_simple=Replace(Replace("jugador__rut", Value("."), Value("")), Value("-"), Value(""))
+        ).filter(
+            Q(jugador__nombres__icontains=termino)
+            | Q(jugador__apellidos__icontains=termino)
+            | Q(rut_simple__icontains=rut_simple)
+        )
+
+    estado = request.GET.get("estado", "").strip()
+    estados_validos = {valor for valor, _ in Sancion.Estado.choices}
+    if estado in estados_validos:
+        queryset = queryset.filter(estado=estado)
+
+    pagina = Paginator(queryset.order_by("-fecha", "-pk"), 20).get_page(request.GET.get("pagina"))
+    parametros = request.GET.copy()
+    parametros.pop("pagina", None)
+    return render(request, "institucional/sanciones_lista.html", {
+        "sanciones": pagina.object_list,
+        "pagina": pagina,
+        "parametros": parametros.urlencode(),
+        "busqueda": busqueda,
+        "estado_seleccionado": estado if estado in estados_validos else "",
+        "estados": Sancion.Estado.choices,
+    })
 
 
 @acceso_requerido(permisos.puede_consultar_sanciones)
@@ -511,7 +539,7 @@ def sancion_nueva(request):
             messages.success(request, "Expediente registrado en el área del Comité.")
             return redirect("institucional:sancion_detalle", pk=sancion.pk)
     return render(request, "institucional/formulario.html", {
-        "form": form, "titulo": "Registrar sanción", "texto_boton": "Registrar sanción",
+        "form": form, "titulo": "Registrar expediente", "texto_boton": "Registrar expediente",
         "volver_url": reverse("institucional:sanciones"), "volver_texto": "Cancelar y volver a expedientes",
     })
 

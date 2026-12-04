@@ -14,72 +14,608 @@
   .filtros-mis-cuotas .campo { display: grid; gap: 6px; }
   .filtros-mis-cuotas select { width: 100%; min-width: 0; }
   .filtros-mis-cuotas .acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+  .resumen-deuda-mis-cuotas { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:1rem 0; }
+  .resumen-deuda-mis-cuotas strong { display:block; margin-top:5px; font-size:1.35rem; }
+  .alerta-convocatoria { border-left:4px solid #b42318; margin-bottom:1rem; }
+  .lista-jugadores-cuotas { display: grid; gap: 12px; }
+  .grupo-cuotas { padding: 0; overflow: hidden; }
+  .grupo-cuotas__resumen { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; cursor: pointer; list-style: none; }
+  .grupo-cuotas__resumen::-webkit-details-marker { display:none; }
+  .grupo-cuotas__resumen:hover { background: rgba(255,255,255,.035); }
+  .grupo-cuotas__nombre { min-width:0; }
+  .grupo-cuotas__nombre strong { display:block; }
+  .grupo-cuotas__nombre small { display:block; margin-top:4px; color:var(--texto-secundario, #aaa); }
+  .grupo-cuotas__contenido { padding: 0 16px 16px; }
+  .cuota-individual { border-top: 1px solid rgba(255,255,255,.12); padding: 14px 0; }
+  .cuota-individual__cabecera { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .cuota-individual__datos { color:var(--texto-secundario, #aaa); margin:5px 0 10px; }
+  .cuota-individual .historial-pagos { margin-top:10px; }
+  @media (max-width: 600px) {
+    .grupo-cuotas__resumen { align-items:flex-start; }
+  }
+
+
+  /* Controles de detalle: claros, accesibles y adaptables. */
+  .grupo-jugador > summary {
+    display: flex; align-items: center; gap: 14px; min-height: 88px;
+    padding: 17px 20px; cursor: pointer; list-style: none;
+    border-left: 3px solid transparent;
+    transition: background .18s ease, border-color .18s ease;
+  }
+  .grupo-jugador > summary::-webkit-details-marker { display: none; }
+  .grupo-jugador > summary::marker { content: ""; }
+  .grupo-jugador > summary:hover {
+    background: rgba(255,255,255,.045); border-left-color: #e85b2a;
+  }
+  .grupo-jugador > summary:focus-visible {
+    outline: 2px solid #f07845; outline-offset: -3px; border-radius: 8px;
+  }
+  .grupo-jugador__nombre { flex: 1; min-width: 0; display: block; }
+  .grupo-jugador__nombre strong {
+    display: block; color: #fff; font-size: 1rem; line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .grupo-jugador__nombre small {
+    display: block; margin-top: 4px; color: #b8b8b8; line-height: 1.45;
+  }
+  .grupo-jugador__indicadores, .grupo-cuotas__indicadores {
+    display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px;
+  }
+  .grupo-jugador__indicadores span, .grupo-cuotas__indicadores span {
+    display: inline-flex; align-items: center; min-height: 25px; padding: 4px 9px;
+    border: 1px solid rgba(255,255,255,.13); border-radius: 6px;
+    color: #dedede; background: rgba(255,255,255,.045);
+    font-size: .78rem; line-height: 1.25;
+  }
+  .grupo-jugador__indicadores .pendientes, .grupo-cuotas__indicadores .pendientes {
+    border-color: rgba(232,91,42,.35); color: #ffb49a; background: rgba(232,91,42,.12);
+  }
+  .grupo-jugador__toggle, .grupo-cuotas__toggle {
+    display: inline-flex; align-items: center; justify-content: center; gap: 11px;
+    min-width: 158px; min-height: 42px; padding: 9px 13px;
+    border: 1px solid rgba(232,91,42,.65); border-radius: 8px;
+    color: #fff; background: rgba(232,91,42,.16);
+    font-size: .86rem; font-weight: 700; text-align: center; flex-shrink: 0;
+  }
+  .grupo-jugador__toggle .cuando-abierto, .grupo-cuotas__toggle .cuando-abierto { display: none; }
+  .grupo-jugador[open] > summary .grupo-jugador__toggle,
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .grupo-cuotas__toggle {
+    background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.3);
+  }
+  .grupo-jugador[open] > summary .cuando-cerrado,
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .cuando-cerrado { display: none; }
+  .grupo-jugador[open] > summary .cuando-abierto,
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .cuando-abierto { display: inline; }
+  .grupo-jugador__flecha, .grupo-cuotas__flecha {
+    width: 9px; height: 9px; border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg) translateY(-2px); transition: transform .18s ease;
+  }
+  .grupo-jugador[open] > summary .grupo-jugador__flecha,
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .grupo-cuotas__flecha {
+    transform: rotate(225deg) translateY(-1px);
+  }
+  .grupo-jugador__detalle, .grupo-cuotas__contenido {
+    padding: 14px 18px 18px; border-top: 1px solid rgba(255,255,255,.12);
+    background: rgba(255,255,255,.018);
+  }
+  .cuota-detalle, .cuota-individual {
+    margin: 9px 0; padding: 15px; border: 1px solid rgba(255,255,255,.13);
+    border-radius: 10px; background: rgba(255,255,255,.035);
+  }
+  .cuota-detalle:first-child, .cuota-individual:first-child { margin-top: 0; }
+  .cuota-detalle:last-child, .cuota-individual:last-child { margin-bottom: 0; }
+  .cuota-detalle__cabecera, .cuota-individual__cabecera {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+  }
+  .cuota-detalle__cabecera strong, .cuota-individual__cabecera strong { color: #fff; }
+  .cuota-detalle__datos, .cuota-individual__datos {
+    margin: 7px 0 11px; color: #c2c2c2; line-height: 1.5;
+  }
+  .cuota-detalle .btn { margin-top: 2px; }
+  .cuota-detalle .form-pago {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    align-items: end; gap: 12px; margin-top: 13px; padding: 13px;
+    border: 1px solid rgba(232,91,42,.3); border-radius: 9px;
+    background: rgba(0,0,0,.16);
+  }
+  .cuota-detalle .form-pago .campo { display: grid; gap: 6px; }
+  .cuota-detalle .form-pago .btn { justify-self: start; }
+  .cuota-detalle .detalle-movimientos {
+    margin-top: 12px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,.1);
+  }
+  .cuota-detalle .detalle-movimientos summary {
+    display: inline-flex; align-items: center; min-height: 36px;
+    color: #ffc0a8; cursor: pointer; font-weight: 600;
+  }
+  .cuota-detalle .detalle-movimientos summary:focus-visible {
+    outline: 2px solid #f07845; outline-offset: 3px; border-radius: 4px;
+  }
+  .cuota-individual .historial-pagos { margin-top: 12px; }
+  .cuota-individual .pago {
+    margin-top: 9px; padding: 12px; border: 1px solid rgba(255,255,255,.1);
+    border-radius: 8px; background: rgba(0,0,0,.12);
+  }
+  @media (max-width: 640px) {
+    .grupo-jugador > summary, .grupo-cuotas__resumen {
+      align-items: flex-start; padding: 14px 12px; gap: 10px;
+    }
+    .grupo-jugador__toggle, .grupo-cuotas__toggle {
+      min-width: 0; min-height: 40px; padding: 8px 9px; font-size: .78rem; gap: 8px;
+    }
+    .grupo-jugador__indicadores span, .grupo-cuotas__indicadores span { font-size: .73rem; }
+    .grupo-jugador__detalle, .grupo-cuotas__contenido { padding: 10px; }
+    .cuota-detalle, .cuota-individual { padding: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .grupo-jugador > summary, .grupo-cuotas__resumen,
+    .grupo-jugador__flecha, .grupo-cuotas__flecha { transition: none; }
+  }
+
+
+
+  /* AJUSTE DE CONTRASTE PARA EL TEMA CLARO DEL SITIO */
+  .grupo-jugador,
+  .grupo-cuotas,
+  .grupo-jugador__detalle,
+  .grupo-cuotas__contenido {
+    color: #252525;
+  }
+
+  .grupo-jugador > summary,
+  .grupo-cuotas__resumen {
+    color: #252525;
+    background: #ffffff;
+  }
+
+  .grupo-jugador > summary:hover,
+  .grupo-cuotas__resumen:hover {
+    background: #f6f6f6;
+    border-left-color: #bd431b;
+  }
+
+  .grupo-jugador > summary:focus-visible,
+  .grupo-cuotas__resumen:focus-visible {
+    outline-color: #a93614;
+  }
+
+  .grupo-jugador__nombre strong,
+  .grupo-cuotas__nombre strong,
+  .cuota-detalle__cabecera strong,
+  .cuota-individual__cabecera strong {
+    color: #222222;
+  }
+
+  .grupo-jugador__nombre small,
+  .grupo-cuotas__nombre small,
+  .cuota-detalle__datos,
+  .cuota-individual__datos {
+    color: #5f6368;
+  }
+
+  .grupo-jugador__indicadores span,
+  .grupo-cuotas__indicadores span {
+    color: #454545;
+    background: #f4f4f4;
+    border-color: #d7d7d7;
+  }
+
+  .grupo-jugador__indicadores .pendientes,
+  .grupo-cuotas__indicadores .pendientes {
+    color: #842f16;
+    background: #fff0e9;
+    border-color: #e8b49f;
+  }
+
+  .grupo-jugador__toggle,
+  .grupo-cuotas__toggle {
+    color: #ffffff;
+    background: #b9431c;
+    border-color: #a83b18;
+  }
+
+  .grupo-jugador > summary:hover .grupo-jugador__toggle,
+  .grupo-cuotas__resumen:hover .grupo-cuotas__toggle {
+    background: #a83b18;
+  }
+
+  .grupo-jugador[open] > summary .grupo-jugador__toggle,
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .grupo-cuotas__toggle {
+    color: #292929;
+    background: #eeeeee;
+    border-color: #c7c7c7;
+  }
+
+  .grupo-jugador__detalle,
+  .grupo-cuotas__contenido {
+    color: #292929;
+    background: #f7f7f7;
+    border-top-color: #d9d9d9;
+  }
+
+  .cuota-detalle,
+  .cuota-individual {
+    color: #292929;
+    background: #ffffff;
+    border-color: #d8d8d8;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .045);
+  }
+
+  .cuota-detalle .detalle-movimientos {
+    border-top-color: #e1e1e1;
+  }
+
+  .cuota-detalle .detalle-movimientos summary {
+    color: #a83b18;
+  }
+
+  .cuota-detalle .detalle-movimientos summary:focus-visible {
+    outline-color: #a93614;
+  }
+
+  .cuota-individual .pago {
+    color: #292929;
+    background: #f8f8f8;
+    border-color: #e0e0e0;
+  }
+
+  .grupo-jugador__flecha,
+  .grupo-cuotas__flecha {
+    border-color: currentColor;
+  }
+
+  @media (prefers-contrast: more) {
+    .grupo-jugador__toggle,
+    .grupo-cuotas__toggle {
+      border-width: 2px;
+    }
+    .cuota-detalle,
+    .cuota-individual {
+      border-width: 2px;
+    }
+  }
+
+
+  /* DISENO COMPACTO AVISOS Y MONOGRAMAS DE ALUMNOS */
+
+  /* Avisos de Tesorería: presentación compacta y adaptable. */
+  .avisos-resumen {
+    margin: .65rem 0 1rem;
+    padding: .85rem 1rem;
+    border: 1px solid #e5e8ed;
+    border-radius: 13px;
+    background: #fff;
+    box-shadow: 0 2px 9px rgba(25, 35, 50, .045);
+  }
+  .avisos-resumen__encabezado {
+    align-items: center;
+    gap: .55rem .9rem;
+    margin-bottom: .25rem;
+  }
+  .avisos-resumen__encabezado h2 {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.3;
+  }
+  .avisos-resumen__encabezado .sub {
+    margin: .12rem 0 0;
+    color: #667085;
+    font-size: .77rem;
+    line-height: 1.35;
+  }
+  .avisos-resumen__lista {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+    gap: .5rem;
+    margin: .55rem 0 .35rem;
+  }
+  .avisos-resumen .aviso-compacto {
+    min-width: 0;
+    padding: .58rem .7rem;
+    border: 1px solid #e8ebef;
+    border-radius: 10px;
+    background: #fafbfc;
+  }
+  .avisos-resumen .aviso-compacto__cabecera {
+    align-items: center;
+    gap: .45rem .65rem;
+  }
+  .avisos-resumen .aviso-compacto__cabecera > div {
+    min-width: 0;
+  }
+  .avisos-resumen .aviso-compacto__cabecera small {
+    color: #687385;
+    font-size: .72rem;
+    line-height: 1.25;
+  }
+  .avisos-resumen .aviso-compacto h3 {
+    margin: .12rem 0 0;
+    color: #242b35;
+    font-size: .88rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .avisos-resumen .aviso-compacto p {
+    margin: .22rem 0;
+    color: #4b5563;
+    font-size: .78rem;
+    line-height: 1.35;
+  }
+  .avisos-resumen .aviso-compacto p.sub {
+    color: #697586;
+    font-size: .74rem;
+  }
+  .avisos-resumen .aviso-compacto form {
+    margin-top: .3rem;
+  }
+  .avisos-resumen .aviso-compacto .btn,
+  .avisos-resumen__acciones .btn {
+    min-height: 32px;
+    padding: .35rem .65rem;
+    border-radius: 8px;
+    font-size: .76rem;
+    line-height: 1.2;
+  }
+  .avisos-resumen__acciones {
+    margin-top: .4rem;
+  }
+  @media (max-width: 600px) {
+    .avisos-resumen {
+      padding: .7rem .75rem;
+    }
+    .avisos-resumen__lista {
+      grid-template-columns: minmax(0, 1fr);
+      gap: .4rem;
+    }
+    .avisos-resumen .aviso-compacto {
+      padding: .55rem .6rem;
+    }
+  }
+
+
+  /* DISEÑO REFINADO DE FILAS DE ALUMNOS - AYLLU BASKET */
+  .grupo-cuotas {
+    overflow: hidden;
+    border: 1px solid #e3e7ec;
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 2px 7px rgba(22, 34, 51, .045);
+    transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+  }
+
+  .grupo-cuotas:hover {
+    border-color: #dfb7a7;
+    box-shadow: 0 5px 15px rgba(22, 34, 51, .075);
+    transform: translateY(-1px);
+  }
+
+  .grupo-cuotas details {
+    border-radius: inherit;
+    overflow: hidden;
+  }
+
+  .grupo-cuotas__resumen {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 15px;
+    min-height: 92px;
+    padding: 16px 19px;
+    color: #252b33;
+    background: #ffffff;
+    cursor: pointer;
+    list-style: none;
+    transition: background .18s ease;
+  }
+
+  .grupo-cuotas__resumen::-webkit-details-marker { display: none; }
+  .grupo-cuotas__resumen::marker { content: ""; }
+  .grupo-cuotas__resumen:hover { background: #fffdfa; }
+  .grupo-cuotas__resumen:focus-visible {
+    outline: 2px solid #b9431c;
+    outline-offset: -3px;
+    border-radius: 10px;
+  }
+
+  .grupo-cuotas .ini {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    border: 1px solid #efc7b7;
+    border-radius: 13px;
+    color: #a83b18;
+    background: linear-gradient(145deg, #fff4ee 0%, #ffe5da 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2px 5px rgba(169, 58, 21, .07);
+    font-size: .9rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+    line-height: 1;
+  }
+
+  .grupo-cuotas__nombre {
+    display: block;
+    min-width: 0;
+  }
+
+  .grupo-cuotas__nombre strong {
+    display: block;
+    color: #202833;
+    font-size: 1.02rem;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: .005em;
+    overflow-wrap: anywhere;
+  }
+
+  .grupo-cuotas__indicadores {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .grupo-cuotas__indicadores > span {
+    display: inline-flex;
+    align-items: center;
+    min-height: 25px;
+    padding: 4px 9px;
+    border: 1px solid #e1e6ec;
+    border-radius: 7px;
+    color: #526071;
+    background: #f8fafc;
+    font-size: .73rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .grupo-cuotas__indicadores > span.pendientes {
+    border-color: #f2c6ae;
+    color: #9a431f;
+    background: #fff4ed;
+  }
+
+  .grupo-cuotas__toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-width: 150px;
+    min-height: 42px;
+    margin-left: 8px;
+    padding: 9px 13px;
+    border: 1px solid #a83b18;
+    border-radius: 9px;
+    color: #ffffff;
+    background: #b9431c;
+    box-shadow: 0 2px 5px rgba(169, 58, 21, .16);
+    font-size: .8rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    white-space: nowrap;
+    transition: background .18s ease, box-shadow .18s ease, color .18s ease;
+  }
+
+  .grupo-cuotas__resumen:hover .grupo-cuotas__toggle {
+    background: #a83b18;
+    box-shadow: 0 3px 8px rgba(169, 58, 21, .2);
+  }
+
+  .grupo-cuotas__toggle .cuando-abierto { display: none; }
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen {
+    background: #fffaf7;
+    border-bottom: 1px solid #f0ded6;
+  }
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .cuando-cerrado { display: none; }
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .cuando-abierto { display: inline; }
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .grupo-cuotas__toggle {
+    color: #475467;
+    background: #f1f3f5;
+    border-color: #d8dde3;
+    box-shadow: none;
+  }
+
+  .grupo-cuotas__flecha {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    flex: 0 0 8px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg) translateY(-2px);
+    transition: transform .18s ease;
+  }
+  .grupo-cuotas details[open] > .grupo-cuotas__resumen .grupo-cuotas__flecha {
+    transform: rotate(225deg) translateY(-1px);
+  }
+
+  .grupo-cuotas__contenido {
+    padding: 15px 18px 18px;
+    border-top: 0;
+    background: #fafbfc;
+  }
+
+  @media (max-width: 680px) {
+    .grupo-cuotas__resumen {
+      grid-template-columns: 42px minmax(0, 1fr);
+      gap: 10px 12px;
+      min-height: 0;
+      padding: 14px;
+    }
+    .grupo-cuotas .ini {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      font-size: .84rem;
+    }
+    .grupo-cuotas__nombre strong { font-size: .96rem; }
+    .grupo-cuotas__indicadores { gap: 5px; margin-top: 7px; }
+    .grupo-cuotas__indicadores > span {
+      min-height: 23px;
+      padding: 3px 7px;
+      font-size: .69rem;
+      white-space: normal;
+    }
+    .grupo-cuotas__toggle {
+      grid-column: 1 / -1;
+      width: 100%;
+      min-width: 0;
+      min-height: 39px;
+      margin: 2px 0 0;
+    }
+    .grupo-cuotas__contenido { padding: 12px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .grupo-cuotas,
+    .grupo-cuotas__resumen,
+    .grupo-cuotas__toggle,
+    .grupo-cuotas__flecha { transition: none; }
+  }
+
 </style>
 <main class="wrap pagina-operativa">
   <header class="cabecera">
     <p class="etiqueta-seccion">Estado de cuenta</p>
     <h1>Mis cuotas</h1>
-    <p class="sub">Consulta vencimientos, pagos y comprobantes por jugador.</p>
+    <p class="sub">Consulta las mensualidades de cada jugador, sus vencimientos y comprobantes.</p>
   </header>
 
-  {% if avisos_cobranza_total %}
-    <section class="tarjeta pad avisos-resumen" aria-labelledby="titulo-avisos-cobranza">
-      <div class="avisos-resumen__encabezado">
-        <div>
-          <h2 id="titulo-avisos-cobranza">Avisos de Tesorería</h2>
-          <p class="sub">Los dos avisos más recientes dirigidos a esta cuenta.</p>
-        </div>
-        <span class="pill {% if avisos_cobranza_no_leidos %}esp{% else %}ok{% endif %}">
-          {{ avisos_cobranza_no_leidos }} sin leer
-        </span>
-      </div>
+  <section class="resumen-deuda-mis-cuotas" aria-label="Resumen de deuda">
+    <article class="tarjeta pad">
+      <span>Deuda vencida</span>
+      <strong>${{ deuda_vencida_total|floatformat:"0g" }}</strong>
+    </article>
+    <article class="tarjeta pad">
+      <span>Pendiente por vencer</span>
+      <strong>${{ pendiente_por_vencer_total|floatformat:"0g" }}</strong>
+    </article>
+  </section>
 
-      <div class="avisos-resumen__lista">
-        {% for aviso in avisos_cobranza %}
-          <article class="aviso-compacto">
-            <div class="aviso-compacto__cabecera">
-              <div>
-                <small>{{ aviso.fecha_aviso|date:"d/m/Y" }}</small>
-                <h3>{{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</h3>
-              </div>
-              {% if aviso.fecha_lectura %}<span class="pill ok">Leído</span>{% else %}<span class="pill esp">Nuevo</span>{% endif %}
-            </div>
-            <p><strong>Medio:</strong> {{ aviso.medio }}</p>
-            {% if aviso.detalle %}<p>{{ aviso.detalle }}</p>{% endif %}
-            {% with pendientes=aviso.jugador.cuotas_pendientes_aviso %}
-              {% if pendientes %}
-                <p class="sub">Cuotas pendientes actualmente: {{ pendientes|length }}.</p>
-              {% else %}
-                <p class="sub">Aviso histórico: actualmente no hay cuotas pendientes para este jugador.</p>
-              {% endif %}
-            {% endwith %}
-            {% if not aviso.fecha_lectura %}
-              <form method="post" action="{% url 'finanzas:marcar_aviso_cobranza_leido' aviso.id %}">
-                {% csrf_token %}<button class="btn gris" type="submit">Marcar como leído</button>
-              </form>
-            {% else %}
-              <p class="sub">Leído el {{ aviso.fecha_lectura|date:"d/m/Y H:i" }}</p>
-            {% endif %}
-          </article>
-        {% endfor %}
-      </div>
-
-      <div class="avisos-resumen__acciones">
-        <a class="btn gris" href="{% url 'finanzas:historial_avisos_cobranza' %}">Ver historial completo ({{ avisos_cobranza_total }})</a>
-      </div>
+  {% if alertas_morosidad %}
+    <section class="tarjeta pad alerta-convocatoria" aria-labelledby="titulo-alerta-morosidad">
+      <h2 id="titulo-alerta-morosidad">Restricción de convocatoria</h2>
+      {% for alerta in alertas_morosidad %}
+        <p><strong>{{ alerta.jugador.nombres }} {{ alerta.jugador.apellidos }} tiene {{ alerta.meses_impagos }} cuotas vencidas</strong>: no puede ser convocado a partidos.</p>
+      {% endfor %}
     </section>
   {% endif %}
 
   <form method="get" class="tarjeta pad filtros-mis-cuotas">
     {% if jugadores_cuotas|length > 1 %}
-    <label class="campo">Jugador
-      <select name="jugador">
-        <option value="">Todos</option>
-        {% for jugador in jugadores_cuotas %}
-          <option value="{{ jugador.pk }}" {% if filtro_jugador == jugador.pk|stringformat:"d" %}selected{% endif %}>{{ jugador.nombres }} {{ jugador.apellidos }}</option>
-        {% endfor %}
-      </select>
-    </label>
+      <label class="campo">Jugador
+        <select name="jugador">
+          <option value="">Todos</option>
+          {% for jugador in jugadores_cuotas %}
+            <option value="{{ jugador.pk }}" {% if filtro_jugador == jugador.pk|stringformat:"d" %}selected{% endif %}>{{ jugador.nombres }} {{ jugador.apellidos }}</option>
+          {% endfor %}
+        </select>
+      </label>
     {% endif %}
     <label class="campo">Estado
       <select name="estado">
@@ -95,45 +631,100 @@
     </div>
   </form>
 
-  <div class="lista-cuotas">
-    {% for cuota in cuotas %}
-      <article class="cuota tarjeta pad">
-        <div class="cab-cuota">
-          <div><small>{{ cuota.periodo|date:"F Y" }}</small><h2>{{ cuota.jugador.nombres }} {{ cuota.jugador.apellidos }}</h2></div>
-          <span class="pill {% if cuota.estado == 'PENDIENTE' %}esp{% elif cuota.estado == 'PAGADA' %}ok{% endif %}">{{ cuota.get_estado_display }}</span>
-        </div>
-        <p class="monto">${{ cuota.monto|floatformat:0 }}</p>
-        <p>{{ cuota.concepto }} · Vencimiento {{ cuota.fecha_vencimiento|date:"d/m/Y" }}</p>
-        <div class="historial-pagos">
-          <h3>Historial de pagos</h3>
-          {% for pago in cuota.pagos_confirmados %}
-            <div class="pago">
-              <dl class="datos-perfil">
-                <dt>Fecha del pago</dt><dd>{% if pago.fecha_transaccion %}{{ pago.fecha_transaccion|date:"d/m/Y H:i" }}{% else %}{{ pago.creado_en|date:"d/m/Y H:i" }}{% endif %}</dd>
-                <dt>Monto pagado</dt><dd>${{ pago.monto|floatformat:0 }}</dd>
-                <dt>Medio de pago</dt><dd>{{ pago.get_medio_pago_display }}</dd>
-                {% if pago.referencia %}<dt>Referencia del comprobante</dt><dd>{{ pago.referencia }}</dd>{% endif %}
-                {% if pago.detalle_tarjeta %}<dt>Tipo de pago</dt><dd>{{ pago.detalle_tarjeta }}</dd>{% endif %}
-                {% if pago.codigo_autorizacion %}<dt>Código de autorización</dt><dd>{{ pago.codigo_autorizacion }}</dd>{% endif %}
-              </dl>
-              <a class="btn gris" href="{% url 'finanzas:comprobante_pago' pago.id %}">Ver comprobante</a>
-            </div>
-          {% empty %}<p class="sub">No hay pagos confirmados registrados para este período.</p>{% endfor %}
-        </div>
-        {% if cuota.estado == "PENDIENTE" %}
-          {% if cuota.pago_en_curso %}
-            <p>Existe un intento de pago en curso. Puedes continuar con esa misma operación.</p>
-            <form method="post" action="{% url 'finanzas:reanudar_pago' cuota.id %}">
-              {% csrf_token %}<button class="btn" type="submit">Reanudar pago</button>
-            </form>
-          {% else %}
-            <form method="post" action="{% url 'finanzas:iniciar_pago' cuota.id %}">
-              {% csrf_token %}<button class="btn" type="submit">Pagar con Webpay</button>
-            </form>
-          {% endif %}
-        {% endif %}
+  <div class="lista-jugadores-cuotas">
+    {% for grupo in pagina_jugadores %}
+      <article class="grupo-cuotas tarjeta">
+        <details>
+          <summary class="grupo-cuotas__resumen">
+            <span class="ini" aria-hidden="true">{{ grupo.jugador.nombres|first }}{{ grupo.jugador.apellidos|first }}</span>
+            <span class="grupo-cuotas__nombre">
+              <strong>{{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}</strong>
+              <span class="grupo-cuotas__indicadores">
+                <span>{{ grupo.cuotas|length }} cuotas registradas</span>
+                <span>{{ grupo.cuotas_vencidas|length }} vencidas</span>
+                <span>{{ grupo.cuotas_por_vencer|length }} por vencer</span>
+                <span>Total sin pagar: ${{ grupo.total_pendiente|floatformat:"0g" }}</span>
+              </span>
+            </span>
+            <span class="grupo-cuotas__toggle">
+              <span class="cuando-cerrado">Ver cuotas y pagos</span>
+              <span class="cuando-abierto">Ocultar cuotas</span>
+              <span class="grupo-cuotas__flecha" aria-hidden="true"></span>
+            </span>
+          </summary>
+
+          <div class="grupo-cuotas__contenido">
+            {% for cuota in grupo.cuotas %}
+              <article class="cuota-individual">
+                <div class="cuota-individual__cabecera">
+                  <strong>Mensualidad · {{ cuota.periodo|date:"F Y" }}</strong>
+                  {% if cuota.estado_visual == "VENCIDA" %}
+                    <span class="pill no">Vencida</span>
+                  {% elif cuota.estado == "PENDIENTE" %}
+                    <span class="pill esp">Pendiente</span>
+                  {% elif cuota.estado == "PAGADA" %}
+                    <span class="pill ok">Pagada</span>
+                  {% else %}
+                    <span class="pill gris">Anulada</span>
+                  {% endif %}
+                </div>
+                <p class="cuota-individual__datos">
+                  ${{ cuota.monto|floatformat:"0g" }} · Vencimiento {{ cuota.fecha_vencimiento|date:"d/m/Y" }}
+                </p>
+
+                {% if cuota.pagos_confirmados %}
+                  <div class="historial-pagos">
+                    <h3>Detalle del pago</h3>
+                    {% for pago in cuota.pagos_confirmados %}
+                      <div class="pago">
+                        <dl class="datos-perfil">
+                          <dt>Fecha del pago</dt><dd>{% if pago.fecha_transaccion %}{{ pago.fecha_transaccion|date:"d/m/Y H:i" }}{% else %}{{ pago.creado_en|date:"d/m/Y H:i" }}{% endif %}</dd>
+                          <dt>Monto pagado</dt><dd>${{ pago.monto|floatformat:"0g" }}</dd>
+                          <dt>Medio de pago</dt><dd>{{ pago.get_medio_pago_display }}</dd>
+                          {% if pago.referencia %}<dt>Referencia del comprobante</dt><dd>{{ pago.referencia }}</dd>{% endif %}
+                          {% if pago.detalle_tarjeta %}<dt>Tipo de pago</dt><dd>{{ pago.detalle_tarjeta }}</dd>{% endif %}
+                          {% if pago.codigo_autorizacion %}<dt>Código de autorización</dt><dd>{{ pago.codigo_autorizacion }}</dd>{% endif %}
+                        </dl>
+                        <a class="btn gris" href="{% url 'finanzas:comprobante_pago' pago.id %}">Ver comprobante</a>
+                      </div>
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <p class="sub">No hay pagos confirmados registrados para este período.</p>
+                {% endif %}
+
+                {% if cuota.estado == "PENDIENTE" %}
+                  {% if cuota.pago_en_curso %}
+                    <p>Existe un intento de pago en curso. Puedes continuar con esa misma operación.</p>
+                    <form method="post" action="{% url 'finanzas:reanudar_pago' cuota.id %}">
+                      {% csrf_token %}<button class="btn" type="submit">Reanudar pago</button>
+                    </form>
+                  {% else %}
+                    <form method="post" action="{% url 'finanzas:iniciar_pago' cuota.id %}">
+                      {% csrf_token %}<button class="btn" type="submit">Pagar con Webpay</button>
+                    </form>
+                  {% endif %}
+                {% endif %}
+              </article>
+            {% endfor %}
+          </div>
+        </details>
       </article>
-    {% empty %}<p class="tarjeta vacio">{% if hay_filtros %}No hay cuotas con esos filtros.{% else %}No tienes cuotas registradas.{% endif %}</p>{% endfor %}
+    {% empty %}
+      <p class="tarjeta vacio">{% if hay_filtros %}No hay cuotas con esos filtros.{% else %}No tienes cuotas registradas.{% endif %}</p>
+    {% endfor %}
   </div>
+
+  {% if pagina_jugadores.has_other_pages %}
+    <nav class="acc" style="margin-top:16px" aria-label="Paginación de Mis cuotas">
+      {% if pagina_jugadores.has_previous %}
+        <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ pagina_jugadores.previous_page_number }}">Anterior</a>
+      {% endif %}
+      <span>Página {{ pagina_jugadores.number }} de {{ pagina_jugadores.paginator.num_pages }}</span>
+      {% if pagina_jugadores.has_next %}
+        <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ pagina_jugadores.next_page_number }}">Siguiente</a>
+      {% endif %}
+    </nav>
+  {% endif %}
 </main>
 {% endblock %}

@@ -21,6 +21,7 @@ class CongelacionCuotasTests(TestCase):
             fecha_nacimiento=date(2012, 3, 15),
             rama=Jugador.Rama.VARONES,
             estado=Jugador.Estado.ACTIVO,
+            fecha_ingreso=date(2014, 1, 1),
         )
 
     def test_acceso_a_recesos_y_desactivacion_de_cuenta(self):

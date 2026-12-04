@@ -63,7 +63,15 @@ class SeguimientoCobranzaTests(TestCase):
         for mes in [1, 2]:
             Cuota.objects.create(jugador=self.jugador, periodo=date(2025, mes, 1), monto=15000,
                                  fecha_vencimiento=date(2025, mes, 15))
-        self.assertContains(self.client.get(self.panel), f'href="{self.url}"')
+        alertas = self.client.get(reverse("finanzas:morosidad_tesoreria"))
+        # El nombre y apellido aparecen como nodos de texto separados en el HTML.
+        self.assertContains(alertas, "Mario")
+        self.assertContains(alertas, "Ejemplo")
+        self.assertNotContains(alertas, "Avisos de cobranza")
+        self.assertNotContains(alertas, "Seguimiento de cobranza")
+        selector_cobranza = self.client.get(reverse("finanzas:cobranza_jugador"))
+        self.assertContains(selector_cobranza, "Seguimiento de cobranza")
+        self.assertContains(selector_cobranza, f'<option value="{self.jugador.pk}">')
         inicial = self.client.get(self.url)
         self.assertContains(inicial, "Aún no hay avisos")
         self.datos["clave_registro"] = inicial.context["form"]["clave_registro"].value()
@@ -76,17 +84,36 @@ class SeguimientoCobranzaTests(TestCase):
         cliente_apoderada = Client()
         cliente_apoderada.force_login(self.admin)
         pagina_apoderada = cliente_apoderada.get(reverse("finanzas:mis_cuotas"))
-        self.assertContains(pagina_apoderada, "Avisos de Tesorería")
-        self.assertContains(pagina_apoderada, "Mario Ejemplo")
+        self.assertContains(pagina_apoderada, "Avisos")
+        self.assertContains(pagina_apoderada, "(1)")
+        # Mario puede aparecer legítimamente en la alerta de morosidad de Mis cuotas.
+        # El nombre puede aparecer en el aria-label del contador global del menú.
+        # Comprobar que desapareció el bloque de avisos de la plantilla, no ese contador.
+        self.assertNotContains(pagina_apoderada, 'id="titulo-avisos-cobranza"')
+        self.assertNotContains(pagina_apoderada, self.datos["detalle"])
+        historial_apoderada = cliente_apoderada.get(
+            reverse("finanzas:historial_avisos_cobranza")
+        )
+        self.assertContains(historial_apoderada, "Mario Ejemplo")
         self.assertEqual(Cuota.objects.filter(estado=Cuota.Estado.PENDIENTE).count(), 2)
         self.assertFalse(Pago.objects.exists())
 
         # La alerta desaparece al regularizar. El acceso desde el selector debe seguir disponible.
         Cuota.objects.update(estado=Cuota.Estado.PAGADA)
-        panel = self.client.get(self.panel)
+        panel = self.client.get(reverse("finanzas:morosidad_tesoreria"))
         self.assertContains(panel, "No hay jugadores en morosidad crítica")
-        self.assertContains(panel, f'action="{reverse("finanzas:cobranza_jugador")}"')
-        self.assertContains(panel, f'<option value="{self.jugador.pk}">')
+        # El selector de seguimiento ahora vive en la opción Cobranza del menú,
+        # no dentro de la página de alertas de Morosidad.
+        self.assertNotContains(panel, "Seguimiento de cobranza")
+        selector_despues = self.client.get(reverse("finanzas:cobranza_jugador"))
+        self.assertContains(
+            selector_despues,
+            f'action="{reverse("finanzas:cobranza_jugador")}"',
+        )
+        self.assertContains(
+            selector_despues,
+            f'<option value="{self.jugador.pk}">',
+        )
         otra_sesion = Client()
         otra_sesion.force_login(self.tesorera)
         historial = otra_sesion.get(self.url)
@@ -111,13 +138,16 @@ class SeguimientoCobranzaTests(TestCase):
 
         cliente_adulto = Client()
         cliente_adulto.force_login(self.otro_usuario)
-        respuesta = cliente_adulto.get(reverse("finanzas:mis_cuotas"))
-        self.assertContains(respuesta, "Avisos de Tesorería")
+        respuesta = cliente_adulto.get(
+            reverse("finanzas:historial_avisos_cobranza")
+        )
         self.assertContains(respuesta, "Ema Ejemplo")
 
         cliente_apoderada = Client()
         cliente_apoderada.force_login(self.admin)
-        respuesta_apoderada = cliente_apoderada.get(reverse("finanzas:mis_cuotas"))
+        respuesta_apoderada = cliente_apoderada.get(
+            reverse("finanzas:historial_avisos_cobranza")
+        )
         self.assertNotContains(respuesta_apoderada, "Ema Ejemplo")
 
     def test_destinatario_puede_marcar_aviso_como_leido_y_terceros_no(self):
@@ -138,14 +168,46 @@ class SeguimientoCobranzaTests(TestCase):
         self.assertRedirects(cliente_apoderada.post(url_leido), reverse("finanzas:mis_cuotas"))
         aviso.refresh_from_db()
         self.assertIsNotNone(aviso.fecha_lectura)
+        contador_actualizado = cliente_apoderada.get(
+            reverse("finanzas:mis_cuotas")
+        )
+        self.assertEqual(
+            contador_actualizado.context["avisos_tesoreria_no_leidos"],
+            0,
+        )
 
         # Tesorería no puede marcar como leído un aviso dirigido a otra cuenta.
         self.assertEqual(self.client.post(url_leido).status_code, 404)
 
-    def test_mis_cuotas_muestra_dos_avisos_y_historial_pagina_de_diez(self):
-        for indice in range(12):
+    def test_avisos_separados_de_mis_cuotas_contador_e_historial_agrupado_por_alumno(self):
+        # 11 alumnos distintos; el primero tendrá dos avisos y debe aparecer una sola vez.
+        jugadores = [self.jugador]
+        def rut_con_digito_verificador(numero):
+            # Algoritmo módulo 11 usado por los RUT chilenos.
+            factores = (2, 3, 4, 5, 6, 7)
+            suma = sum(
+                int(digito) * factores[posicion % len(factores)]
+                for posicion, digito in enumerate(reversed(str(numero)))
+            )
+            resto = 11 - (suma % 11)
+            digito = "0" if resto == 11 else "K" if resto == 10 else str(resto)
+            return f"{numero}-{digito}"
+
+        for indice in range(10):
+            jugadores.append(
+                Jugador.objects.create(
+                    rut=rut_con_digito_verificador(44000000 + indice),
+                    nombres=f"Alumno{indice}",
+                    apellidos="Grupo",
+                    fecha_nacimiento=date(2010, 1, 1),
+                    rama="VARONES",
+                    estado="ACTIVO",
+                )
+            )
+
+        for indice, jugador in enumerate(jugadores):
             AvisoCobranza.objects.create(
-                jugador=self.jugador,
+                jugador=jugador,
                 responsable=self.tesorera,
                 usuario_destinatario=self.admin,
                 fecha_aviso=timezone.localdate() - timedelta(days=indice),
@@ -153,32 +215,60 @@ class SeguimientoCobranzaTests(TestCase):
                 destinatario="Apoderada Ejemplo",
                 detalle=f"Aviso de prueba {indice}",
             )
+        AvisoCobranza.objects.create(
+            jugador=self.jugador,
+            responsable=self.tesorera,
+            usuario_destinatario=self.admin,
+            fecha_aviso=timezone.localdate(),
+            medio="Llamada telefónica",
+            destinatario="Apoderada Ejemplo",
+            detalle="Segundo aviso de Mario",
+        )
 
         cliente_apoderada = Client()
         cliente_apoderada.force_login(self.admin)
-
-        resumen = cliente_apoderada.get(reverse("finanzas:mis_cuotas"))
-        self.assertEqual(len(resumen.context["avisos_cobranza"]), 2)
-        self.assertEqual(resumen.context["avisos_cobranza_total"], 12)
-        self.assertContains(resumen, "Ver historial completo")
-
+        url_mis_cuotas = reverse("finanzas:mis_cuotas")
         historial_url = reverse("finanzas:historial_avisos_cobranza")
-        primera_pagina = cliente_apoderada.get(historial_url)
-        self.assertEqual(len(primera_pagina.context["pagina_avisos"]), 10)
-        self.assertEqual(primera_pagina.context["avisos_cobranza_total"], 12)
-        segunda_pagina = cliente_apoderada.get(historial_url, {"page": 2})
-        self.assertEqual(len(segunda_pagina.context["pagina_avisos"]), 2)
 
-        aviso = primera_pagina.context["pagina_avisos"][0]
+        resumen = cliente_apoderada.get(url_mis_cuotas)
+        self.assertContains(resumen, "Avisos")
+        self.assertContains(resumen, "(12)")
+        self.assertEqual(resumen.context["avisos_tesoreria_no_leidos"], 12)
+        self.assertNotContains(resumen, "Aviso de prueba 0")
+
+        primera_pagina = cliente_apoderada.get(historial_url)
+        self.assertContains(primera_pagina, "Avisos de Tesorería")
+        self.assertEqual(len(primera_pagina.context["pagina_jugadores"]), 10)
+        self.assertEqual(primera_pagina.context["avisos_cobranza_total"], 12)
+        self.assertEqual(primera_pagina.context["avisos_cobranza_no_leidos"], 12)
+
+        grupo_mario = next(
+            grupo for grupo in primera_pagina.context["pagina_jugadores"]
+            if grupo["jugador"].pk == self.jugador.pk
+        )
+        self.assertEqual(grupo_mario["total"], 2)
+        self.assertEqual(len(grupo_mario["avisos"]), 2)
+        self.assertEqual(grupo_mario["no_leidos"], 2)
+
+        segunda_pagina = cliente_apoderada.get(historial_url, {"page": 2})
+        self.assertEqual(len(segunda_pagina.context["pagina_jugadores"]), 1)
+
+        aviso = grupo_mario["avisos"][0]
         url_leido = reverse(
             "finanzas:marcar_aviso_cobranza_leido",
             args=[aviso.pk],
         )
         respuesta = cliente_apoderada.post(
             url_leido,
-            {"volver_a_historial": "1", "pagina_regreso": "2"},
+            {"volver_a_historial": "1", "pagina_regreso": "1"},
         )
-        self.assertRedirects(respuesta, f"{historial_url}?page=2")
+        self.assertRedirects(respuesta, f"{historial_url}?page=1")
+
+        menu_actualizado = cliente_apoderada.get(url_mis_cuotas)
+        self.assertEqual(menu_actualizado.context["avisos_tesoreria_no_leidos"], 11)
+        self.assertContains(menu_actualizado, "(11)")
+
+
 
     def test_reintento_no_duplica_y_otra_gestion_conserva_ambas_en_orden(self):
         for _ in range(2):

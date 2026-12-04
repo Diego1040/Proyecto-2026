@@ -25,7 +25,7 @@ class DisciplinaTest(BaseInstitucionalTest):
     def registrar(self):
         return services.registrar_sancion(usuario=self.comite, jugador=self.jugador, fecha=timezone.localdate(), motivo="Motivo reservado del expediente")
 
-    def test_comite_registra_desde_interfaz_y_consulta_con_bitacora(self):
+    def test_comite_registra_desde_interfaz_y_consulta_sin_alterar_bitacora(self):
         self.client.force_login(self.comite)
         respuesta = self.client.post(reverse("institucional:sancion_nueva"), {"jugador": self.jugador.pk, "fecha": timezone.localdate(), "motivo": "Motivo reservado del expediente"})
         self.assertEqual(respuesta.status_code, 302)
@@ -36,7 +36,7 @@ class DisciplinaTest(BaseInstitucionalTest):
         self.assertContains(detalle, "Motivo reservado del expediente")
         self.assertContains(detalle, "Bitácora privada")
         self.assertIn("no-store", detalle["Cache-Control"])
-        self.assertEqual(list(sancion.eventos.values_list("accion", flat=True)), ["CONSULTADA", "REGISTRADA"])
+        self.assertEqual(list(sancion.eventos.values_list("accion", flat=True)), ["REGISTRADA"])
         self.assertFalse(Auditoria.objects.filter(entidad__in=["Sancion", "EventoDisciplinario"]).exists())
 
     def test_nadie_fuera_del_comite_accede_por_urls_directas(self):
@@ -118,7 +118,7 @@ class DisciplinaTest(BaseInstitucionalTest):
         sancion = self.registrar()
         services.resolver_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, resolucion="Acuerdo vigente")
         with self.assertRaises(ValidationError):
-            services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, resolucion="Cambio obsoleto", justificacion="Error")
+            services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, resolucion="Cambio obsoleto", justificacion="Error documental")
         sancion.refresh_from_db()
         self.assertEqual(sancion.resolucion, "Acuerdo vigente")
         self.assertEqual(sancion.eventos.count(), 2)
@@ -131,7 +131,7 @@ class DisciplinaTest(BaseInstitucionalTest):
         sancion = self.registrar()
         with patch("institucional.services.EventoDisciplinario.objects.create", side_effect=RuntimeError("Fallo")):
             with self.assertRaises(RuntimeError):
-                services.resolver_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, resolucion="Acuerdo")
+                services.resolver_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1, resolucion="Acuerdo disciplinario")
         sancion.refresh_from_db()
         self.assertEqual(sancion.estado, "REGISTRADA")
         self.assertEqual(sancion.revision, 1)
@@ -168,8 +168,8 @@ class DisciplinaTest(BaseInstitucionalTest):
         cliente = Client(enforce_csrf_checks=True)
         cliente.force_login(self.comite)
         url = reverse("institucional:sancion_resolver", args=[sancion.pk])
-        self.assertEqual(cliente.post(url, {"revision": 1, "resolucion": "Acuerdo"}).status_code, 403)
-        self.assertEqual(self.client.post(url, {"revision": 1, "resolucion": "Acuerdo"}).status_code, 302)
+        self.assertEqual(cliente.post(url, {"revision": 1, "resolucion": "Resolución formal del Comité"}).status_code, 403)
+        self.assertEqual(self.client.post(url, {"revision": 1, "resolucion": "Resolución formal del Comité"}).status_code, 302)
         sancion.refresh_from_db()
         self.assertEqual(sancion.estado, "RESUELTA")
 
@@ -197,3 +197,65 @@ class DisciplinaTest(BaseInstitucionalTest):
         self.assertFalse(historico.solicitudes_inscripcion.filter(estado="APROBADA").exists())
         for clase in (SancionNuevaForm, SancionCorreccionForm):
             self.assertTrue(clase().fields["jugador"].queryset.filter(pk=historico.pk).exists())
+
+    def test_no_permite_registrar_expediente_para_jugador_rechazado(self):
+        self.jugador.estado = Jugador.Estado.RECHAZADO
+        self.jugador.save(update_fields=["estado"])
+        with self.assertRaises(ValidationError):
+            self.registrar()
+        self.assertFalse(Sancion.objects.exists())
+        self.assertFalse(SancionNuevaForm().fields["jugador"].queryset.filter(pk=self.jugador.pk).exists())
+
+    def test_motivos_justificaciones_y_resoluciones_requieren_diez_caracteres(self):
+        with self.assertRaises(ValidationError):
+            services.registrar_sancion(usuario=self.comite, jugador=self.jugador,
+                                       fecha=timezone.localdate(), motivo="x")
+        sancion = self.registrar()
+        with self.assertRaises(ValidationError):
+            services.corregir_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1,
+                                      jugador=self.jugador, fecha=sancion.fecha,
+                                      motivo=sancion.motivo, resolucion="",
+                                      justificacion="x")
+        with self.assertRaises(ValidationError):
+            services.resolver_sancion(usuario=self.comite, sancion_id=sancion.pk,
+                                      revision=1, resolucion="x")
+        with self.assertRaises(ValidationError):
+            services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk,
+                                    revision=1, resolucion="Resolución suficientemente extensa",
+                                    justificacion="x")
+        with self.assertRaises(ValidationError):
+            services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk,
+                                    revision=1, resolucion="x",
+                                    justificacion="Justificación suficientemente extensa")
+
+    def test_lista_filtra_por_nombre_rut_estado_y_pagina_de_veinte(self):
+        for numero in range(21):
+            services.registrar_sancion(
+                usuario=self.comite, jugador=self.jugador, fecha=timezone.localdate(),
+                motivo=f"Motivo disciplinario de prueba {numero:02d}",
+            )
+        self.client.force_login(self.comite)
+        url = reverse("institucional:sanciones")
+
+        primera = self.client.get(url, {"q": "Deportista"})
+        self.assertEqual(primera.status_code, 200)
+        self.assertEqual(primera.context["pagina"].paginator.count, 21)
+        self.assertEqual(len(primera.context["pagina"].object_list), 20)
+        self.assertTrue(primera.context["pagina"].has_next())
+        self.assertIn("q=Deportista", primera.context["parametros"])
+        self.assertContains(primera, "Registrar expediente")
+
+        segunda = self.client.get(url, {"q": "Deportista", "pagina": "2"})
+        self.assertEqual(len(segunda.context["pagina"].object_list), 1)
+        self.assertEqual(segunda.context["pagina"].number, 2)
+
+        por_rut = self.client.get(url, {"q": self.jugador.rut})
+        self.assertEqual(por_rut.context["pagina"].paginator.count, 21)
+
+        primera_sancion = Sancion.objects.order_by("pk").first()
+        services.resolver_sancion(usuario=self.comite, sancion_id=primera_sancion.pk,
+                                  revision=primera_sancion.revision,
+                                  resolucion="Resolución disciplinaria debidamente registrada")
+        por_estado = self.client.get(url, {"estado": Sancion.Estado.RESUELTA})
+        self.assertEqual(por_estado.context["pagina"].paginator.count, 1)
+

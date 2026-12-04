@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}Morosidad — Ayllu Basket{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/tesoreria.css' %}">
+<style>
+  /* Historial de correos: filas compactas con detalle desplegable. */
+  .correos-cobranza-compactos__encabezado { padding-top: 13px; padding-bottom: 11px; }
+  .correos-cobranza-compactos__encabezado h2 { margin: 0; }
+  .correo-cobranza { border-top: 1px solid #e5e5e5; background: #fff; }
+  .correo-cobranza:nth-of-type(even) { background: #fafafa; }
+  .correo-cobranza__resumen {
+    display: grid;
+    grid-template-columns: max-content minmax(130px, 1fr) max-content max-content max-content;
+    align-items: center;
+    gap: 10px;
+    min-height: 43px;
+    padding: 8px 13px;
+    list-style: none;
+    cursor: pointer;
+    color: #292929;
+  }
+  .correo-cobranza__resumen::-webkit-details-marker { display: none; }
+  .correo-cobranza__resumen::marker { content: ""; }
+  .correo-cobranza__resumen:hover { background: #f3f3f3; }
+  .correo-cobranza__resumen:focus-visible { outline: 2px solid #a83b18; outline-offset: -2px; }
+  .correo-cobranza__tipo { color: #555; font-size: .78rem; font-weight: 600; white-space: nowrap; }
+  .correo-cobranza__jugador {
+    min-width: 0; overflow: hidden; font-size: .85rem;
+    text-overflow: ellipsis; white-space: nowrap;
+  }
+  .correo-cobranza__resumen time { color: #666; font-size: .74rem; white-space: nowrap; }
+  .correo-cobranza__accion {
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: 8px; min-width: 105px; color: #9f3717;
+    font-size: .78rem; font-weight: 700; white-space: nowrap;
+  }
+  .correo-cobranza__accion .cuando-abierto { display: none; }
+  .correo-cobranza[open] .correo-cobranza__accion .cuando-cerrado { display: none; }
+  .correo-cobranza[open] .correo-cobranza__accion .cuando-abierto { display: inline; }
+  .correo-cobranza__flecha {
+    width: 7px; height: 7px; border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px);
+    transition: transform .16s ease;
+  }
+  .correo-cobranza[open] .correo-cobranza__flecha { transform: rotate(225deg) translateY(-1px); }
+  .correo-cobranza__detalle {
+    display: grid; grid-template-columns: minmax(180px, .6fr) minmax(0, 1.4fr);
+    align-items: start; gap: 8px 20px; padding: 12px 16px 14px;
+    border-top: 1px solid #ededed; background: #f7f7f7;
+    color: #424242; font-size: .82rem;
+  }
+  .correo-cobranza__detalle dl {
+    display: grid; grid-template-columns: max-content minmax(0, 1fr);
+    gap: 5px 10px; margin: 0;
+  }
+  .correo-cobranza__detalle dt { color: #666; }
+  .correo-cobranza__detalle dd { margin: 0; overflow-wrap: anywhere; }
+  .correo-cobranza__error { grid-column: 1 / -1; margin: 0; line-height: 1.45; }
+  @media (max-width: 760px) {
+    .correo-cobranza__resumen { grid-template-columns: minmax(0, 1fr) max-content; gap: 6px 10px; padding: 9px 11px; }
+    .correo-cobranza__tipo { grid-column: 1; }
+    .correo-cobranza__jugador { grid-column: 1; grid-row: 2; }
+    .correo-cobranza__resumen .pill { grid-column: 2; grid-row: 1 / span 2; }
+    .correo-cobranza__resumen time { grid-column: 1; grid-row: 3; }
+    .correo-cobranza__accion { grid-column: 2; grid-row: 3; justify-self: end; }
+    .correo-cobranza__detalle { grid-template-columns: 1fr; gap: 9px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .correo-cobranza__flecha { transition: none; } }
+
+
+  /* Historial paginado: botones numerados claros y cómodos de usar. */
+  .paginacion-correos {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 14px;
+    border-top: 1px solid #e5e5e5;
+    background: #fafafa;
+  }
+  .paginacion-correos__resumen {
+    color: #606060;
+    font-size: .8rem;
+  }
+  .paginacion-correos__controles {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .paginacion-correos__controles a,
+  .paginacion-correos__controles span.actual {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 5px 9px;
+    border: 1px solid #d5d5d5;
+    border-radius: 6px;
+    background: #fff;
+    color: #333;
+    font-size: .82rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .paginacion-correos__controles a:hover {
+    border-color: #a83b18;
+    color: #a83b18;
+    background: #fff5f0;
+  }
+  .paginacion-correos__controles a:focus-visible {
+    outline: 2px solid #a83b18;
+    outline-offset: 2px;
+  }
+  .paginacion-correos__controles span.actual {
+    color: #fff;
+    border-color: #b9431c;
+    background: #b9431c;
+  }
+  .paginacion-correos__controles .paginacion-correos__flecha {
+    padding-inline: 11px;
+  }
+  .paginacion-correos__puntos {
+    min-width: 20px;
+    color: #666;
+    text-align: center;
+  }
+  @media (max-width: 600px) {
+    .paginacion-correos {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+    .paginacion-correos__controles {
+      justify-content: flex-start;
+      width: 100%;
+    }
+  }
+
+</style>
+{% endblock %}
+{% block contenido %}
+<main class="pagina-operativa tesoreria"><div class="wrap">
+<p class="etiqueta-seccion">Tesorería</p>
+<section id="morosidad">
+
+  <div class="cabecera">
+    <h1>Alertas de morosidad</h1>
+    <p class="sub">
+      Jugadores con dos o más períodos mensuales vencidos e impagos.
+    </p>
+  </div>
+
+  
+
+  <div class="resumen">
+    <div class="kpi">
+      <span>Jugadores que alcanzan el umbral</span>
+      <b>{{ morosos|length }}</b>
+    </div>
+
+    <div class="kpi">
+      <span>Umbral de bloqueo</span>
+      <b>{{ umbral_morosidad }} meses</b>
+    </div>
+  </div>
+
+  <div class="tarjeta">
+
+    {% for registro in morosos %}
+
+      <div class="fila-j">
+
+        <span class="ini">
+          {{ registro.jugador.nombres|first|upper }}{{ registro.jugador.apellidos|first|upper }}
+        </span>
+
+        <span class="nom">
+          {{ registro.jugador.nombres }}
+          {{ registro.jugador.apellidos }}
+
+          <small>
+            {{ registro.jugador.categoria_actual|default:"Sin categoría" }}
+            · {{ registro.meses_impagos }} períodos vencidos
+          </small>
+        </span>
+
+        <span class="acc">
+          <span class="pill no">Alcanza umbral</span>
+
+          <strong>
+            ${{ registro.deuda_vencida|floatformat:0 }}
+          </strong>
+        </span>
+
+      </div>
+
+    {% empty %}
+
+      <div class="pad">
+        <h2>No hay jugadores en morosidad crítica</h2>
+        <p class="sub">
+          Actualmente no hay jugadores que acumulen dos o más
+          períodos vencidos e impagos sin una beca vigente.
+        </p>
+      </div>
+
+    {% endfor %}
+
+  </div>
+
+  <p class="sub" style="margin-top:12px">
+    El listado se actualiza automáticamente según los registros de cuotas
+    y las becas vigentes.
+  </p>
+
+
+
+
+
+  <div class="tarjeta correos-cobranza-compactos" style="margin-top:24px" aria-labelledby="titulo-correos-finanzas">
+    <div class="pad correos-cobranza-compactos__encabezado">
+      <h2 id="titulo-correos-finanzas">Últimos correos de cobranza</h2>
+    </div>
+
+    {% for notificacion in notificaciones_financieras_recientes %}
+      <details class="correo-cobranza">
+        <summary class="correo-cobranza__resumen">
+          <span class="correo-cobranza__tipo">{{ notificacion.get_tipo_display }}</span>
+          <strong class="correo-cobranza__jugador">{{ notificacion.jugador.nombres }} {{ notificacion.jugador.apellidos }}</strong>
+          <span class="pill {% if notificacion.estado == 'ENVIADO' %}ok{% else %}no{% endif %}">
+            {{ notificacion.get_estado_display }}
+          </span>
+          <time datetime="{{ notificacion.creado_en|date:'c' }}">{{ notificacion.creado_en|date:"d/m/Y H:i" }}</time>
+          <span class="correo-cobranza__accion">
+            <span class="cuando-cerrado">Ver detalles</span>
+            <span class="cuando-abierto">Ocultar</span>
+            <span class="correo-cobranza__flecha" aria-hidden="true"></span>
+          </span>
+        </summary>
+
+        <div class="correo-cobranza__detalle">
+          <dl>
+            <dt>Destinatario</dt>
+            <dd>{{ notificacion.destinatario_email|default:"Sin correo registrado" }}</dd>
+            <dt>Intentos de envío</dt>
+            <dd>{{ notificacion.intentos }}</dd>
+            <dt>Fecha del registro</dt>
+            <dd>{{ notificacion.creado_en|date:"d/m/Y H:i" }}</dd>
+          </dl>
+          {% if notificacion.error %}
+            <p class="correo-cobranza__error"><strong>Detalle:</strong> {{ notificacion.error }}</p>
+          {% endif %}
+        </div>
+      </details>
+    {% empty %}
+      <div class="pad"><p class="sub">Todavía no hay correos de cobranza registrados.</p></div>
+    {% endfor %}
+  </div>
+  {% if pagina_correos.has_other_pages %}
+    <nav class="paginacion-correos" aria-label="Paginación del historial de correos">
+      <span class="paginacion-correos__resumen">
+        Página {{ pagina_correos.number }} de {{ pagina_correos.paginator.num_pages }}
+        · {{ pagina_correos.paginator.count }} registros
+      </span>
+
+      <div class="paginacion-correos__controles">
+        {% if pagina_correos.has_previous %}
+          <a class="paginacion-correos__flecha"
+             href="?correos_page={{ pagina_correos.previous_page_number }}#titulo-correos-finanzas"
+             aria-label="Ir a la página anterior">Anterior</a>
+        {% endif %}
+
+        {% if correos_mostrar_primera %}
+          <a href="?correos_page=1#titulo-correos-finanzas">1</a>
+          <span class="paginacion-correos__puntos" aria-hidden="true">…</span>
+        {% endif %}
+
+        {% for numero in correos_paginas %}
+          {% if numero == pagina_correos.number %}
+            <span class="actual" aria-current="page">{{ numero }}</span>
+          {% else %}
+            <a href="?correos_page={{ numero }}#titulo-correos-finanzas" aria-label="Ir a la página {{ numero }}">{{ numero }}</a>
+          {% endif %}
+        {% endfor %}
+
+        {% if correos_mostrar_ultima %}
+          <span class="paginacion-correos__puntos" aria-hidden="true">…</span>
+          <a href="?correos_page={{ pagina_correos.paginator.num_pages }}#titulo-correos-finanzas">{{ pagina_correos.paginator.num_pages }}</a>
+        {% endif %}
+
+        {% if pagina_correos.has_next %}
+          <a class="paginacion-correos__flecha"
+             href="?correos_page={{ pagina_correos.next_page_number }}#titulo-correos-finanzas"
+             aria-label="Ir a la página siguiente">Siguiente</a>
+        {% endif %}
+      </div>
+    </nav>
+  {% endif %}
+
+</section>
+</div></main>
+{% endblock %}

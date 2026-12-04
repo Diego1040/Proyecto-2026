@@ -96,11 +96,27 @@ class AvisoCobranzaForm(forms.ModelForm):
 MONTO_MAXIMO_CUOTA = getattr(settings, "AYLLU_MONTO_MAXIMO_CUOTA", 500000)
 
 
+class JugadorFechaIngresoSelect(forms.Select):
+    """Agrega la fecha de ingreso como dato del option para ajustar el rango del mes."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(
+            name, value, label, selected, index, subindex=subindex, attrs=attrs,
+        )
+        jugador = getattr(value, "instance", None)
+        fecha_ingreso = getattr(jugador, "fecha_ingreso", None)
+        option.setdefault("attrs", {})["data-fecha-ingreso"] = (
+            fecha_ingreso.isoformat() if fecha_ingreso else ""
+        )
+        return option
+
+
 class CuotaForm(forms.ModelForm):
     jugador = forms.ModelChoiceField(
         queryset=Jugador.objects.none(),
         label="Jugador",
         empty_label="Selecciona un jugador",
+        widget=JugadorFechaIngresoSelect(),
     )
 
     periodo = forms.DateField(
@@ -147,6 +163,29 @@ class CuotaForm(forms.ModelForm):
             "nombres",
         )
 
+        self.fields["jugador"].widget.attrs.update({
+            "data-role": "jugador-cuota",
+        })
+
+        hoy = timezone.localdate()
+        self.fields["periodo"].widget.attrs.update({
+            "data-role": "periodo-cuota",
+            "data-mes-actual": hoy.strftime("%Y-%m"),
+            "max": (hoy + timedelta(days=365)).strftime("%Y-%m"),
+        })
+        self.fields["fecha_vencimiento"].widget.attrs.update({
+            "data-role": "vencimiento-cuota",
+        })
+        maximo_monto = int(MONTO_MAXIMO_CUOTA)
+        self.fields["monto"].widget.attrs.update({
+            "min": "1",
+            "max": str(maximo_monto),
+            "step": "1",
+            "inputmode": "numeric",
+            "data-role": "monto-cuota",
+            "data-max-digits": str(len(str(maximo_monto))),
+        })
+
     def clean_monto(self):
         monto = self.cleaned_data["monto"]
         if monto > MONTO_MAXIMO_CUOTA:
@@ -163,7 +202,21 @@ class CuotaForm(forms.ModelForm):
     def clean(self):
         cleaned_data = super().clean()
         periodo = cleaned_data.get("periodo")
+        jugador = cleaned_data.get("jugador")
         vencimiento = cleaned_data.get("fecha_vencimiento")
+
+        if jugador and periodo:
+            if jugador.estado == Jugador.Estado.RECHAZADO:
+                self.add_error("jugador", "No se pueden crear cuotas para jugadores rechazados.")
+            else:
+                fecha_ingreso = jugador.fecha_ingreso
+                hoy = timezone.localdate()
+                primer_dia_actual = hoy.replace(day=1)
+                if fecha_ingreso and (periodo.year, periodo.month) < (fecha_ingreso.year, fecha_ingreso.month):
+                    self.add_error("periodo", "No se puede crear una cuota anterior al mes de ingreso del jugador.")
+                elif not fecha_ingreso and periodo < primer_dia_actual:
+                    self.add_error("periodo", "El jugador no tiene fecha de ingreso registrada. Solo se permiten cuotas desde el mes actual.")
+
         if periodo and vencimiento and vencimiento > sumar_meses(periodo, 3):
             self.add_error("fecha_vencimiento", "El vencimiento debe quedar dentro de los 3 meses siguientes al período.")
         return cleaned_data

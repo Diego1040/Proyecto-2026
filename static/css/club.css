@@ -179,3 +179,212 @@ label.campo { display: grid; gap: 5px; margin: 0; color: #514c47; font-weight: 6
 .categorias-asignadas a { padding: 5px 10px; color: var(--naranja-texto); background: var(--naranja-suave); border-radius: 5px; font-weight: 600; font-size: .88rem; }
 .categorias-asignadas a:hover { text-decoration: underline; }
 .marca b, .entr .fecha b, .evento .dia b { font-family: var(--titular); }
+
+/* RF-001: identidad y cierre de sesión en móvil */
+.cuenta-club {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+.cuenta-club__identidad {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: min(46vw, 440px);
+  text-align: right;
+}
+.cuenta-club__nombre {
+  display: block;
+  color: inherit;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.cuenta-club__rol {
+  display: inline;
+  color: #d0d0d0;
+  font-size: .88em;
+  font-weight: 500;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+.cuenta-club form {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.cuenta-club form button {
+  min-height: 36px;
+  padding: .42rem .72rem;
+  font-size: .82rem;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .identidad-club {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+  }
+  .marca-club {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .marca-club > span {
+    min-width: 0;
+  }
+  .marca-club b {
+    display: block;
+    font-size: clamp(.96rem, 4vw, 1.14rem);
+    line-height: 1.05;
+    white-space: nowrap;
+  }
+  .cuenta-club {
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .cuenta-club__identidad {
+    flex: 1 1 auto;
+    max-width: none;
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .cuenta-club__nombre {
+    font-size: .88rem;
+  }
+  .cuenta-club__rol {
+    font-size: .88em;
+  }
+  .cuenta-club form button {
+    min-height: 34px;
+    padding: .38rem .62rem;
+    font-size: .77rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .cuenta-club__nombre { font-size: .82rem; }
+  .cuenta-club__rol { font-size: .86em; }
+  .cuenta-club form button { padding-inline: .52rem; }
+}
+
+/* RF-001: cada rol se presenta como una insignia independiente */
+.cuenta-club__nombre {
+  line-height: 1.5;
+}
+
+.cuenta-club__roles {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .36rem;
+  max-width: 100%;
+  margin-inline-start: .42rem;
+  vertical-align: middle;
+}
+
+.cuenta-club__rol {
+  display: inline-flex;
+  align-items: center;
+  gap: .38rem;
+  max-width: 100%;
+  padding: .23rem .62rem;
+  border: 1px solid rgba(230, 137, 97, .42);
+  border-radius: 999px;
+  background: rgba(199, 80, 37, .18);
+  color: #ffd0b8;
+  font-size: .76em;
+  font-weight: 700;
+  letter-spacing: .015em;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cuenta-club__rol::before {
+  content: "";
+  display: inline-block;
+  flex: 0 0 .4rem;
+  width: .4rem;
+  height: .4rem;
+  border-radius: 50%;
+  background: #f08a5b;
+  box-shadow: 0 0 0 2px rgba(240, 138, 91, .16);
+}
+
+@media (max-width: 700px) {
+  .cuenta-club__roles {
+    justify-content: flex-start;
+    gap: .32rem;
+    margin-inline-start: .32rem;
+  }
+  .cuenta-club__rol {
+    gap: .32rem;
+    padding: .2rem .5rem;
+    font-size: .76em;
+  }
+}
+
+@media (max-width: 360px) {
+  .cuenta-club__roles {
+    gap: .28rem;
+    margin-inline-start: .24rem;
+  }
+  .cuenta-club__rol {
+    gap: .28rem;
+    padding: .18rem .42rem;
+    font-size: .74em;
+  }
+}
+
+/* AJUSTE MENU ESTATICO DESKTOP AYLLU */
+/* En escritorio, mantener la navegación en una sola fila. Si el ancho
+   disponible no alcanza, permitir desplazamiento horizontal en el menú
+   en vez de enviar el último enlace a una segunda línea. El menú móvil
+   sigue usando el comportamiento existente de menu.js. */
+@media (min-width: 761px) {
+  .menu-club {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .menu-club > .wrap {
+    width: max-content;
+    min-width: min(100%, 1440px);
+    max-width: min(1440px, calc(100vw - 32px));
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0 2px;
+    white-space: nowrap;
+  }
+
+  .menu-club .wrap > a {
+    flex: 0 0 auto;
+    margin-right: 4px;
+  }
+
+  .menu-club .secciones-club {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0;
+    min-width: max-content;
+  }
+
+  .menu-club .secciones-club > * {
+    flex: 0 0 auto;
+  }
+
+  .menu-club a {
+    padding-inline: 8px;
+    font-size: .88rem;
+  }
+}

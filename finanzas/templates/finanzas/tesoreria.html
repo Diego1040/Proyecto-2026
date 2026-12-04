@@ -26,13 +26,10 @@
 {% endblock %}
 {% block contenido %}
 {% block contenido_tesoreria %}
-<main class="pagina-operativa tesoreria"><div class="wrap">
+<main class="pagina-operativa tesoreria"
+
 <p class="etiqueta-seccion">Tesorería</p>
-<nav class="enlaces-relacionados" aria-label="Operaciones de tesorería">
-  <a href="#pagos" data-vista="pagos">Pagos</a>
-  <a href="#morosidad" data-vista="morosidad">Morosidad</a>
-  <a href="{% url 'finanzas:listar_becas' %}">Gestionar becas</a>
-</nav>
+
 
 
 <!-- ===== HU-12 / HU-21 PAGOS ===== -->
@@ -49,7 +46,7 @@
   <div class="resumen">
     <div class="kpi">
       <span>Recaudado este mes</span>
-      <b>${{ recaudado_mes|floatformat:0 }}</b>
+      <b>${{ recaudado_mes|floatformat:"0g" }}</b>
     </div>
 
     <div class="kpi">
@@ -123,7 +120,7 @@
           <small>
             {{ cuota.jugador.categoria_actual|default:"Sin categoría" }}
             · {{ cuota.periodo|date:"F Y" }}
-            · ${{ cuota.monto|floatformat:0 }}
+            · ${{ cuota.monto|floatformat:"0g" }}
           </small>
         </span>
 
@@ -159,7 +156,7 @@
                   <dt>Folio interno</dt><dd>{{ pago.orden_compra }}</dd>
                   <dt>Medio de pago</dt><dd>{{ pago.get_medio_pago_display }}</dd>
                   <dt>Estado</dt><dd>{{ pago.get_estado_display }}</dd>
-                  <dt>Monto</dt><dd>${{ pago.monto|floatformat:0 }}</dd>
+                  <dt>Monto</dt><dd>${{ pago.monto|floatformat:"0g" }}</dd>
                   {% if pago.fecha_transaccion %}<dt>Fecha de transacción</dt><dd>{{ pago.fecha_transaccion|date:"d/m/Y H:i" }}</dd>{% endif %}
                   {% if pago.referencia %}<dt>Referencia</dt><dd>{{ pago.referencia }}</dd>{% endif %}
                   {% if pago.detalle_tarjeta %}<dt>Tipo de pago</dt><dd>{{ pago.detalle_tarjeta }}</dd>{% endif %}
@@ -257,7 +254,7 @@
         <span>
           {{ pago.cuota.jugador.nombres }}
           {{ pago.cuota.jugador.apellidos }}
-          · ${{ pago.monto|floatformat:0 }}
+          · ${{ pago.monto|floatformat:"0g" }}
           · {{ pago.get_medio_pago_display }}
 
           <small>{{ pago.get_estado_display }}</small>
@@ -331,7 +328,7 @@
           <span class="pill no">Alcanza umbral</span>
 
           <strong>
-            ${{ registro.deuda_vencida|floatformat:0 }}
+            ${{ registro.deuda_vencida|floatformat:"0g" }}
           </strong>
         </span>
         <a href="{% url 'finanzas:cobranza_jugador' %}?jugador={{ registro.jugador.pk }}">Avisos de cobranza</a>

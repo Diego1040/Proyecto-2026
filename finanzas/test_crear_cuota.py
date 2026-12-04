@@ -20,6 +20,7 @@ class CrearCuotaTests(TestCase):
         cls.jugador = Jugador.objects.create(
             rut="11111111-1", nombres="Jugador", apellidos="Prueba",
             fecha_nacimiento=date(2010, 5, 1), rama="VARONES", estado="ACTIVO",
+            fecha_ingreso=date(2014, 1, 1),
         )
 
     def setUp(self):

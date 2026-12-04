@@ -21,6 +21,32 @@ def accesos_institucionales(request):
     if accesos["comite"]:
         perfiles.append("Comité de Disciplina")
     disponible = any(accesos.values())
+    usuario_encabezado = request.user
+    roles_encabezado = []
+    if getattr(usuario_encabezado, "is_authenticated", False):
+        from deportivo.permisos import es_administracion, es_entrenador
+
+        # Se reutilizan las mismas comprobaciones que usa el panel para
+        # Jugador, Apoderado, Administración y Entrenador.
+        if hasattr(usuario_encabezado, "jugador"):
+            roles_encabezado.append("Jugador")
+        if hasattr(usuario_encabezado, "apoderado"):
+            roles_encabezado.append("Apoderado")
+        if es_administracion(usuario_encabezado):
+            roles_encabezado.append("Administración")
+        if es_entrenador(usuario_encabezado):
+            roles_encabezado.append("Entrenador")
+
+        # Secretaría y Comité provienen del mismo mapa de accesos institucional.
+        roles_encabezado.extend(perfiles)
+
+        # Tesorería se identifica por su grupo, igual que la navegación del club.
+        if usuario_encabezado.groups.filter(name="Tesorería").exists():
+            roles_encabezado.append("Tesorería")
+
+    if not roles_encabezado and disponible:
+        roles_encabezado.append("Consulta institucional")
     return {"institucional_accesos": accesos, "institucional_disponible": disponible,
             "institucional_perfiles": perfiles,
+            "roles_encabezado": roles_encabezado,
             "institucional_acceso_tesoreria": disponible and request.user.groups.filter(name="Tesorería").exists()}

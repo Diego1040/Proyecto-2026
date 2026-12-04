@@ -18,7 +18,7 @@
 
         {% if pago %}
             <p>Orden: {{ pago.orden_compra }}</p>
-            <p>Monto: ${{ pago.monto|floatformat:0 }}</p>
+            <p>Monto: ${{ pago.monto|floatformat:"0g" }}</p>
             <p>Estado registrado: {{ pago.get_estado_display }}</p>
         {% endif %}
 

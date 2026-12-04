@@ -1,13 +1,32 @@
 {% extends "institucional/base.html" %}
 {% block institucional %}
-<div class="cab-institucional"><div><p class="etiqueta-seccion">Acceso restringido</p><h1 id="titulo-expedientes">Comité de Disciplina</h1></div>{% if institucional_accesos.registrar_sanciones %}<a class="boton" href="{% url 'institucional:sancion_nueva' %}">Registrar sanción</a>{% endif %}</div>
+<div class="cab-institucional"><div><p class="etiqueta-seccion">Acceso restringido</p><h1 id="titulo-expedientes">Comité de Disciplina</h1></div>{% if institucional_accesos.registrar_sanciones %}<a class="boton" href="{% url 'institucional:sancion_nueva' %}">Registrar expediente</a>{% endif %}</div>
 <p>La información de los expedientes es confidencial.</p>
+<form class="tarjeta filtros-expedientes" method="get" role="search" aria-label="Buscar expedientes">
+  <div class="filtros-expedientes__campo">
+    <label for="buscar-expediente">Nombre, apellido o RUT del jugador</label>
+    <input id="buscar-expediente" type="search" name="q" value="{{ busqueda }}" placeholder="Buscar jugador">
+  </div>
+  <div class="filtros-expedientes__campo">
+    <label for="estado-expediente">Estado del expediente</label>
+    <select id="estado-expediente" name="estado">
+      <option value="">Todos los estados</option>
+      {% for valor, etiqueta in estados %}<option value="{{ valor }}" {% if estado_seleccionado == valor %}selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="filtros-expedientes__acciones">
+    <button class="boton" type="submit">Filtrar</button>
+    {% if busqueda or estado_seleccionado %}<a class="enlace" href="{% url 'institucional:sanciones' %}">Limpiar filtros</a>{% endif %}
+  </div>
+</form>
+<p>{{ pagina.paginator.count }} expediente{{ pagina.paginator.count|pluralize }}</p>
 <div class="tarjeta tarjeta-tabla">
   <p class="ayuda-tabla" id="ayuda-expedientes">← Desliza la tabla para ver todas las columnas y acciones →</p>
   <div class="tabla-contenedor" role="region" tabindex="0" aria-labelledby="titulo-expedientes" aria-describedby="ayuda-expedientes">
     <table class="tabla-ayllu"><thead><tr><th scope="col">Jugador</th><th scope="col">Fecha</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead><tbody>
-    {% for sancion in sanciones %}<tr><td class="col-titulo">{{ sancion.jugador }}</td><td class="col-fecha">{{ sancion.fecha|date:"d/m/Y" }}</td><td class="col-breve"><span class="pill estado-{{ sancion.estado|lower }}">{{ sancion.get_estado_display }}</span></td><td class="col-acciones"><a class="enlace" href="{% url 'institucional:sancion_detalle' sancion.pk %}">Consultar expediente</a></td></tr>{% empty %}<tr><td colspan="4">No hay expedientes registrados.</td></tr>{% endfor %}
+    {% for sancion in sanciones %}<tr><td class="col-titulo">{{ sancion.jugador }}</td><td class="col-fecha">{{ sancion.fecha|date:"d/m/Y" }}</td><td class="col-breve"><span class="pill estado-{{ sancion.estado|lower }}">{{ sancion.get_estado_display }}</span></td><td class="col-acciones"><a class="enlace" href="{% url 'institucional:sancion_detalle' sancion.pk %}">Consultar expediente</a></td></tr>{% empty %}<tr><td colspan="4">No se encontraron expedientes.</td></tr>{% endfor %}
     </tbody></table>
   </div>
 </div>
+{% include "deportivo/_paginacion.html" with pagina=pagina parametros=parametros %}
 {% endblock %}
