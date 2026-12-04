@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.db.models import Q
 from usuarios.models import (AlertaSalud, Categoria, CategoriaAlertaSalud, SubcategoriaAlertaSalud, TemporalidadAlertaSalud, SUBCATEGORIAS_SALUD_POR_CATEGORIA)
 from .models import Entrenamiento, Evento
-from .permisos import categorias_visibles, es_entrenador
+from .permisos import categorias_propias, categorias_visibles, es_entrenador
 from usuarios.models import ApoderadoJugador, Jugador
 from usuarios.services import registrar_auditoria
 
@@ -889,6 +889,17 @@ def reportes_para_revisar(usuario):
     )
  
  
+def reportes_para_validar(usuario):
+    """
+    Reportes que el usuario puede validar o rechazar: solo los de las categorías
+    que dirige como entrenador. Ser además Administración permite ver todos,
+    pero no decidir sobre categorías ajenas.
+    """
+    if not puede_validar_lesiones(usuario):
+        return ReporteLesion.objects.none()
+    return ReporteLesion.objects.filter(jugador__categoria_actual__in=categorias_propias(usuario))
+
+
 def situacion_reporte(reporte, hoy=None):
     """
     Cómo leer un reporte hoy: (clave, texto).
@@ -1033,8 +1044,8 @@ def revisar_reporte_lesion(*, usuario, reporte, decision, comentario=""):
     Validación humana del cuerpo técnico.
     No modifica la asistencia ni justifica ausencias automáticamente.
     """
-    if not puede_validar_lesiones(usuario) or not reportes_para_revisar(usuario).filter(pk=reporte.pk).exists():
-        raise ValidationError("No tienes permiso para revisar este reporte.")
+    if not reportes_para_validar(usuario).filter(pk=reporte.pk).exists():
+        raise ValidationError("Solo el entrenador de la categoría puede validar o rechazar este reporte.")
     if reporte.estado != ReporteLesion.Estado.PENDIENTE:
         raise ValidationError("Este reporte ya fue revisado.")
     if decision not in (ReporteLesion.Estado.VALIDADO, ReporteLesion.Estado.RECHAZADO):
