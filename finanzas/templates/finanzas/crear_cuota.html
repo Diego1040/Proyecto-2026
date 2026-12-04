@@ -172,6 +172,21 @@
       montoError.dataset.clientError = "true";
     };
 
+    const permitidas = ["Backspace", "Delete", "Tab", "ArrowLeft", "ArrowRight", "Home", "End", "Enter"];
+    monto.addEventListener("keydown", (evento) => {
+      if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
+      if (permitidas.includes(evento.key) || /^\d$/.test(evento.key)) return;
+      evento.preventDefault();
+      mostrarErrorMonto("Ingresa el monto solo con números, sin puntos ni letras.");
+    });
+    monto.addEventListener("paste", (evento) => {
+      const texto = (evento.clipboardData || window.clipboardData).getData("text").trim();
+      if (!/^\d+$/.test(texto)) {
+        evento.preventDefault();
+        mostrarErrorMonto("Ingresa el monto solo con números, sin puntos ni letras.");
+      }
+    });
+
     monto.addEventListener("input", () => {
       if (digitosMaximos > 0 && monto.value.length > digitosMaximos) {
         monto.value = ultimoValorValido;

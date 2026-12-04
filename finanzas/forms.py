@@ -93,7 +93,7 @@ class AvisoCobranzaForm(forms.ModelForm):
             raise forms.ValidationError("La fecha del aviso no puede ser de hace más de un año.")
         return fecha
 
-MONTO_MAXIMO_CUOTA = getattr(settings, "AYLLU_MONTO_MAXIMO_CUOTA", 500000)
+MONTO_MAXIMO_CUOTA = getattr(settings, "AYLLU_MONTO_MAXIMO_CUOTA", 200000)
 
 
 class JugadorFechaIngresoSelect(forms.Select):
@@ -188,6 +188,9 @@ class CuotaForm(forms.ModelForm):
 
     def clean_monto(self):
         monto = self.cleaned_data["monto"]
+        texto = str(self.data.get(self.add_prefix("monto"), "")).strip()
+        if not texto.isdigit():
+            raise forms.ValidationError("Ingresa el monto solo con números, sin puntos ni letras.")
         if monto > MONTO_MAXIMO_CUOTA:
             raise forms.ValidationError(f"El monto no puede superar ${MONTO_MAXIMO_CUOTA:,.0f}.".replace(",", "."))
         return monto
