@@ -640,8 +640,8 @@
             <span class="grupo-cuotas__nombre">
               <strong>{{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}</strong>
               <span class="grupo-cuotas__indicadores">
-                <span>{{ grupo.cuotas|length }} cuotas registradas</span>
-                <span>{{ grupo.cuotas_vencidas|length }} vencidas</span>
+                <span>{{ grupo.cuotas|length }} cuota{{ grupo.cuotas|length|pluralize }} registrada{{ grupo.cuotas|length|pluralize }}</span>
+                <span>{{ grupo.cuotas_vencidas|length }} vencida{{ grupo.cuotas_vencidas|length|pluralize }}</span>
                 <span>{{ grupo.cuotas_por_vencer|length }} por vencer</span>
                 <span>Total sin pagar: ${{ grupo.total_pendiente|floatformat:"0g" }}</span>
               </span>
