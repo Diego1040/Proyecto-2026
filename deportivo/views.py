@@ -762,10 +762,11 @@ def nueva_nomina(request):
         lugar, error_lugar = lugar_desde_seleccion(None, datos.get("lugar") or (evento.lugar if evento else ""))
         error_lugar = None
 
+    errores_campo = {}
     if request.method == "POST":
         try:
             if error_lugar:
-                raise ValidationError(error_lugar)
+                raise ValidationError({"lugar_tipo": [error_lugar]})
             nomina = crear_nomina(
                 usuario=usuario,
                 categoria=categoria,
@@ -777,8 +778,13 @@ def nueva_nomina(request):
                 jugador_ids=request.POST.getlist("jugadores"),
             )
         except ValidationError as error:
-            for mensaje in error.messages:
-                messages.error(request, mensaje)
+            # Cada error se muestra debajo de su campo; arriba solo un aviso general
+            # y los que no tienen campo propio (categoría o partido del calendario).
+            errores_campo = error.message_dict if hasattr(error, "error_dict") else {"__all__": error.messages}
+            messages.error(request, AVISO_REVISAR_CAMPOS)
+            for clave in ("categoria", "evento", "__all__"):
+                for mensaje in errores_campo.get(clave, []):
+                    messages.error(request, mensaje)
         else:
             cantidad = nomina.integrantes.count()
             integrantes = "jugador" if cantidad == 1 else "jugadores"
@@ -808,6 +814,7 @@ def nueva_nomina(request):
         "seccion": "nominas",
         "previo": request.POST if request.method == "POST" else (request.GET if "titulo" in request.GET else None),
         "seleccionados": request.POST.getlist("jugadores") if request.method == "POST" else [],
+        "errores_campo": errores_campo,
     })
 
 

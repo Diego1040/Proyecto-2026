@@ -730,28 +730,35 @@ LARGO_MAXIMO_OBSERVACIONES = 500
 
 @transaction.atomic
 def crear_nomina(*, usuario, categoria, titulo, fecha, lugar="", evento=None, jugador_ids=(), observaciones=""):
-    """Valida y guarda la nómina con sus jugadores. Lanza ValidationError con la lista de errores."""
-    errores = []
+    """
+    Valida y guarda la nómina con sus jugadores.
+    Lanza ValidationError con los errores por campo (titulo, fecha, lugar_tipo,
+    observaciones, jugadores); "categoria" y "evento" no tienen campo propio.
+    """
+    errores = {}
+
+    def agregar(campo, mensaje):
+        errores.setdefault(campo, []).append(mensaje)
     hoy = timezone.localdate()
 
     if categoria is None:
-        errores.append("Selecciona una categoría válida.")
+        agregar("categoria", "Selecciona una categoría válida.")
     if not titulo:
-        errores.append("Escribe el partido o rival de la nómina.")
+        agregar("titulo", "Escribe el partido o rival de la nómina.")
     elif len(titulo) > LARGO_MAXIMO_TITULO:
-        errores.append(f"El partido o rival puede tener como máximo {LARGO_MAXIMO_TITULO} caracteres.")
+        agregar("titulo", f"El partido o rival puede tener como máximo {LARGO_MAXIMO_TITULO} caracteres.")
     if len(lugar) > LARGO_MAXIMO_LUGAR:
-        errores.append(f"El lugar puede tener como máximo {LARGO_MAXIMO_LUGAR} caracteres.")
+        agregar("lugar_tipo", f"El lugar puede tener como máximo {LARGO_MAXIMO_LUGAR} caracteres.")
     if len(observaciones) > LARGO_MAXIMO_OBSERVACIONES:
-        errores.append(f"Las observaciones pueden tener como máximo {LARGO_MAXIMO_OBSERVACIONES} caracteres.")
+        agregar("observaciones", f"Las observaciones pueden tener como máximo {LARGO_MAXIMO_OBSERVACIONES} caracteres.")
     if not fecha:
-        errores.append("Indica la fecha del partido.")
+        agregar("fecha", "Indica la fecha del partido.")
     elif fecha < hoy:
-        errores.append("No se puede generar una nómina para un partido que ya pasó.")
+        agregar("fecha", "No se puede generar una nómina para un partido que ya pasó.")
     elif fecha > hoy + timedelta(days=365):
-        errores.append("La fecha del partido puede ser como máximo dentro de un año.")
+        agregar("fecha", "La fecha del partido puede ser como máximo dentro de un año.")
     if evento is not None and categoria is not None and evento.categoria_id != categoria.pk:
-        errores.append("El partido elegido no es de esa categoría.")
+        agregar("evento", "El partido elegido no es de esa categoría.")
 
     ids = {int(i) for i in jugador_ids if str(i).isdigit()}
     candidatos = {c["jugador"].pk: c for c in candidatos_nomina(categoria, fecha)} if categoria else {}
@@ -759,31 +766,34 @@ def crear_nomina(*, usuario, categoria, titulo, fecha, lugar="", evento=None, ju
 
     minimo = minimo_jugadores_nomina()
     if not elegidos:
-        errores.append("Selecciona al menos un jugador.")
+        agregar("jugadores", "Selecciona al menos un jugador.")
     elif len(elegidos) < minimo:
-        errores.append(f"La nómina necesita al menos {minimo} jugadores para presentarse al partido.")
+        agregar("jugadores", f"La nómina necesita al menos {minimo} jugadores para presentarse al partido.")
     elif len(elegidos) > MAX_JUGADORES_NOMINA:
-        errores.append(f"La nómina admite como máximo {MAX_JUGADORES_NOMINA} jugadores.")
+        agregar("jugadores", f"La nómina admite como máximo {MAX_JUGADORES_NOMINA} jugadores.")
     if len(elegidos) != len(ids):
-        errores.append("Hay jugadores que no pertenecen a la categoría o no están activos.")
+        agregar("jugadores", "Hay jugadores que no pertenecen a la categoría o no están activos.")
 
     for candidato in elegidos:
         jugador = candidato["jugador"]
 
         if jugador_bloqueado_por_morosidad(jugador):
-            errores.append(
+            agregar(
+                "jugadores",
                 f"{jugador.nombres} {jugador.apellidos} no puede incluirse "
                 "en la nómina porque acumula dos o más mensualidades "
                 "vencidas e impagas."
             )
         for restriccion in candidato["restricciones"]:
             hasta = f" hasta el {restriccion.fecha_fin:%d/%m/%Y}" if restriccion.fecha_fin else ""
-            errores.append(
+            agregar(
+                "jugadores",
                 f"{jugador.nombres} {jugador.apellidos} tiene {restriccion.get_tipo_display().lower()}"
                 f"{hasta}: no puede jugar el {fecha:%d/%m/%Y}."
             )
         if candidato["asistencia_baja"]:
-            errores.append(
+            agregar(
+                "jugadores",
                 f"{jugador.nombres} {jugador.apellidos} tiene {candidato['asistencia']}% de asistencia "
                 f"en los últimos {DIAS_ASISTENCIA_NOMINA} días (mínimo {asistencia_minima_nomina()}%)."
             )
