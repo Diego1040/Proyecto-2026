@@ -649,6 +649,26 @@ def descargar_comprobante_pdf(request, pago_id):
     return respuesta
 
 
+
+MINUTOS_INTENTO_SIN_TOKEN = 5
+
+
+def liberar_intentos_sin_token(cuota):
+    """
+    Un intento INICIADO sin token nunca llegó al formulario de Webpay, así que
+    con él no se pudo cobrar (por ejemplo, si el servidor se detuvo a mitad).
+    Pasados unos minutos se marca EXPIRADO para no dejar la cuota trabada:
+    se puede volver a pagar o registrar un pago externo.
+    """
+    limite = timezone.now() - timedelta(minutes=MINUTOS_INTENTO_SIN_TOKEN)
+    return Pago.objects.filter(
+        cuota=cuota,
+        estado=Pago.Estado.INICIADO,
+        token_ws="",
+        creado_en__lt=limite,
+    ).update(estado=Pago.Estado.EXPIRADO, actualizado_en=timezone.now())
+
+
 @login_required
 @require_POST
 def iniciar_pago(request, cuota_id):
@@ -674,6 +694,7 @@ def iniciar_pago(request, cuota_id):
         messages.warning(request, "Esta cuota ya tiene un pago confirmado.")
         return redirect("finanzas:mis_cuotas")
 
+    liberar_intentos_sin_token(cuota)
     if Pago.objects.filter(
         cuota=cuota,
         estado=Pago.Estado.INICIADO,
@@ -1542,6 +1563,7 @@ def registrar_pago_manual(request, cuota_id):
                 )
                 return redirect("finanzas:tesoreria")
 
+            liberar_intentos_sin_token(cuota)
             if Pago.objects.filter(
                 cuota=cuota,
                 estado=Pago.Estado.INICIADO,
