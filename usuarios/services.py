@@ -376,6 +376,8 @@ def rechazar_solicitud_inscripcion(
         motivo_rechazo = solicitud.motivo_rechazo
         transaction.on_commit(lambda: enviar_correo_rechazo(correo=correo, motivo=motivo_rechazo), robust=True)
 
+    # Para avisar a Administración si no había a quién notificar (no se guarda)
+    solicitud.notificacion_enviada = bool(correo)
     return solicitud
 
 

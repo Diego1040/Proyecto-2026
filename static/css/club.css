@@ -40,6 +40,7 @@
 .pie-club a { color: white; text-decoration: underline; }
 .pie-club strong { color: white; }
 .avisos .aviso { margin-block: 0 8px; border-left-width: 4px; }
+.aviso.warning { background: #fff6dd; border-color: #b7791f; color: #744210; }
 .aviso a, .resumen-errores a { text-decoration: underline; }
 .sesion-club h1, .formulario-inscripcion h1 { font: 700 clamp(2rem,4vw,3.1rem)/1.07 var(--titular); letter-spacing: -.025em; text-transform: none; overflow-wrap: anywhere; }
 .sesion-club h2, .formulario-inscripcion legend { font-family: var(--titular); }

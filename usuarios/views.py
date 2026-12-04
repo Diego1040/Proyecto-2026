@@ -225,6 +225,20 @@ def agregar_jugador_apoderado(request):
     )
 
 
+AVISO_RECHAZO_SIN_CORREO = (
+    "Solicitud rechazada, pero no se pudo notificar: no hay un correo válido "
+    "del apoderado o del jugador. Avísale por otro medio (teléfono o WhatsApp)."
+)
+
+
+def _mensaje_rechazo(request, solicitud):
+    """Éxito si se notificó por correo; advertencia si no había a quién notificar."""
+    if getattr(solicitud, "notificacion_enviada", True):
+        messages.success(request, "Solicitud rechazada. Se envió el motivo por correo.")
+    else:
+        messages.warning(request, AVISO_RECHAZO_SIN_CORREO)
+
+
 @user_passes_test(
     es_administracion,
     login_url="login",
@@ -364,7 +378,7 @@ def solicitud_aprobar(request, pk):
             return redirect("solicitud_detalle", pk=pk)
 
         try:
-            rechazar_solicitud_inscripcion(
+            rechazada = rechazar_solicitud_inscripcion(
                 solicitud=solicitud,
                 usuario=request.user,
                 motivo=form.cleaned_data["motivo"],
@@ -372,7 +386,7 @@ def solicitud_aprobar(request, pk):
         except ValidationError as exc:
             messages.error(request, " ".join(exc.messages))
         else:
-            messages.success(request, "Solicitud rechazada.")
+            _mensaje_rechazo(request, rechazada)
         return redirect("solicitud_detalle", pk=pk)
 
     if decision != "APROBAR":
@@ -413,7 +427,7 @@ def solicitud_rechazar(request, pk):
 
     if form.is_valid():
         try:
-            rechazar_solicitud_inscripcion(
+            rechazada = rechazar_solicitud_inscripcion(
                 solicitud=solicitud,
                 usuario=request.user,
                 motivo=form.cleaned_data["motivo"],
@@ -424,10 +438,7 @@ def solicitud_rechazar(request, pk):
                 " ".join(exc.messages),
             )
         else:
-            messages.success(
-                request,
-                "Solicitud rechazada.",
-            )
+            _mensaje_rechazo(request, rechazada)
     else:
         messages.error(
             request,
