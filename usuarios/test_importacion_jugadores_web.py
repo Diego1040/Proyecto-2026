@@ -10,7 +10,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.apps import apps
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.core import mail
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -20,8 +20,12 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
+from deportivo.models import Asistencia, Entrenamiento
+from deportivo.services import crear_nomina, jugadores_del_entrenamiento, registrar_asistencia
+from finanzas.models import Cuota
+
 from . import temporales_importacion_jugadores as temporales
-from .importacion_jugadores import importar_archivo_jugadores, validar_archivo_jugadores
+from .importacion_jugadores import ENCABEZADOS, ENCABEZADOS_OFICIALES, importar_archivo_jugadores, validar_archivo_jugadores
 from .models import (
     Apoderado, ApoderadoJugador, Categoria, HistorialCategoria, Jugador,
     ReglaCategoria, SolicitudInscripcion, Usuario,
@@ -98,6 +102,7 @@ class ImportacionJugadoresWebTest(TestCase):
 
     def test_anonimo_no_accede_a_ninguna_etapa(self):
         self.client.logout()
+        self.assertIn(reverse("login"), self.client.get(reverse("importacion_jugadores_plantilla")).url)
         for etapa in (None, "reporte", "confirmar", "resultado"):
             with self.subTest(etapa=etapa):
                 url = self.url if etapa is None else self.ruta(etapa, uuid4())
@@ -120,6 +125,7 @@ class ImportacionJugadoresWebTest(TestCase):
                 if grupo:
                     usuario.groups.add(Group.objects.get_or_create(name=grupo)[0])
                 self.client.force_login(usuario)
+                self.assertEqual(self.client.get(reverse("importacion_jugadores_plantilla")).status_code, 403)
                 for etapa in (None, "reporte", "confirmar", "resultado"):
                     url = self.url if etapa is None else self.ruta(etapa, uuid4())
                     respuesta = self.client.post(url) if etapa == "confirmar" else self.client.get(url)
@@ -213,14 +219,16 @@ class ImportacionJugadoresWebTest(TestCase):
         jugador = Jugador.objects.get()
         self.assertEqual((jugador.nombres, jugador.apellidos), ("María José", "D'Ávila Ríos-Díaz"))
 
-    def test_edad_maxima_se_evalua_en_la_temporada_historica(self):
+    def test_web_bloquea_temporada_historica_y_motor_conserva_edad_maxima_en_esa_temporada(self):
         call_command("cargar_categorias", temporada=2015, verbosity=0)
-        self.subir([
+        filas = [
             fila_base(**{"F.N": date(1955, 1, 1), "CAT.": "T/C"}),
             fila_base(RUT="22222222-2", **{"F.N": date(1954, 12, 31), "CAT.": "T/C"}),
-        ], temporada=2015)
-        self.assertEqual(self.proceso()["resumen"]["revisión"], 1)
-        self.confirmar()
+        ]
+        self.assertContains(self.subir(filas, temporada=2015), "Solo puedes importar en la temporada vigente")
+        self.assertNotIn(CLAVE_SESION, self.client.session)
+        informe = importar_archivo_jugadores(libro_xlsx(filas), temporada=2015, fecha_referencia=REFERENCIA)
+        self.assertEqual(informe.resumen["revisión"], 1)
         self.assertEqual(Jugador.objects.get().fecha_nacimiento, date(1955, 1, 1))
 
     def test_vista_previa_y_reporte_reutilizan_errores_y_pendientes_del_motor(self):
@@ -230,16 +238,140 @@ class ImportacionJugadoresWebTest(TestCase):
         ])
         antes = self.snapshot()
         respuesta = self.client.get(self.url)
-        for texto in ("Apoderados pendientes", "Contactos pendientes", "Errores y revisión", "RUT ausente", "=1+1"):
+        for texto in ("Válidos con apoderado pendiente", "Contactos inválidos", "Con errores", "RUT ausente"):
             self.assertContains(respuesta, texto)
+        self.assertNotContains(respuesta, "=1+1")
         contenido = self.descargar()
         libro = load_workbook(BytesIO(contenido), data_only=False)
-        self.assertEqual(libro.sheetnames, ["Resumen", "Revision", "Apoderados_pendientes", "Contactos_pendientes"])
+        self.assertEqual(libro.sheetnames, ["Resumen", "Revision", "Apoderados_pendientes", "Resultados", "Contactos_pendientes"])
         self.assertEqual(libro["Apoderados_pendientes"]["G2"].value, "=1+1")
         self.assertEqual(libro["Apoderados_pendientes"]["G2"].data_type, "s")
+        self.assertEqual(libro["Resultados"]["R2"].value, "=1+1")
+        self.assertEqual(libro["Resultados"]["R2"].data_type, "s")
         self.assertEqual(libro["Resumen"]["B2"].value, "historicos.xlsx")
         libro.close()
         self.assertEqual(self.snapshot(), antes)
+
+    def test_plantilla_oficial_importa_solo_hoja1_y_admite_alias_historico(self):
+        descarga = self.client.get(reverse("importacion_jugadores_plantilla"))
+        self.assertEqual(descarga.status_code, 200)
+        contenido = b"".join(descarga.streaming_content)
+        descarga.close()
+        with BytesIO(contenido) as archivo:
+            libro = load_workbook(archivo)
+            self.assertEqual(libro.sheetnames, ["Hoja1", "Ejemplos", "Instrucciones"])
+            self.assertEqual(tuple(c.value for c in libro["Hoja1"][1]), ENCABEZADOS_OFICIALES)
+            self.assertEqual(libro["Hoja1"]["D2"].number_format, "dd/mm/yyyy")
+            self.assertEqual(len(libro["Hoja1"].data_validations.dataValidation), 4)
+            ejemplos = list(libro["Ejemplos"].values)[1:]
+            libro.close()
+        self.subir(contenido=contenido)
+        self.assertContains(self.client.get(self.url), "No se encontraron jugadores en Hoja1")
+        self.assertEqual(self.proceso()["resumen"]["jugadores detectados"], 0)
+        filas = [dict(zip(ENCABEZADOS_OFICIALES, valores)) for valores in ejemplos]
+        self.subir(contenido=libro_xlsx(filas, ENCABEZADOS_OFICIALES).getvalue())
+        self.assertEqual(self.proceso()["resumen"]["importables"], len(filas))
+        respuesta = self.subir(contenido=libro_xlsx([], ENCABEZADOS + ("ACTIVO",)).getvalue())
+        self.assertContains(respuesta, "aparecen ACTIVO y AVTIVO")
+        self.subir([fila_base(AVTIVO="SI")])
+        self.assertEqual(self.proceso()["resumen"]["importables"], 1)
+
+    def test_sin_reglas_activas_bloquea_validacion_y_confirmacion(self):
+        self.subir()
+        confirmar = self.ruta("confirmar")
+        ReglaCategoria.objects.update(activa=False)
+        self.assertContains(self.client.get(self.url, {"preparar": 1}), "Configúralas antes de validar")
+        self.assertContains(self.subir(), "La temporada vigente no tiene reglas de categoría activas")
+        self.assertEqual(self.client.post(confirmar, {"confirmar": "si"}).status_code, 302)
+        self.assertFalse(Jugador.objects.exists())
+
+    def test_filtros_paginacion_y_reporte_no_reducen_importacion_de_150_jugadores(self):
+        def rut(numero):
+            suma = sum(int(digito) * (2 + posicion % 6) for posicion, digito in enumerate(reversed(str(numero))))
+            resto = (11 - suma % 11) % 11
+            return f"{numero}-{resto if resto != 10 else 'K'}"
+
+        filas = [fila_base(RUT=rut(n), NOMBRES="Lucía Elena", APELLIDOS="Pérez Díaz")
+                 for n in range(43000000, 43000150)]
+        self.subir(filas)
+        respuesta = self.client.get(self.url, {"q": "Lucia Perez", "categoria": "U17 Varones", "page": 10})
+        self.assertEqual([f["numero"] for f in respuesta.context["pagina"]], list(range(137, 152)))
+        self.assertEqual(respuesta.context["pagina"].paginator.count, 150)
+        filtro = {"q": filas[-1]["RUT"].replace("-", ""), "resultado": "advertencias"}
+        respuesta = self.client.get(self.url, filtro)
+        self.assertEqual(respuesta.context["pagina"].paginator.count, 1)
+        self.assertContains(respuesta, "Importar 150 jugadores")
+        with BytesIO(self.descargar()) as archivo:
+            libro = load_workbook(archivo, read_only=True)
+            self.assertEqual(libro["Resultados"].max_row, 151)
+            libro.close()
+        self.confirmar()
+        self.assertEqual(Jugador.objects.count(), 150)
+        self.assertEqual(HistorialCategoria.objects.count(), 150)
+        self.assertFalse(Apoderado.objects.exists())
+        self.assertEqual(Usuario.objects.count(), 1)
+        respuesta = self.client.get(self.ruta("resultado"), filtro)
+        self.assertContains(respuesta, "Creado")
+        self.assertNotContains(respuesta, "Importar 150 jugadores")
+        with BytesIO(self.descargar()) as archivo:
+            libro = load_workbook(archivo, read_only=True)
+            self.assertEqual({f[7] for f in list(libro["Resultados"].values)[1:]}, {"CREADO"})
+            libro.close()
+
+    def test_cambiar_archivo_conserva_proceso_y_reporte_hasta_validar_reemplazo(self):
+        self.subir()
+        identificador = self.proceso()["id"]
+        abierto = self.client.get(self.ruta("reporte"))
+        self.addCleanup(abierto.close)
+        respuesta = self.client.post(self.url, {"accion": "preparar"}, follow=True)
+        self.assertContains(respuesta, "Volver al proceso anterior")
+        self.subir(contenido=b"corrupto")
+        self.assertEqual(self.proceso()["id"], identificador)
+        respuesta = self.subir([fila_base(RUT=None)])
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertNotEqual(self.proceso()["id"], identificador)
+        datos = b"".join(abierto.streaming_content)
+        self.assertTrue(datos.startswith(b"PK"))
+
+    def test_importados_pueden_gestionarse_segun_estado_y_categoria(self):
+        self.grupo.permissions.add(Permission.objects.get(codename="view_periodoinactividad"))
+        filas = [fila_base(RUT=f"{str(n) * 8}-{n}", AVTIVO="SI" if n <= 5 else "NO")
+                 for n in range(1, 7)]
+        self.subir(filas)
+        self.confirmar()
+        activos = list(Jugador.objects.filter(estado=Jugador.Estado.ACTIVO))
+        inactivo = Jugador.objects.get(estado=Jugador.Estado.INACTIVO)
+        self.assertEqual(len(activos), 5)
+        self.assertEqual(HistorialCategoria.objects.count(), 6)
+        self.assertContains(self.client.get(reverse("categorias_jugadores"), {"q": activos[0].rut}), activos[0].rut)
+        self.assertContains(self.client.get(reverse("gestion_inactividad"), {"q": inactivo.rut}), inactivo.rut)
+        categoria = activos[0].categoria_actual
+        entrenamiento = Entrenamiento.objects.create(
+            categoria=categoria, nombre="Entrenamiento RF-021", fecha=REFERENCIA,
+            duracion=90, creado_por=self.administracion,
+        )
+        self.assertCountEqual(jugadores_del_entrenamiento(entrenamiento), activos)
+        registrar_asistencia(
+            entrenamiento=entrenamiento, usuario=self.administracion,
+            estados={jugador.pk: Asistencia.Estado.PRESENTE for jugador in [*activos, inactivo]},
+            motivo="Comprobación de asistencia posterior a la importación",
+        )
+        self.assertCountEqual(
+            Asistencia.objects.filter(entrenamiento=entrenamiento).values_list("jugador_id", flat=True),
+            [jugador.pk for jugador in activos],
+        )
+        nomina = crear_nomina(
+            usuario=self.administracion, categoria=categoria, titulo="Nómina RF-021",
+            fecha=REFERENCIA, jugador_ids=[jugador.pk for jugador in activos],
+        )
+        self.assertEqual(nomina.integrantes.count(), 5)
+        jugador = activos[0]
+        self.assertIsNone(jugador.fecha_ingreso)
+        cuota = Cuota(jugador=jugador, periodo=REFERENCIA.replace(day=1),
+                      monto=15000, fecha_vencimiento=REFERENCIA)
+        cuota.full_clean()
+        cuota.save()
+        self.assertTrue(Cuota.objects.filter(jugador=jugador).exists())
 
     def test_confirmar_importa_validos_sin_cuentas_apoderados_ni_efectos_en_otras_apps(self):
         filas = [fila_base(), fila_base(RUT=None), fila_base(

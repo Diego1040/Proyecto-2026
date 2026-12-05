@@ -18,6 +18,8 @@ urlpatterns = [
     path("administracion/usuarios/<int:pk>/", views_gestion_usuarios.detalle_usuario, name="detalle_usuario"),
     path("administracion/importar-jugadores/", views_importacion_jugadores.importacion_jugadores,
          name="importacion_jugadores"),
+    path("administracion/importar-jugadores/plantilla/", views_importacion_jugadores.importacion_jugadores_plantilla,
+         name="importacion_jugadores_plantilla"),
     path("administracion/importar-jugadores/<uuid:proceso_id>/confirmar/",
          views_importacion_jugadores.importacion_jugadores_confirmar, name="importacion_jugadores_confirmar"),
     path("administracion/importar-jugadores/<uuid:proceso_id>/reporte/",
