@@ -241,17 +241,57 @@ def tomar_asistencia(request, pk):
     # el día del entrenamiento deja al jugador sugerido como "Justificado" con el motivo.
     # Solo se sugiere si todavía no hay registro; el entrenador puede cambiarlo.
     restricciones = restricciones_vigentes(jugadores, hoy=entrenamiento.fecha)
-    sugeridos = {
-        j.pk: justificacion_por_restriccion(restricciones[j.pk])
-        for j in jugadores
-        if j.pk in restricciones and j.pk not in registradas
-    }
+    restricciones_por_fila = {}
+    for jugador in jugadores:
+        reportes = restricciones.get(jugador.pk, [])
+        if not reportes:
+            continue
+        registro = registradas.get(jugador.pk)
+        if registro is not None:
+            # Un reporte sin fecha de revisión verificable también se trata
+            # conservadoramente: nunca se reescribe un registro ya existente.
+            reportes_aplicables = [
+                reporte for reporte in reportes
+                if reporte.revisado_en is not None
+                and reporte.revisado_en <= registro.modificado_en
+            ]
+            if not reportes_aplicables:
+                restricciones_por_fila[jugador.pk] = {
+                    "historica": True,
+                    "bloqueada": False,
+                    "reportes": [],
+                }
+                continue
+            reportes = reportes_aplicables
+        restricciones_por_fila[jugador.pk] = {
+            "historica": False,
+            "bloqueada": True,
+            "reportes": reportes,
+        }
     filas = [
         {
             "jugador": j,
-            "estado": registradas[j.pk].estado if j.pk in registradas else ("JUSTIFICADO" if j.pk in sugeridos else "PRESENTE"),
-            "justificacion": registradas[j.pk].justificacion if j.pk in registradas else sugeridos.get(j.pk, ""),
-            "sugerido_por_licencia": j.pk in sugeridos,
+            "estado": (
+                registradas[j.pk].estado
+                if j.pk in registradas and restricciones_por_fila.get(j.pk, {}).get("historica")
+                else "JUSTIFICADO"
+                if restricciones_por_fila.get(j.pk, {}).get("bloqueada")
+                else registradas[j.pk].estado
+                if j.pk in registradas
+                else "PRESENTE"
+            ),
+            "justificacion": (
+                registradas[j.pk].justificacion
+                if j.pk in registradas and restricciones_por_fila.get(j.pk, {}).get("historica")
+                else justificacion_por_restriccion(restricciones_por_fila[j.pk]["reportes"])
+                if restricciones_por_fila.get(j.pk, {}).get("bloqueada")
+                else registradas[j.pk].justificacion
+                if j.pk in registradas
+                else ""
+            ),
+            "sugerido_por_licencia": restricciones_por_fila.get(j.pk, {}).get("bloqueada", False),
+            "bloqueada_por_restriccion": restricciones_por_fila.get(j.pk, {}).get("bloqueada", False),
+            "registro_historico_protegido": restricciones_por_fila.get(j.pk, {}).get("historica", False),
             "registro": registradas.get(j.pk),
             "cuidado": cuidado.get(j.pk, {"alertas": [], "contacto": None}),
         }
@@ -400,10 +440,26 @@ def _nombre_previo(previo):
 
 def _render_editar_planificacion(request, entrenamiento, puede_editar, previo=None, errores_campo=None):
     usuario = request.user
+    # Los registros se consultan desde la asistencia ya guardada; esta sección
+    # es exclusivamente informativa y no permite modificar el historial.
+    asistencias = list(
+        entrenamiento.asistencias
+        .select_related("jugador", "registrado_por")
+        .order_by("jugador__apellidos", "jugador__nombres", "jugador_id")
+    )
+    resumen_asistencia = {
+        "total": len(asistencias),
+        "presentes": sum(a.estado == Asistencia.Estado.PRESENTE for a in asistencias),
+        "ausentes": sum(a.estado == Asistencia.Estado.AUSENTE for a in asistencias),
+        "justificados": sum(a.estado == Asistencia.Estado.JUSTIFICADO for a in asistencias),
+    }
     return render(request, "deportivo/editar_planificacion.html", {
         "entrenamiento": entrenamiento,
         "responsables": responsables_posibles(entrenamiento.categoria),
         "historial": historial_planificacion(entrenamiento),
+        "asistencias": asistencias,
+        "resumen_asistencia": resumen_asistencia,
+        "tiene_asistencia": bool(asistencias),
         "puede_editar": puede_editar,
         "rol": "Administración" if es_administracion(usuario) else "Entrenador",
         "elige_responsable": es_administracion(usuario),

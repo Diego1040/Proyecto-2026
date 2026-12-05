@@ -239,9 +239,11 @@ class JustificacionPorLicenciaTest(TestCase):
         self.licencia(ReporteLesion.Estado.VALIDADO, hoy - timedelta(days=1), hoy + timedelta(days=6))
         self.client.force_login(self.entrenador)
         respuesta = self.client.get(reverse("deportivo:tomar_asistencia", args=[e.pk]))
-        self.assertContains(respuesta, "Justificado por licencia validada")
+        self.assertContains(respuesta, "Restricción validada vigente para esta fecha")
         self.assertContains(respuesta, f'value="Licencia médica: Esguince de tobillo (hasta {(hoy + timedelta(days=6)):%d/%m})"')
-        self.assertContains(respuesta, f'name="estado_{self.tomas.pk}" value="JUSTIFICADO" checked')
+        self.assertContains(respuesta, 'value="JUSTIFICADO" checked disabled')
+        self.assertContains(respuesta, f'name="estado_{self.tomas.pk}" value="JUSTIFICADO"')
+        self.assertNotContains(respuesta, f'name="estado_{self.tomas.pk}" value="PRESENTE"')
 
     def test_licencia_pendiente_o_vencida_no_sugiere(self):
         from .models import ReporteLesion
@@ -262,7 +264,72 @@ class JustificacionPorLicenciaTest(TestCase):
         self.client.force_login(self.entrenador)
         respuesta = self.client.get(reverse("deportivo:tomar_asistencia", args=[e.pk]))
         self.assertNotContains(respuesta, "Justificado por licencia validada")
-        self.assertContains(respuesta, f'name="estado_{self.tomas.pk}" value="PRESENTE" checked')
+        self.assertContains(respuesta, "Registro histórico conservado")
+        self.assertContains(respuesta, 'value="PRESENTE" checked disabled')
+        self.assertContains(respuesta, f'name="estado_{self.tomas.pk}" value="PRESENTE"')
+
+
+    def test_post_manipulado_no_permite_presente_con_restriccion_validada(self):
+        from .models import Asistencia, ReporteLesion
+
+        hoy = timezone.localdate()
+        entrenamiento = self.crear(fecha=hoy, hora=time(23, 0))
+        self.licencia(ReporteLesion.Estado.VALIDADO, hoy - timedelta(days=1), hoy + timedelta(days=3))
+        self.client.force_login(self.entrenador)
+
+        respuesta = self.client.post(
+            reverse("deportivo:tomar_asistencia", args=[entrenamiento.pk]),
+            {f"estado_{self.tomas.pk}": "PRESENTE"},
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        asistencia = Asistencia.objects.get(entrenamiento=entrenamiento, jugador=self.tomas)
+        self.assertEqual(asistencia.estado, Asistencia.Estado.JUSTIFICADO)
+        self.assertIn("Licencia médica", asistencia.justificacion)
+
+    def test_registro_previo_a_validacion_se_conserva_al_guardar_lista(self):
+        from .models import Asistencia, ReporteLesion
+
+        hoy = timezone.localdate()
+        entrenamiento = self.crear(fecha=hoy, hora=time(23, 0))
+        registrar_asistencia(
+            entrenamiento=entrenamiento,
+            usuario=self.entrenador,
+            estados={self.tomas.pk: Asistencia.Estado.PRESENTE},
+        )
+        asistencia = Asistencia.objects.get(entrenamiento=entrenamiento, jugador=self.tomas)
+        modificado_original = asistencia.modificado_en
+
+        # La licencia se valida después de que la asistencia ya estaba guardada.
+        self.licencia(ReporteLesion.Estado.VALIDADO, hoy, hoy + timedelta(days=3))
+        registrar_asistencia(
+            entrenamiento=entrenamiento,
+            usuario=self.entrenador,
+            estados={self.tomas.pk: Asistencia.Estado.AUSENTE},
+        )
+
+        asistencia.refresh_from_db()
+        self.assertEqual(asistencia.estado, Asistencia.Estado.PRESENTE)
+        self.assertEqual(asistencia.modificado_en, modificado_original)
+
+        self.client.force_login(self.entrenador)
+        respuesta = self.client.get(reverse("deportivo:tomar_asistencia", args=[entrenamiento.pk]))
+        self.assertContains(respuesta, "Registro histórico conservado")
+        self.assertContains(respuesta, f'name="estado_{self.tomas.pk}" value="PRESENTE"')
+
+    def test_restriccion_validada_fija_justificado_y_no_muestra_presente(self):
+        from .models import ReporteLesion
+
+        hoy = timezone.localdate()
+        entrenamiento = self.crear(fecha=hoy, hora=time(23, 0))
+        self.licencia(ReporteLesion.Estado.VALIDADO, hoy, hoy + timedelta(days=3))
+        self.client.force_login(self.entrenador)
+
+        respuesta = self.client.get(reverse("deportivo:tomar_asistencia", args=[entrenamiento.pk]))
+
+        self.assertContains(respuesta, 'data-restringido="true"')
+        self.assertContains(respuesta, 'value="JUSTIFICADO" checked disabled')
+        self.assertNotContains(respuesta, f'name="estado_{self.tomas.pk}" value="PRESENTE"')
 
 
 class JustificacionVariasRestriccionesTest(TestCase):
