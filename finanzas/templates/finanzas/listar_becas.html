@@ -60,6 +60,26 @@
                                             <span class="pill cat">Renovada</span>
                                         {% else %}
                                             <span class="pill">Finalizada</span>
+                                            {% if beca.fecha_finalizacion %}
+                                                <small>Fecha: {{ beca.fecha_finalizacion|date:"d/m/Y" }}</small>
+                                            {% endif %}
+                                            {% if beca.finalizada_por %}
+                                                <small>Responsable: {{ beca.finalizada_por.get_full_name|default:beca.finalizada_por.rut }}</small>
+                                            {% endif %}
+                                            {% if beca.motivo_finalizacion %}
+                                                <details class="beca-motivo">
+        <summary class="beca-motivo__resumen">
+            <span>Ver motivo</span>
+            <span class="beca-motivo__indicador" aria-hidden="true"></span>
+        </summary>
+        <div class="beca-motivo__panel">
+            <div class="beca-motivo__etiqueta">Motivo registrado</div>
+            <div class="beca-motivo__texto">
+                <small>{{ beca.motivo_finalizacion }}</small>
+            </div>
+        </div>
+    </details>
+                                            {% endif %}
                                         {% endif %}
                                     </td>
                                     <td>
@@ -75,15 +95,53 @@
                                                 </form>
                                             {% endif %}
 
-                                            <form class="form-accion"
-                                                  method="post"
-                                                  action="{% url 'finanzas:finalizar_beca' beca.id %}"
-                                                  onsubmit="return confirm('¿Confirmas finalizar esta beca?');">
-                                                {% csrf_token %}
-                                                <button class="btn-mini btn-finalizar" type="submit">
-                                                    Finalizar
-                                                </button>
-                                            </form>
+                                            <button
+                                                type="button"
+                                                class="btn-mini btn-finalizar js-abrir-modal-beca"
+                                                data-modal-target="modal-finalizar-beca-{{ beca.id }}"
+                                            >
+                                                Finalizar
+                                            </button>
+
+                                            <dialog
+                                                class="modal-beca"
+                                                id="modal-finalizar-beca-{{ beca.id }}"
+                                                aria-labelledby="titulo-modal-beca-{{ beca.id }}"
+                                            >
+                                                <section class="modal-beca__contenido">
+                                                    <div class="modal-beca__encabezado">
+                                                        <span class="modal-beca__etiqueta">Confirmación de acción sensible</span>
+                                                        <h2 id="titulo-modal-beca-{{ beca.id }}">Finalizar beca</h2>
+                                                        <p>
+                                                            Vas a finalizar la beca de
+                                                            <strong>{{ beca.jugador.nombres }} {{ beca.jugador.apellidos }}</strong>.
+                                                            Esta acción quedará registrada en el historial.
+                                                        </p>
+                                                    </div>
+
+                                                    <form class="modal-beca__form" method="post" action="{% url 'finanzas:finalizar_beca' beca.id %}">
+                                                        {% csrf_token %}
+                                                        <div class="modal-beca__campo">
+                                                            <label for="motivo-finalizacion-{{ beca.id }}">Motivo de finalización <span aria-hidden="true">*</span></label>
+                                                            <textarea
+                                                                id="motivo-finalizacion-{{ beca.id }}"
+                                                                name="motivo_finalizacion"
+                                                                rows="4"
+                                                                minlength="10"
+                                                                maxlength="500"
+                                                                required
+                                                                placeholder="Explica por qué se finaliza esta beca (mínimo 10 caracteres)."
+                                                            ></textarea>
+                                                            <small>Obligatorio. Debe contener entre 10 y 500 caracteres.</small>
+                                                        </div>
+
+                                                        <div class="modal-beca__acciones">
+                                                            <button type="button" class="btn gris" data-cerrar-modal-beca>Cancelar</button>
+                                                            <button type="submit" class="btn modal-beca__confirmar">Confirmar finalización</button>
+                                                        </div>
+                                                    </form>
+                                                </section>
+                                            </dialog>
                                         {% else %}
                                             <span>Sin acciones</span>
                                         {% endif %}
@@ -111,4 +169,228 @@
             y no debe mostrarse en los paneles de apoderados ni alumnos.
         </div>
     </main>
+
+
+<style>
+    .modal-beca {
+        width: min(92vw, 560px);
+        max-width: 560px;
+        max-height: 90vh;
+        padding: 0;
+        border: 0;
+        border-radius: 16px;
+        color: #202938;
+        background: #fff;
+        box-shadow: 0 24px 70px rgba(0, 0, 0, .28);
+    }
+
+    .modal-beca::backdrop {
+        background: rgba(15, 23, 42, .64);
+        backdrop-filter: blur(3px);
+    }
+
+    .modal-beca__contenido {
+        padding: clamp(20px, 4vw, 30px);
+    }
+
+    .modal-beca__etiqueta {
+        display: inline-block;
+        margin-bottom: 9px;
+        color: #9b3434;
+        font-size: .78rem;
+        font-weight: 700;
+        letter-spacing: .04em;
+        text-transform: uppercase;
+    }
+
+    .modal-beca__encabezado h2 {
+        margin: 0 0 10px;
+        font-size: 1.45rem;
+    }
+
+    .modal-beca__encabezado p {
+        margin: 0 0 22px;
+        line-height: 1.55;
+        color: #4b5563;
+    }
+
+    .modal-beca__campo label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 700;
+    }
+
+    .modal-beca__campo label span {
+        color: #a32929;
+    }
+
+    .modal-beca__campo textarea {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 112px;
+        padding: 12px 13px;
+        border: 1px solid #cbd5e1;
+        border-radius: 9px;
+        font: inherit;
+        resize: vertical;
+    }
+
+    .modal-beca__campo textarea:focus {
+        outline: 3px solid rgba(59, 130, 246, .18);
+        border-color: #4674ad;
+    }
+
+    .modal-beca__campo small {
+        display: block;
+        margin-top: 7px;
+        color: #64748b;
+    }
+
+    .modal-beca__acciones {
+        display: flex;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 24px;
+    }
+
+    .modal-beca__confirmar {
+        border: 1px solid #922b2b;
+        background: #a83232;
+        color: #fff;
+    }
+
+    .modal-beca__confirmar:hover {
+        background: #872626;
+    }
+
+    @media (max-width: 480px) {
+        .modal-beca__acciones {
+            flex-direction: column-reverse;
+        }
+
+        .modal-beca__acciones button {
+            width: 100%;
+        }
+    }
+</style>
+
+<script>
+(function () {
+    "use strict";
+
+    document.querySelectorAll(".js-abrir-modal-beca").forEach(function (boton) {
+        boton.addEventListener("click", function () {
+            const modalId = boton.getAttribute("data-modal-target");
+            const modal = document.getElementById(modalId);
+            if (!modal || typeof modal.showModal !== "function") return;
+
+            modal.showModal();
+            const campoMotivo = modal.querySelector("textarea[name='motivo_finalizacion']");
+            if (campoMotivo) campoMotivo.focus();
+        });
+    });
+
+    document.querySelectorAll("[data-cerrar-modal-beca]").forEach(function (boton) {
+        boton.addEventListener("click", function () {
+            const modal = boton.closest("dialog");
+            if (modal) modal.close();
+        });
+    });
+
+    document.querySelectorAll("dialog.modal-beca").forEach(function (modal) {
+        modal.addEventListener("click", function (evento) {
+            if (evento.target === modal) modal.close();
+        });
+    });
+})();
+</script>
+
+
+
+<style>
+    /* Presentación del motivo de finalización de becas: tema claro y acento naranja */
+    .beca-motivo {
+        display: block;
+        margin-top: 8px;
+        max-width: 560px;
+    }
+
+    .beca-motivo__resumen {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 6px 0;
+        color: #9f3f20;
+        font-size: .88rem;
+        font-weight: 700;
+        cursor: pointer;
+        list-style: none;
+        transition: color .18s ease;
+    }
+
+    .beca-motivo__resumen::-webkit-details-marker { display: none; }
+    .beca-motivo__resumen::marker { content: ""; }
+    .beca-motivo__resumen:hover { color: #c24f26; }
+
+    .beca-motivo__indicador {
+        width: 7px;
+        height: 7px;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        transform: rotate(45deg) translateY(-2px);
+        transition: transform .18s ease;
+    }
+
+    .beca-motivo[open] .beca-motivo__indicador {
+        transform: rotate(225deg) translate(-2px, -1px);
+    }
+
+    .beca-motivo__panel {
+        box-sizing: border-box;
+        margin: 6px 0 10px;
+        padding: 13px 16px 14px;
+        border: 1px solid #f0c5ad;
+        border-left: 4px solid #b94b25;
+        border-radius: 9px;
+        background: #fff8f3;
+        color: #342b27;
+        box-shadow: 0 2px 7px rgba(110, 55, 28, .07);
+        animation: beca-motivo-aparecer .16s ease-out;
+    }
+
+    .beca-motivo__etiqueta {
+        margin-bottom: 7px;
+        color: #9f3f20;
+        font-size: .72rem;
+        font-weight: 800;
+        letter-spacing: .055em;
+        text-transform: uppercase;
+    }
+
+    .beca-motivo__texto {
+        color: #3f3732;
+        font-size: .92rem;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+    }
+
+    .beca-motivo__texto p { margin: 0; }
+
+    @keyframes beca-motivo-aparecer {
+        from { opacity: 0; transform: translateY(-3px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .beca-motivo__panel,
+        .beca-motivo__indicador {
+            animation: none;
+            transition: none;
+        }
+    }
+</style>
+
 {% endblock %}

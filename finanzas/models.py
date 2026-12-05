@@ -349,6 +349,20 @@ class Beca(models.Model):
         help_text="Fecha efectiva en que se finalizó la beca.",
     )
 
+    motivo_finalizacion = models.TextField(
+        blank=True,
+        default="",
+        help_text="Justificación obligatoria al finalizar la beca.",
+    )
+
+    finalizada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="becas_finalizadas",
+    )
+
     estado = models.CharField(
         max_length=12,
         choices=Estado.choices,

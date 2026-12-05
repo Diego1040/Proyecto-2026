@@ -168,6 +168,15 @@ def registrar_asistencia(*, entrenamiento, usuario, estados, motivo="", justific
     jugadores = {
         j.pk: j for j in jugadores_del_entrenamiento(entrenamiento)
     }
+    restricciones_por_jugador = restricciones_vigentes(
+        jugadores.values(), hoy=entrenamiento.fecha
+    )
+    asistencias_existentes = {
+        asistencia.jugador_id: asistencia
+        for asistencia in Asistencia.objects.filter(
+            entrenamiento=entrenamiento, jugador_id__in=jugadores.keys()
+        )
+    }
     if not jugadores:
         raise ValidationError(
             f"No se puede pasar lista: {entrenamiento.categoria} no tiene jugadores activos."
@@ -183,9 +192,32 @@ def registrar_asistencia(*, entrenamiento, usuario, estados, motivo="", justific
         if jugador is None:
             continue
 
-        justificacion = ""
+        reportes_restriccion = restricciones_por_jugador.get(jugador_id, [])
+        asistencia_existente = asistencias_existentes.get(jugador_id)
+
+        if reportes_restriccion and asistencia_existente is not None:
+            # Si la restricción fue validada después de la última modificación de
+            # esta asistencia, el registro es histórico y se conserva intacto.
+            reportes_aplicables = [
+                reporte for reporte in reportes_restriccion
+                if reporte.revisado_en is not None
+                and reporte.revisado_en <= asistencia_existente.modificado_en
+            ]
+            if not reportes_aplicables:
+                continue
+            reportes_restriccion = reportes_aplicables
+
+        if reportes_restriccion:
+            # La restricción ya era válida al registrar/modificar: no se acepta
+            # PRESENTE ni AUSENTE; el estado se fija en JUSTIFICADO.
+            estado = Asistencia.Estado.JUSTIFICADO
+            justificacion = justificacion_por_restriccion(reportes_restriccion)
+        else:
+            justificacion = ""
+            if estado == Asistencia.Estado.JUSTIFICADO:
+                justificacion = " ".join(str(justificaciones.get(jugador_id, "")).split())
+
         if estado == Asistencia.Estado.JUSTIFICADO:
-            justificacion = " ".join(str(justificaciones.get(jugador_id, "")).split())
             if not justificacion:
                 raise ValidationError(
                     f"Indica la justificación de {jugador.nombres} {jugador.apellidos}."

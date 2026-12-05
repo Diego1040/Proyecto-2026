@@ -8,6 +8,33 @@
 .cambio:first-child{border-top:0}
 .cambio small{color:var(--gris);display:block;margin-bottom:4px}
 .cambio ul{margin:0;padding-left:18px}
+.ficha-planificacion{margin-bottom:22px}
+.ficha-planificacion__encabezado{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.ficha-planificacion__encabezado h2{margin:0}
+.ficha-planificacion__estado{display:inline-flex;padding:5px 9px;border-radius:4px;background:var(--linea);color:var(--gris);font-size:.8rem;font-weight:700;white-space:nowrap}
+.ficha-planificacion__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px}
+.dato-planificacion{display:grid;gap:5px;min-width:0}
+.dato-planificacion>span{color:var(--gris);font-size:.82rem}
+.dato-planificacion strong{font-size:1rem;font-weight:600;overflow-wrap:anywhere}
+.dato-planificacion p{margin:0;line-height:1.5;overflow-wrap:anywhere}
+.dato-planificacion--completo{grid-column:1/-1}
+.ficha-planificacion__nota{margin:18px 0 0;padding-top:12px;border-top:1px solid var(--linea);color:var(--gris);font-size:.85rem}
+@media(max-width:600px){.ficha-planificacion__grid{grid-template-columns:1fr}.dato-planificacion--completo{grid-column:auto}.ficha-planificacion__encabezado{align-items:flex-start;flex-direction:column}}
+.asistencia-detalle{margin-top:26px}
+.resumen-asistencia{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.lista-asistencia-detalle{overflow:hidden}
+.fila-asistencia-detalle{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 16px;border-top:1px solid var(--linea)}
+.fila-asistencia-detalle:first-child{border-top:0}
+.datos-asistencia-detalle{min-width:0;display:grid;gap:4px}
+.datos-asistencia-detalle strong{font-weight:600}
+.datos-asistencia-detalle small{color:var(--gris);font-size:.82rem}
+.motivo-asistencia-detalle{margin:2px 0 0;font-size:.88rem;color:var(--gris)}
+.estado-asistencia-detalle{display:inline-flex;align-items:center;white-space:nowrap;border-radius:4px;padding:5px 9px;font-size:.82rem;font-weight:700}
+.estado-asistencia-detalle.presente{background:var(--verde-fondo);color:var(--verde)}
+.estado-asistencia-detalle.ausente{background:var(--rojo-fondo);color:var(--rojo)}
+.estado-asistencia-detalle.justificado{background:var(--ambar-fondo);color:var(--ambar)}
+.nota-asistencia-detalle{margin:9px 0 0;color:var(--gris);font-size:.84rem}
+@media(max-width:520px){.fila-asistencia-detalle{align-items:flex-start;flex-direction:column}.estado-asistencia-detalle{align-self:flex-start}}
 fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:14px}
 </style>
 {% endblock %}
@@ -24,6 +51,7 @@ fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:14px}
     <div class="aviso">Este entrenamiento ya pasó. Solo Administración puede modificar su planificación.</div>
   {% endif %}
  
+{% if puede_editar %}
   <form method="post" class="tarjeta pad" novalidate>
     {% csrf_token %}
     <fieldset {% if not puede_editar %}disabled{% endif %}>
@@ -77,7 +105,51 @@ fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:14px}
     </fieldset>
     <p style="margin:14px 0 0"><a href="{% url 'deportivo:entrenamientos' %}" class="btn gris">Volver a entrenamientos</a></p>
   </form>
- 
+{% else %}
+  <section class="ficha-planificacion tarjeta pad" aria-labelledby="titulo-ficha-planificacion">
+    <div class="ficha-planificacion__encabezado">
+      <div>
+        <p class="etiqueta-seccion">Entrenamiento finalizado</p>
+        <h2 id="titulo-ficha-planificacion">Datos de la planificación</h2>
+      </div>
+      <span class="ficha-planificacion__estado">Solo lectura</span>
+    </div>
+    <div class="ficha-planificacion__grid">
+      <div class="dato-planificacion">
+        <span>Tipo de entrenamiento</span>
+        <strong>{% if entrenamiento.nombre in tipos_entrenamiento %}{{ entrenamiento.nombre }}{% else %}Otro{% endif %}</strong>
+      </div>
+      {% if entrenamiento.nombre not in tipos_entrenamiento %}
+        <div class="dato-planificacion">
+          <span>Nombre del entrenamiento</span>
+          <strong>{{ entrenamiento.nombre }}</strong>
+        </div>
+      {% endif %}
+      <div class="dato-planificacion">
+        <span>Responsable</span>
+        <strong>{% if entrenamiento.responsable %}{{ entrenamiento.responsable.get_full_name|default:entrenamiento.responsable.rut }}{% else %}Sin responsable asignado{% endif %}</strong>
+      </div>
+      <div class="dato-planificacion">
+        <span>Fecha</span>
+        <strong>{{ entrenamiento.fecha|date:"d/m/Y" }}</strong>
+      </div>
+      <div class="dato-planificacion">
+        <span>Hora de inicio</span>
+        <strong>{% if entrenamiento.hora_inicio %}{{ entrenamiento.hora_inicio|time:"H:i" }}{% else %}Sin definir{% endif %}</strong>
+      </div>
+      <div class="dato-planificacion">
+        <span>Duración</span>
+        <strong>{{ entrenamiento.duracion }} minutos</strong>
+      </div>
+      <div class="dato-planificacion dato-planificacion--completo">
+        <span>Objetivo</span>
+        <p>{{ entrenamiento.objetivo|linebreaksbr }}</p>
+      </div>
+    </div>
+    <p class="ficha-planificacion__nota">El entrenamiento ya finalizó. Estos datos se muestran como información de consulta.</p>
+  </section>
+{% endif %}
+
   <h2>Historial de la planificación</h2>
   <div class="tarjeta">
     {% for registro in historial %}
@@ -98,6 +170,35 @@ fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:14px}
     {% endfor %}
   </div>
  
+  <section class="asistencia-detalle" aria-labelledby="titulo-asistencia-detalle">
+    <h2 id="titulo-asistencia-detalle">Asistencia del entrenamiento</h2>
+    {% if tiene_asistencia %}
+      <div class="resumen-asistencia" aria-label="Resumen de asistencia">
+        <span class="pill cat">Registrados: <b>{{ resumen_asistencia.total }}</b></span>
+        <span class="pill ok">Presentes: <b>{{ resumen_asistencia.presentes }}</b></span>
+        <span class="pill no">Ausentes: <b>{{ resumen_asistencia.ausentes }}</b></span>
+        <span class="pill esp">Justificados: <b>{{ resumen_asistencia.justificados }}</b></span>
+      </div>
+      <div class="tarjeta lista-asistencia-detalle">
+        {% for asistencia in asistencias %}
+          <article class="fila-asistencia-detalle">
+            <div class="datos-asistencia-detalle">
+              <strong>{{ asistencia.jugador.nombres }} {{ asistencia.jugador.apellidos }}</strong>
+              <small>Registrado por {{ asistencia.registrado_por.get_full_name|default:asistencia.registrado_por.rut }} · {{ asistencia.registrado_en|date:"d/m/Y H:i" }}</small>
+              {% if asistencia.estado == "JUSTIFICADO" and asistencia.justificacion %}
+                <p class="motivo-asistencia-detalle">Motivo: {{ asistencia.justificacion }}</p>
+              {% endif %}
+            </div>
+            <span class="estado-asistencia-detalle {% if asistencia.estado == 'PRESENTE' %}presente{% elif asistencia.estado == 'AUSENTE' %}ausente{% else %}justificado{% endif %}">{{ asistencia.get_estado_display }}</span>
+          </article>
+        {% endfor %}
+      </div>
+      <p class="nota-asistencia-detalle">Registro histórico de solo lectura. Los estados y justificaciones se muestran tal como fueron guardados.</p>
+    {% else %}
+      <div class="aviso">No se registró asistencia para este entrenamiento. La lista todavía no se ha pasado.</div>
+    {% endif %}
+  </section>
+
 </div></main>
 {% endblock %}
 
