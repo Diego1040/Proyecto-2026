@@ -1736,22 +1736,40 @@ def finalizar_beca(request, beca_id):
         estado=Beca.Estado.ACTIVA,
     )
 
+    motivo = (request.POST.get("motivo_finalizacion") or "").strip()
+    if len(motivo) < 10:
+        messages.error(
+            request,
+            "Debes indicar un motivo de al menos 10 caracteres para finalizar la beca.",
+        )
+        return redirect("finanzas:listar_becas")
+    if len(motivo) > 500:
+        messages.error(
+            request,
+            "El motivo de finalización no puede superar los 500 caracteres.",
+        )
+        return redirect("finanzas:listar_becas")
+
     beca.estado = Beca.Estado.FINALIZADA
     beca.fecha_finalizacion = timezone.localdate()
+    beca.motivo_finalizacion = motivo
+    beca.finalizada_por = request.user
     beca.save(
-    update_fields=[
-        "estado",
-        "fecha_finalizacion",
-        "actualizado_en",
-    ])
+        update_fields=[
+            "estado",
+            "fecha_finalizacion",
+            "motivo_finalizacion",
+            "finalizada_por",
+            "actualizado_en",
+        ]
+    )
 
     messages.success(
         request,
-        "La beca se finalizó correctamente. "
+        "La beca se finalizó correctamente. Se guardaron el motivo, la fecha y el responsable. "
         "Los registros históricos de cuotas y pagos no se modificaron.",
     )
     return redirect("finanzas:listar_becas")
-
 
 
 @login_required
