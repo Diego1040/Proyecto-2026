@@ -2,14 +2,18 @@
 
 import hashlib
 import logging
+import re
+import unicodedata
 from datetime import date
 from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.http import FileResponse, Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -23,11 +27,20 @@ from .importacion_jugadores import (
     ErrorArchivoJugadores, ErrorImportacionJugadores,
     importar_archivo_jugadores, validar_archivo_jugadores,
 )
+from .plantilla_importacion_jugadores import preparar_plantilla_jugadores
 
 
 logger = logging.getLogger(__name__)
 CLAVE_SESION = "hu19_importacion"
 PLANTILLA = "usuarios/importacion_jugadores.html"
+TIPO_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+RESULTADOS = {
+    "OK": ("validos", "Válido"),
+    "CREADO": ("validos", "Creado"),
+    "REVISIÓN": ("errores", "Con errores"),
+    "POLÍTICA PENDIENTE": ("errores", "Requiere revisión"),
+    "EXISTENTE SIN CAMBIOS": ("existentes", "Existente sin cambios"),
+}
 
 
 def administracion_requerida(vista):
@@ -74,50 +87,97 @@ def _actualizar_informe(request, proceso, informe):
     request.session[CLAVE_SESION] = proceso
 
 
-def _tablas(proceso):
-    """Proyecta las hojas existentes para HTML; no reclasifica filas ni contactos."""
-    columnas = (
-        ("Revision", "Errores y revisión", (
-            "Fila física", "NOMBRES", "APELLIDOS", "RUT", "Categoría calculada", "Motivos",
-        )),
-        ("Apoderados_pendientes", "Apoderados pendientes", None),
-        ("Contactos_pendientes", "Contactos pendientes", None),
-    )
-    tablas = []
+def _filas_reporte(proceso):
+    """Lee la proyección del motor del mismo reporte que descarga Administración."""
     libro = load_workbook(
         temporales.ruta_reporte(proceso["id"], proceso["reporte"]), read_only=True, data_only=True,
     )
     try:
-        for hoja, titulo, seleccion in columnas:
-            if hoja not in libro.sheetnames:
-                continue
-            filas = libro[hoja].values
-            encabezados = next(filas)
-            indices = [encabezados.index(c) for c in seleccion] if seleccion else list(range(len(encabezados)))
-            tablas.append({
-                "titulo": titulo, "encabezados": [encabezados[i] for i in indices],
-                "filas": [[fila[i] for i in indices] for fila in filas],
+        if "Resultados" not in libro.sheetnames:
+            return None
+        filas = []
+        for datos in libro["Resultados"].iter_rows(min_row=2, max_col=12, values_only=True):
+            (numero, nombres, apellidos, rut, nacimiento, categoria, deportivo, estado,
+             motivos, advertencias, apoderado, contacto) = datos
+            grupo, etiqueta = RESULTADOS[estado]
+            filas.append({
+                "numero": numero, "nombres": nombres, "apellidos": apellidos, "rut": rut,
+                "nacimiento": nacimiento, "categoria": categoria, "deportivo": deportivo,
+                "grupo": grupo, "etiqueta": etiqueta, "motivos": (motivos or "").splitlines(),
+                "advertencias": (advertencias or "").splitlines(), "apoderado": apoderado,
+                "contacto": contacto,
             })
+        return filas
     finally:
         libro.close()
-    return tablas
+
+
+def _texto_busqueda(valor):
+    return "".join(c for c in unicodedata.normalize("NFD", str(valor or "").casefold())
+                   if not unicodedata.combining(c))
+
+
+def _contexto_resultados(request, filas, final):
+    busqueda = request.GET.get("q", "").strip()[:100]
+    categoria = request.GET.get("categoria", "")
+    opciones = {"": "Todos", "validos": "Creados" if final else "Válidos",
+                "errores": "Con errores", "existentes": "Existentes", "advertencias": "Advertencias"}
+    grupo = request.GET.get("resultado", "")
+    if grupo not in opciones:
+        grupo = ""
+    palabras = _texto_busqueda(busqueda).split()
+    rut = re.sub(r"[.\s-]", "", busqueda.casefold())
+    por_rut = re.fullmatch(r"[0-9]+k?", rut)
+    coinciden = []
+    for fila in filas:
+        if categoria and fila["categoria"] != categoria:
+            continue
+        nombre = _texto_busqueda(f'{fila["nombres"] or ""} {fila["apellidos"] or ""}')
+        rut_fila = re.sub(r"[.\s-]", "", str(fila["rut"] or "").casefold())
+        if (rut in rut_fila if por_rut else all(palabra in nombre for palabra in palabras)):
+            coinciden.append(fila)
+    grupos = {
+        "": coinciden,
+        **{clave: [f for f in coinciden if f["grupo"] == clave]
+           for clave in ("validos", "errores", "existentes")},
+        "advertencias": [f for f in coinciden if f["advertencias"]],
+    }
+    return {
+        "pagina": Paginator(grupos[grupo], 15).get_page(request.GET.get("page")),
+        "opciones_resultado": [(clave, etiqueta, len(grupos[clave])) for clave, etiqueta in opciones.items()],
+        "filtro_resultado": grupo, "filtro_categoria": categoria, "busqueda": busqueda,
+        "categorias": sorted({f["categoria"] for f in filas if f["categoria"]}),
+        "hay_filtros": bool(busqueda or categoria or grupo),
+        "advertencias_total": sum(bool(f["advertencias"]) for f in filas),
+        "apoderados_pendientes": sum(f["apoderado"] and f["grupo"] == "validos" for f in filas),
+        "contactos_pendientes": sum(f["contacto"] for f in filas),
+        "otros_pendientes": sum(bool(f["advertencias"]) and f["grupo"] != "validos" for f in filas),
+    }
 
 
 def _pantalla(request, *, proceso=None, form=None, resultado=False):
     reporte_disponible = True
+    filas = None
     try:
-        tablas = _tablas(proceso) if proceso else []
+        if proceso and not form:
+            filas = _filas_reporte(proceso)
     except FileNotFoundError:
         if not resultado:
             temporales.eliminar(proceso["id"])
             request.session.pop(CLAVE_SESION, None)
             messages.error(request, "La vista previa ya no está disponible. Vuelve a seleccionar el Excel y validar.")
             return redirect("importacion_jugadores")
-        tablas = []
         reporte_disponible = False
+    etapa = 1 if form else 3 if resultado else 2
+    datos = _contexto_resultados(request, filas, resultado and proceso["reporte_final"]) if filas is not None else {}
     return render(request, PLANTILLA, {
-        "form": form, "proceso": proceso, "tablas": tablas, "resultado": resultado,
-        "reporte_disponible": reporte_disponible,
+        "form": form, "proceso": proceso, "resultado": resultado, "etapa": etapa,
+        "fecha_referencia": date.fromisoformat(proceso["fecha"]) if proceso else None,
+        "reporte_disponible": reporte_disponible, "hay_tabla": filas is not None,
+        "filas_error": (proceso["resumen"]["revisión"] + proceso["resumen"]["política pendiente"]) if proceso else 0,
+        "detectados": proceso["resumen"]["jugadores detectados"] if proceso else 0,
+        "existentes": proceso["resumen"]["existentes sin cambios"] if proceso else 0,
+        **datos,
     })
 
 
@@ -127,20 +187,24 @@ def _pantalla(request, *, proceso=None, form=None, resultado=False):
 def importacion_jugadores(request):
     temporales.limpiar_vencidos()
     proceso = _proceso(request)
+    fecha = timezone.localdate()
     if request.method == "GET":
-        if proceso and proceso["estado"] != "validado":
+        if request.GET.get("preparar") != "1" and proceso:
+            if proceso["estado"] == "validado":
+                return _pantalla(request, proceso=proceso)
             return redirect("importacion_jugadores_resultado", proceso_id=proceso["id"])
         return _pantalla(request, proceso=proceso, form=ImportacionJugadoresForm(
-            initial={"temporada": timezone.localdate().year},
+            temporada_actual=fecha.year,
         ))
 
-    form = ImportacionJugadoresForm(request.POST, request.FILES)
+    if request.POST.get("accion") == "preparar":
+        return redirect(reverse("importacion_jugadores", query={"preparar": 1}))
+    form = ImportacionJugadoresForm(request.POST, request.FILES, temporada_actual=fecha.year)
     if not form.is_valid():
-        return _pantalla(request, form=form)
+        return _pantalla(request, proceso=proceso, form=form)
     nuevo_id = None
     try:
         nuevo_id = temporales.guardar(form.cleaned_data["archivo"])
-        fecha = timezone.localdate()
         with (temporales.directorio(nuevo_id) / "entrada.xlsx").open("rb") as archivo:
             huella = temporales.huella_archivo(archivo)
             informe = validar_archivo_jugadores(
@@ -157,7 +221,7 @@ def importacion_jugadores(request):
         if nuevo_id:
             temporales.eliminar(nuevo_id)
         form.add_error("archivo", str(error) if isinstance(error, ErrorArchivoJugadores) else "No se pudo preparar el archivo y su reporte. Vuelve a intentarlo.")
-        return _pantalla(request, form=form)
+        return _pantalla(request, proceso=proceso, form=form)
     if proceso:
         temporales.eliminar(proceso["id"])
     return redirect("importacion_jugadores")
@@ -192,6 +256,10 @@ def importacion_jugadores_confirmar(request, proceso_id):
 
 
 def _confirmar(request, proceso):
+    temporada = timezone.localdate().year
+    if proceso["temporada"] != temporada or not ImportacionJugadoresForm.tiene_reglas(temporada):
+        messages.error(request, "La temporada vigente cambió o ya no tiene reglas activas. Vuelve a validar el archivo cuando esté disponible.")
+        return redirect("importacion_jugadores")
     entrada = temporales.directorio(proceso["id"]) / "entrada.xlsx"
     with entrada.open("rb") as archivo:
         if temporales.huella_archivo(archivo) != proceso["hash"]:
@@ -240,7 +308,7 @@ def importacion_jugadores_reporte(request, proceso_id):
         raise Http404("El reporte ya no está disponible.")
     return FileResponse(
         archivo, as_attachment=True, filename="reporte-jugadores.xlsx",
-        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        content_type=TIPO_XLSX,
     )
 
 
@@ -254,6 +322,14 @@ def importacion_jugadores_resultado(request, proceso_id):
     if proceso["estado"] == "validado":
         return redirect("importacion_jugadores")
     temporales.limpiar_vencidos()
-    return _pantalla(request, proceso=proceso, resultado=True, form=ImportacionJugadoresForm(
-        initial={"temporada": timezone.localdate().year},
-    ))
+    return _pantalla(request, proceso=proceso, resultado=True)
+
+
+@never_cache
+@administracion_requerida
+@require_GET
+def importacion_jugadores_plantilla(request):
+    return FileResponse(
+        preparar_plantilla_jugadores(timezone.localdate().year), as_attachment=True,
+        filename="plantilla-importacion-jugadores.xlsx", content_type=TIPO_XLSX,
+    )

@@ -1,0 +1,54 @@
+<section class="tarjeta hu19-tarjeta" aria-labelledby="hu19-resultados">
+  <h2 id="hu19-resultados">{% if resultado and proceso.reporte_final %}Detalle de la importación{% else %}Jugadores detectados{% endif %}</h2>
+  <nav class="hu19-filtros-resultados" aria-label="Filtrar por resultado">
+    {% for clave, etiqueta, cantidad in opciones_resultado %}
+      <a href="{% querystring resultado=clave page=None %}" {% if clave == filtro_resultado %}aria-current="true"{% endif %}>{{ etiqueta }} <span>{{ cantidad }}</span></a>
+    {% endfor %}
+  </nav>
+  <form class="hu19-filtros" method="get">
+    {% if filtro_resultado %}<input type="hidden" name="resultado" value="{{ filtro_resultado }}">{% endif %}
+    <div class="campo"><label for="hu19-q">Buscar jugador</label>
+      <input type="search" id="hu19-q" name="q" maxlength="100" value="{{ busqueda }}" placeholder="Nombre, apellidos o RUT">
+    </div>
+    <div class="campo"><label for="hu19-categoria">Categoría calculada</label>
+      <select id="hu19-categoria" name="categoria">
+        <option value="">Todas las categorías</option>
+        {% for categoria in categorias %}<option {% if categoria == filtro_categoria %}selected{% endif %}>{{ categoria }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="hu19-filtros-acciones">
+      <button type="submit" class="boton">Filtrar</button>
+      {% if hay_filtros %}<a class="boton-linea" href="{{ request.path }}">Limpiar filtros</a>{% else %}<button type="button" class="boton-linea" disabled>Limpiar filtros</button>{% endif %}
+    </div>
+  </form>
+  <p class="sub">{{ pagina.paginator.count }} {{ pagina.paginator.count|pluralize:"resultado,resultados" }}. El número de fila corresponde al Excel original.</p>
+  {% if pagina.object_list %}
+    <div class="hu19-tabla" role="region" tabindex="0" aria-labelledby="hu19-resultados">
+      <table class="tabla-ayllu">
+        <thead><tr><th scope="col">Fila</th><th scope="col">Jugador y RUT</th><th scope="col">Nacimiento</th><th scope="col">Categoría y estado</th><th scope="col">Resultado</th><th scope="col">Observaciones</th></tr></thead>
+        <tbody>
+          {% for fila in pagina %}
+            <tr>
+              <td>{{ fila.numero }}</td>
+              <td><strong>{{ fila.nombres|default_if_none:"" }} {{ fila.apellidos|default_if_none:"" }}</strong><span class="sub hu19-rut">{{ fila.rut|default_if_none:"—" }}</span></td>
+              <td>{{ fila.nacimiento|date:"d/m/Y"|default:"—" }}</td>
+              <td>{{ fila.categoria|default_if_none:"—" }}{% if fila.deportivo %}<span class="sub hu19-bloque">{{ fila.deportivo|capfirst|lower|capfirst }}</span>{% endif %}</td>
+              <td><span class="hu19-etiqueta hu19-{{ fila.grupo }}">{{ fila.etiqueta }}</span></td>
+              <td>
+                {% if fila.motivos %}<ul class="hu19-motivos">{% for motivo in fila.motivos %}<li>{{ motivo }}</li>{% endfor %}</ul>{% endif %}
+                {% if fila.advertencias %}
+                  <details class="hu19-observaciones"><summary>Advertencias administrativas</summary>
+                    <ul>{% for advertencia in fila.advertencias %}<li>{{ advertencia }}</li>{% endfor %}</ul>
+                  </details>
+                {% elif not fila.motivos %}—{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "usuarios/categorias/paginacion.html" %}
+  {% else %}
+    <p class="aviso">{% if hay_filtros %}No se encontraron jugadores que coincidan con estos filtros.{% else %}No hay filas de jugadores para mostrar.{% endif %}</p>
+  {% endif %}
+</section>

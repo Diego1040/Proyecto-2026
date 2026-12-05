@@ -663,7 +663,7 @@ class ImportacionJugadoresTest(TestCase):
             ruta = Path(directorio) / "reporte.xlsx"
             escribir_reporte_jugadores(informe, archivo="entrada.xlsx", destino=ruta)
             libro = load_workbook(ruta)
-            self.assertEqual(libro.sheetnames, ["Resumen", "Revision", "Apoderados_pendientes"])
+            self.assertEqual(libro.sheetnames, ["Resumen", "Revision", "Apoderados_pendientes", "Resultados"])
             resumen = dict(libro["Resumen"].iter_rows(min_row=2, values_only=True))
             self.assertEqual(resumen["importables"], 1)
             self.assertEqual(resumen["creados"], 0)
@@ -701,7 +701,7 @@ class ImportacionJugadoresTest(TestCase):
             ruta = Path(directorio) / "reporte.xlsx"
             escribir_reporte_jugadores(informe, archivo="entrada.xlsx", destino=ruta)
             libro = load_workbook(ruta)
-            self.assertEqual(libro.sheetnames, ["Resumen", "Revision", "Apoderados_pendientes"])
+            self.assertEqual(libro.sheetnames, ["Resumen", "Revision", "Apoderados_pendientes", "Resultados"])
             hoja = libro["Apoderados_pendientes"]
             registros = list(hoja.values)[1:]
             self.assertEqual(len(registros), 7)

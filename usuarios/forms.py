@@ -1,6 +1,6 @@
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 
-from .models import Usuario
+from .models import ReglaCategoria, Usuario
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -47,10 +47,32 @@ class UsuarioChangeForm(UserChangeForm):
 class ImportacionJugadoresForm(forms.Form):
     archivo = forms.FileField(
         label="Archivo Excel",
-        widget=forms.ClearableFileInput(attrs={"accept": ".xlsx"}),
+        widget=forms.ClearableFileInput(attrs={
+            "accept": ".xlsx",
+            "aria-describedby": "hu19-archivo-ayuda hu19-archivo-error",
+        }),
         help_text="Archivo .xlsx con la hoja Hoja1. Tamaño máximo: 5 MB.",
     )
-    temporada = forms.IntegerField(label="Temporada", min_value=1, max_value=9999)
+    temporada = forms.IntegerField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, temporada_actual, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.temporada_actual = temporada_actual
+        self.initial["temporada"] = temporada_actual
+        self.temporada_disponible = self.tiene_reglas(temporada_actual)
+
+    @staticmethod
+    def tiene_reglas(temporada):
+        return ReglaCategoria.objects.filter(
+            temporada=temporada, activa=True, categoria__activa=True,
+        ).exists()
+
+    def clean_temporada(self):
+        if self.cleaned_data["temporada"] != self.temporada_actual:
+            raise ValidationError("Solo puedes importar en la temporada vigente.")
+        if not self.temporada_disponible:
+            raise ValidationError("La temporada vigente no tiene reglas de categoría activas.")
+        return self.temporada_actual
 
     def clean_archivo(self):
         archivo = self.cleaned_data["archivo"]
