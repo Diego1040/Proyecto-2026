@@ -27,6 +27,7 @@ ENCABEZADOS = (
     "N°", "NOMBRES", "APELLIDOS", "F.N", "CAT.", "CONTACTO", "RUT",
     "AVTIVO", "GENERO", "FEDERADO",
 )
+ENCABEZADOS_OFICIALES = tuple("ACTIVO" if c == "AVTIVO" else c for c in ENCABEZADOS)
 ABREVIATURAS = ("U7", "U9", "U11", "U13", "U15", "U17", "T/C")
 RAMAS = {"F": Jugador.Rama.DAMAS, "M": Jugador.Rama.VARONES}
 ESTADOS = {"SI": Jugador.Estado.ACTIVO, "NO": Jugador.Estado.INACTIVO}
@@ -132,12 +133,16 @@ def _encabezados(celdas):
             continue
         if celda.data_type == "f":
             raise ErrorArchivoJugadores("Los encabezados no pueden contener fórmulas.")
+        if nombre in ("ACTIVO", "AVTIVO"):
+            if "ACTIVO" in posiciones and _texto(celdas[posiciones["ACTIVO"]].value).upper() != nombre:
+                raise ErrorArchivoJugadores("Encabezado ambiguo: aparecen ACTIVO y AVTIVO. Conserva solo uno.")
+            nombre = "ACTIVO"
         if nombre in posiciones:
             raise ErrorArchivoJugadores(f"Encabezado duplicado: {nombre}.")
-        if nombre not in ENCABEZADOS:
+        if nombre not in ENCABEZADOS_OFICIALES:
             raise ErrorArchivoJugadores(f"Encabezado no reconocido: {nombre}.")
         posiciones[nombre] = posicion
-    faltantes = [nombre for nombre in ENCABEZADOS if nombre not in posiciones]
+    faltantes = [nombre for nombre in ENCABEZADOS_OFICIALES if nombre not in posiciones]
     if faltantes:
         raise ErrorArchivoJugadores("Encabezados ausentes: " + ", ".join(faltantes) + ".")
     return originales, posiciones
@@ -166,6 +171,12 @@ def _leer_xlsx(archivo):
                 if celda is not None and celda.data_type == "e":
                     errores.add(nombre)
             filas.append((numero_fila, valores, formulas, errores))
+        # Las celdas vacías con formato al final de la plantilla no son filas de datos.
+        while filas:
+            _, valores, formulas, errores = filas[-1]
+            if formulas or errores or any(_texto(valor) for valor in valores.values()):
+                break
+            filas.pop()
         return originales, libro.epoch, filas
     except (OSError, BadZipFile, InvalidFileException, ParseError, KeyError, ValueError, TypeError) as error:
         if isinstance(error, ErrorArchivoJugadores):
@@ -302,14 +313,14 @@ def _normalizar_fila(resultado, valores, politica, epoch, fecha_edad):
     else:
         resultado.agregar("CONTACTO_AUSENTE", "CONTACTO vacío; no se inventa.")
 
-    activo = _texto(valores["AVTIVO"]).upper()
+    activo = _texto(valores["ACTIVO"]).upper()
     datos["estado"] = ESTADOS.get(activo) if activo else politica.estado_vacio
     if not activo and datos["estado"] is None:
-        resultado.agregar("ACTIVO_PENDIENTE", "AVTIVO vacío: política pendiente.", "PENDIENTE")
+        resultado.agregar("ACTIVO_PENDIENTE", "ACTIVO vacío: política pendiente.", "PENDIENTE")
     elif activo not in ESTADOS and activo:
-        resultado.agregar("ACTIVO_INVALIDO", f"AVTIVO={activo}: valor no reconocido.", "REVISION")
+        resultado.agregar("ACTIVO_INVALIDO", f"ACTIVO={activo}: valor no reconocido.", "REVISION")
     else:
-        resultado.agregar("ACTIVO_LEIDO", f"AVTIVO={activo or 'vacío'} -> {datos['estado']}.")
+        resultado.agregar("ACTIVO_LEIDO", f"ACTIVO={activo or 'vacío'} -> {datos['estado']}.")
 
     federado = _texto(valores["FEDERADO"]).upper()
     datos["federado"] = {"SI": True, "NO": False, "": politica.federado_vacio}.get(federado)
@@ -452,7 +463,7 @@ def validar_archivo_jugadores(archivo, *, temporada, politica=None, fecha_refere
     for numero_fila, originales, formulas, errores in leidas:
         resultado = ResultadoFila(numero_fila, originales["N°"], originales)
         resultados.append(resultado)
-        if not any(_texto(originales[c]) for c in ENCABEZADOS if c != "N°"):
+        if not any(_texto(originales[c]) for c in ENCABEZADOS_OFICIALES if c != "N°"):
             resultado.omitida = True
             resultado.agregar("SIN_DATOS_JUGADOR", "Fila sin datos de jugador (vacía o solamente N°).")
             continue
@@ -556,7 +567,7 @@ def escribir_reporte_jugadores(informe, *, archivo, destino):
     revision = libro.create_sheet("Revision")
     revision.append([
         "Fila física", "N°", "NOMBRES", "APELLIDOS", "RUT", "F.N", "CAT.",
-        "Categoría calculada", "CONTACTO", "AVTIVO", "GENERO", "FEDERADO",
+        "Categoría calculada", "CONTACTO", "ACTIVO", "GENERO", "FEDERADO",
         "FEDERADO normalizado", "Estado del resultado", "Acción administrativa", "Motivos",
     ])
     apoderados = libro.create_sheet("Apoderados_pendientes")
@@ -565,6 +576,12 @@ def escribir_reporte_jugadores(informe, *, archivo, destino):
         "Categoría calculada", "CONTACTO original", "Estado de importación", "Situación administrativa",
     ]
     apoderados.append(encabezados_administrativos)
+    resultados = libro.create_sheet("Resultados")
+    resultados.append([
+        "Fila física", "Nombres", "Apellidos", "RUT", "Nacimiento",
+        "Categoría calculada", "Estado deportivo", "Resultado", "Motivos", "Advertencias",
+        "Apoderado pendiente", "Contacto inválido", *[f"Original {c}" for c in ENCABEZADOS_OFICIALES],
+    ])
     contactos = None
     for fila in informe.filas:
         original = fila.originales
@@ -572,6 +589,19 @@ def escribir_reporte_jugadores(informe, *, archivo, destino):
         contacto_invalido = any(i.codigo == "CONTACTO_INVALIDO" for i in fila.incidencias)
         referencia = _referencia_categoria(fila.categoria_calculada)
         menor = referencia is not None and referencia[0] in ABREVIATURAS[:-1]
+        if not fila.omitida:
+            datos = fila.normalizados
+            advertencias = [i.mensaje for i in fila.incidencias if i.nivel == "ADMINISTRATIVA"]
+            if menor:
+                advertencias.append("Completar identidad y contacto del apoderado.")
+            resultados.append([
+                fila.fila, datos["nombres"] or original["NOMBRES"],
+                datos["apellidos"] or original["APELLIDOS"], datos["rut"] or original["RUT"],
+                datos["fecha_nacimiento"], fila.categoria_calculada, datos["estado"], fila.estado,
+                "\n".join(i.mensaje for i in fila.incidencias if i.nivel in ("REVISION", "PENDIENTE")),
+                "\n".join(advertencias), menor, contacto_invalido,
+                *[original[c] for c in ENCABEZADOS_OFICIALES],
+            ])
         datos_administrativos = [
             fila.fila, fila.numero, original["NOMBRES"], original["APELLIDOS"],
             original["RUT"], fila.categoria_calculada, original["CONTACTO"], fila.estado,
@@ -598,7 +628,7 @@ def escribir_reporte_jugadores(informe, *, archivo, destino):
             revision.append([
                 fila.fila, fila.numero, original["NOMBRES"], original["APELLIDOS"],
                 original["RUT"], original["F.N"], original["CAT."], fila.categoria_calculada,
-                original["CONTACTO"], original["AVTIVO"], original["GENERO"], original["FEDERADO"],
+                original["CONTACTO"], original["ACTIVO"], original["GENERO"], original["FEDERADO"],
                 fila.normalizados.get("federado"), fila.estado, "Corregir/revisar datos", "\n".join(motivos),
             ])
     for hoja in libro:
@@ -614,7 +644,7 @@ def escribir_reporte_jugadores(informe, *, archivo, destino):
                     celda.data_type = "s"
                 celda.alignment = Alignment(vertical="top", wrap_text=True)
                 if isinstance(celda.value, (date, datetime)):
-                    celda.number_format = "dd-mm-yyyy"
+                    celda.number_format = "dd/mm/yyyy"
         hoja.sheet_properties.pageSetUpPr.fitToPage = True
     resumen.column_dimensions["A"].width = 40
     resumen.column_dimensions["B"].width = 110
@@ -634,6 +664,16 @@ def escribir_reporte_jugadores(informe, *, archivo, destino):
             hoja.column_dimensions[columna].width = ancho
         for numero in range(2, hoja.max_row + 1):
             hoja.row_dimensions[numero].height = 48
+    resultados.auto_filter.ref = resultados.dimensions
+    for celdas, ancho in zip(resultados.columns, (12, 24, 27, 18, 16, 24, 18, 25, 72, 58,
+                                                18, 18, 14, 24, 24, 18, 18, 22, 18, 15, 15, 18)):
+        resultados.column_dimensions[celdas[0].column_letter].width = ancho
+    for fila in resultados.iter_rows(min_row=2):
+        for celda in (fila[3], fila[17], fila[18]):
+            celda.number_format = "@"
+        lineas = max(sum(max(1, math.ceil(len(linea) / 62)) for linea in (celda.value or "").split("\n"))
+                     for celda in fila[8:10])
+        resultados.row_dimensions[fila[0].row].height = min(390, max(18, 16 * lineas + 4))
     try:
         # Apertura exclusiva: ni siquiera un archivo aparecido durante la carga se sobrescribe.
         with Path(destino).open("xb") as salida:
