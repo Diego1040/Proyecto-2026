@@ -88,11 +88,12 @@ class NotificacionesFinancierasTests(TestCase):
 
     @override_settings(MAILERS={"default": {"BACKEND": "django.core.mail.backends.smtp.EmailBackend"}})
     @patch("finanzas.services.send_mail", return_value=1)
-    def test_aviso_interno_de_cobranza_tambien_envia_correo(self, enviar):
+    def test_aviso_de_cobranza_por_correo_envia_correo(self, enviar):
+        # RF-024: solo el medio "Correo electrónico" envía un correo.
         url = reverse("finanzas:cobranza_jugador", query={"jugador": self.jugador.pk})
         respuesta = self.client.post(url, {
             "fecha_aviso": timezone.localdate().isoformat(),
-            "medio": "WhatsApp",
+            "medio": "Correo electrónico",
             "usuario_destinatario": self.apoderado_usuario.pk,
             "detalle": "Se informó la deuda pendiente.",
             "clave_registro": str(uuid4()),

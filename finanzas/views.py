@@ -32,7 +32,7 @@ from django.core.paginator import Paginator
 from django.db import IntegrityError
 from django.db.models import Sum
 
-from .forms import AvisoCobranzaForm, BecaForm, CuotaForm, PagoManualForm, SeleccionJugadorCobranzaForm
+from .forms import MEDIO_CORREO, AvisoCobranzaForm, BecaForm, CuotaForm, PagoManualForm, SeleccionJugadorCobranzaForm
 
 from .permissions import becas_required, tesoreria_required
 
@@ -1678,10 +1678,14 @@ def contexto_tesoreria(request):
         request.GET.get("page")
     )
 
-    ultimos_pagos = (
-        Pago.objects.select_related("cuota__jugador", "usuario")
-        .order_by("-creado_en")[:10]
-    )
+    # RF-013 y RF-023: últimos movimientos, con filtro opcional por medio de pago.
+    filtro_medio = request.GET.get("medio_mov", "").strip()
+    if filtro_medio not in Pago.MedioPago.values:
+        filtro_medio = ""
+    ultimos_pagos = Pago.objects.select_related("cuota__jugador", "usuario")
+    if filtro_medio:
+        ultimos_pagos = ultimos_pagos.filter(medio_pago=filtro_medio)
+    ultimos_pagos = ultimos_pagos.order_by("-creado_en")[:10]
 
     morosos = obtener_resumen_morosidad(fecha=hoy)
 
@@ -1695,6 +1699,8 @@ def contexto_tesoreria(request):
         "pagina_jugadores": pagina_jugadores,
         "total_jugadores_cuotas": len(grupos_jugadores),
         "ultimos_pagos": ultimos_pagos,
+        "filtro_medio": filtro_medio,
+        "medios_pago": Pago.MedioPago.choices,
         "morosos": morosos,
         "seleccion_cobranza": SeleccionJugadorCobranzaForm(),
         "umbral_morosidad": MESES_IMPAGOS_PARA_BLOQUEO,
@@ -1784,7 +1790,15 @@ def cobranza_jugador(request):
             clave_registro=datos["clave_registro"],
             defaults=defaults,
         )
-        if creado:
+        if creado and aviso.medio != MEDIO_CORREO:
+            # RF-024: el aviso por WhatsApp, llamada, SMS o en persona solo se
+            # registra; el destinatario lo ve en Mis cuotas, sin correo.
+            messages.success(
+                request,
+                f"Aviso por {aviso.medio.lower()} registrado. El destinatario lo verá "
+                "en Mis cuotas; no se envió correo porque el medio no es correo electrónico.",
+            )
+        elif creado:
             correo = enviar_email_aviso_cobranza(aviso)
             if correo.estado == NotificacionFinanciera.Estado.ENVIADO:
                 messages.success(
@@ -1805,7 +1819,7 @@ def cobranza_jugador(request):
 
     historial = jugador.avisos_cobranza.select_related(
         "responsable", "usuario_destinatario"
-    )
+    ).prefetch_related("notificaciones_email")
     return render(
         request,
         "finanzas/cobranza_jugador.html",
