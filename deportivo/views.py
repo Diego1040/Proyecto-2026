@@ -561,6 +561,8 @@ POR_PAGINA = 20  # Todos los listados muestran 20 registros por página
 def _paginar(request, registros):
     """Devuelve (página, parámetros de los filtros sin "pagina") para los enlaces."""
     pagina = Paginator(registros, POR_PAGINA).get_page(request.GET.get("pagina"))
+    # Números de página para la navegación (1 … 4 5 6 … 12).
+    pagina.rango = list(pagina.paginator.get_elided_page_range(pagina.number, on_each_side=2, on_ends=1))
     parametros = request.GET.copy()
     parametros.pop("pagina", None)
     return pagina, parametros.urlencode()
@@ -849,6 +851,16 @@ def nueva_nomina(request):
             return redirect("deportivo:ver_nomina", pk=nomina.pk)
 
     candidatos = candidatos_nomina(categoria, fecha_partido) if categoria else []
+    # Alertas de salud sin repetir: las que tienen el mismo título se muestran una vez
+    # (el detalle de todas queda en el texto al pasar el cursor).
+    for candidato in candidatos:
+        unicas = {}
+        for alerta in candidato["alertas"]:
+            if alerta["titulo"] in unicas:
+                unicas[alerta["titulo"]]["detalle"] += " · " + alerta["detalle"]
+            else:
+                unicas[alerta["titulo"]] = dict(alerta)
+        candidato["alertas_unicas"] = list(unicas.values())
     return render(request, "deportivo/nueva_nomina.html", {
         "categorias": categorias,
         "categorias_con_jugadores": categorias_con_jugadores(categorias),
@@ -859,6 +871,7 @@ def nueva_nomina(request):
         "cantidad_no_disponibles": sum(1 for c in candidatos if not c["disponible"]),
         "fecha_maxima": hoy + timedelta(days=365),
         "max_jugadores": MAX_JUGADORES_NOMINA,
+        "por_pagina_jugadores": POR_PAGINA,
         "min_jugadores": minimo_jugadores_nomina(),
         "asistencia_minima": asistencia_minima_nomina(),
         "dias_asistencia": DIAS_ASISTENCIA_NOMINA,

@@ -1,8 +1,15 @@
 {# Paginación común: 20 registros por página. Requiere: pagina (Page) y parametros (filtros sin "pagina"). #}
 {% if pagina.paginator.num_pages > 1 %}
-<nav class="paginacion" aria-label="Páginas" style="display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:16px">
-  {% if pagina.has_previous %}<a class="btn gris chico" href="?{{ parametros }}{% if parametros %}&amp;{% endif %}pagina={{ pagina.previous_page_number }}">← Anterior</a>{% endif %}
-  <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }} · {{ pagina.paginator.count }} registro{{ pagina.paginator.count|pluralize }}</span>
-  {% if pagina.has_next %}<a class="btn gris chico" href="?{{ parametros }}{% if parametros %}&amp;{% endif %}pagina={{ pagina.next_page_number }}">Siguiente →</a>{% endif %}
+<nav class="paginacion" aria-label="Páginas" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:16px">
+  <span style="color:var(--gris)">Mostrando {{ pagina.start_index }}–{{ pagina.end_index }} · Página {{ pagina.number }} de {{ pagina.paginator.num_pages }} · {{ pagina.paginator.count }} registro{{ pagina.paginator.count|pluralize }}</span>
+  <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+    {% if pagina.has_previous %}<a class="btn gris chico" href="?{{ parametros }}{% if parametros %}&amp;{% endif %}pagina={{ pagina.previous_page_number }}">← Anterior</a>{% endif %}
+    {% for numero in pagina.rango %}
+      {% if numero == pagina.paginator.ELLIPSIS %}<span aria-hidden="true">…</span>
+      {% elif numero == pagina.number %}<span class="btn chico" aria-current="page">{{ numero }}</span>
+      {% else %}<a class="btn gris chico" href="?{{ parametros }}{% if parametros %}&amp;{% endif %}pagina={{ numero }}" aria-label="Página {{ numero }}">{{ numero }}</a>{% endif %}
+    {% endfor %}
+    {% if pagina.has_next %}<a class="btn gris chico" href="?{{ parametros }}{% if parametros %}&amp;{% endif %}pagina={{ pagina.next_page_number }}">Siguiente →</a>{% endif %}
+  </span>
 </nav>
 {% endif %}
