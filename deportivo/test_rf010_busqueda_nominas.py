@@ -9,9 +9,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from finanzas.models import Cuota
-from usuarios.models import Categoria, Jugador, Usuario
+from usuarios.models import AlertaSalud, Categoria, Jugador, Usuario
 
-from .models import Nomina, PerfilEntrenador
+from .models import Nomina, PerfilEntrenador, ReporteLesion
 from .services import candidatos_nomina
 
 
@@ -78,6 +78,29 @@ class NuevaNominaBusquedaTest(TestCase):
         self.assertContains(respuesta, "No habilitado para nómina")
         self.assertNotContains(respuesta, "cuotas vencidas")
         self.assertNotContains(respuesta, "$40.000")
+
+    def test_jugador_con_muchas_restricciones_se_muestra_ordenado(self):
+        jugador = self.jugadores[1]
+        hoy = timezone.localdate()
+        for i in range(5):
+            descripcion = f"Restricción número {i}"
+            ReporteLesion.objects.create(
+                jugador=jugador, tipo=ReporteLesion.Tipo.LESION, descripcion=descripcion,
+                fecha_inicio=hoy - timedelta(days=i + 1), fecha_fin=None,
+                estado=ReporteLesion.Estado.VALIDADO, reportado_por=self.entrenador,
+            )
+            AlertaSalud.objects.create(
+                jugador=jugador, tipo="Lesión", categoria="LESIONES",
+                subcategoria="MUSCULAR", descripcion=descripcion,
+            )
+        respuesta = self.client.get(self.url, {"categoria": self.u15.pk})
+        # Dos restricciones a la vista y el resto en "Ver 3 restricciones más".
+        self.assertContains(respuesta, "Ver 3 restricciones más")
+        # Las 5 alertas "Muscular" se muestran como una sola etiqueta.
+        candidato = next(c for c in respuesta.context["candidatos"] if c["jugador"] == jugador)
+        self.assertEqual(len(candidato["alertas"]), 5)
+        self.assertEqual([a["titulo"] for a in candidato["alertas_unicas"]], ["Muscular"])
+        self.assertIn("Restricción número 4", candidato["alertas_unicas"][0]["detalle"])
 
     def test_la_seleccion_sigue_enviandose_completa(self):
         # Paginar y filtrar solo oculta filas: todas las casillas siguen en el formulario.
