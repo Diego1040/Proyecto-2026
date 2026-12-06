@@ -261,6 +261,14 @@ def mis_cuotas(request):
         or Decimal("0")
     )
 
+    # RF-014: lo ya pagado también es parte del estado de cuenta.
+    pagos_confirmados = Pago.objects.filter(
+        cuota__in=cuotas,
+        estado=Pago.Estado.CONFIRMADO,
+    )
+    pagado_total = pagos_confirmados.aggregate(total=Sum("monto"))["total"] or Decimal("0")
+    cantidad_pagadas = cuotas.filter(estado=Cuota.Estado.PAGADA).count()
+
     cantidad_vencidas = cuotas.filter(
         estado=Cuota.Estado.PENDIENTE,
         fecha_vencimiento__lt=hoy,
@@ -380,6 +388,8 @@ def mis_cuotas(request):
             "filtros_query": filtros_query,
             "hay_filtros": bool(filtro_jugador or filtro_estado),
             "deuda_vencida_total": deuda_vencida_total,
+            "pagado_total": pagado_total,
+            "cantidad_pagadas": cantidad_pagadas,
             "pendiente_por_vencer_total": pendiente_por_vencer_total,
             "alertas_morosidad": alertas_morosidad,
             "pagina_pendientes": pagina_pendientes,
@@ -653,7 +663,7 @@ def descargar_comprobante_pdf(request, pago_id):
                     f"{pago.cuota.jugador.nombres} "
                     f"{pago.cuota.jugador.apellidos}",
                 ),
-                ("Concepto", "Mensualidad"),
+                ("Concepto", pago.cuota.concepto or "Mensualidad"),
                 (
                     "Período pagado",
                     pago.cuota.periodo.strftime("%m/%Y"),

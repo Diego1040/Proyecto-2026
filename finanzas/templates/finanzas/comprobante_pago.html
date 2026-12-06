@@ -58,7 +58,7 @@
 
             <div class="fila">
                 <span class="etiqueta">Concepto</span>
-                <span class="valor">Mensualidad</span>
+                <span class="valor">{{ pago.cuota.concepto|default:"Mensualidad" }}</span>
             </div>
 
             <div class="fila">
