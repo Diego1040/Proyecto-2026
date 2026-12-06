@@ -851,6 +851,16 @@ def nueva_nomina(request):
             return redirect("deportivo:ver_nomina", pk=nomina.pk)
 
     candidatos = candidatos_nomina(categoria, fecha_partido) if categoria else []
+    # Alertas de salud sin repetir: las que tienen el mismo título se muestran una vez
+    # (el detalle de todas queda en el texto al pasar el cursor).
+    for candidato in candidatos:
+        unicas = {}
+        for alerta in candidato["alertas"]:
+            if alerta["titulo"] in unicas:
+                unicas[alerta["titulo"]]["detalle"] += " · " + alerta["detalle"]
+            else:
+                unicas[alerta["titulo"]] = dict(alerta)
+        candidato["alertas_unicas"] = list(unicas.values())
     return render(request, "deportivo/nueva_nomina.html", {
         "categorias": categorias,
         "categorias_con_jugadores": categorias_con_jugadores(categorias),

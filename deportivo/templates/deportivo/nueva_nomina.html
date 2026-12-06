@@ -48,6 +48,9 @@
 .alerta-salud{display:inline-block;margin:4px 6px 0 0;padding:2px 8px;border-radius:4px;background:var(--rojo-fondo);color:var(--rojo);font-weight:600;font-size:.8rem}
 .jug-bloqueado{opacity:.75;cursor:not-allowed}
 .no-disponibles{margin-top:16px}
+.mas-restricciones{margin-top:4px}
+.mas-restricciones summary{display:inline-block;cursor:pointer;color:var(--accion);font-weight:600;font-size:.85rem;min-height:28px;padding:2px 0}
+.mas-restricciones[open] .pill{display:table;margin-top:4px}
 .fila{align-items:start}
 </style>
 {% endblock %}
@@ -174,7 +177,7 @@
           <span class="info">
             <b>{{ c.jugador.apellidos }}, {{ c.jugador.nombres }}</b>
             <small>{{ c.jugador.categoria_actual }} · {{ c.jugador.rut }}</small>
-            {% for alerta in c.alertas %}<span class="alerta-salud" title="{{ alerta.detalle }}">⚠ {{ alerta.titulo }}</span>{% endfor %}
+            {% for alerta in c.alertas_unicas %}<span class="alerta-salud" title="{{ alerta.detalle }}">⚠ {{ alerta.titulo }}</span>{% endfor %}
           </span>
           {% if c.asistencia is None %}
             <span class="asis sin">Sin registros</span>
@@ -206,11 +209,19 @@
               <b>{{ c.jugador.apellidos }}, {{ c.jugador.nombres }}</b>
               <small>{{ c.jugador.categoria_actual }} · {{ c.jugador.rut }}</small>
               {% if c.bloqueado_morosidad %}<br><span class="pill no">No habilitado para nómina</span>{% endif %}
-              {% for restriccion in c.restricciones %}
+              {% for restriccion in c.restricciones|slice:":2" %}
                 <br><span class="pill esp" title="{{ restriccion.descripcion }}">{{ restriccion.get_tipo_display }}: {{ restriccion.descripcion|truncatechars:40 }}{% if restriccion.fecha_fin %} hasta {{ restriccion.fecha_fin|date:"d/m" }}{% endif %}</span>
               {% endfor %}
+              {% if c.restricciones|length > 2 %}
+                <details class="mas-restricciones">
+                  <summary>Ver {{ c.restricciones|length|add:"-2" }} restricci{{ c.restricciones|length|add:"-2"|pluralize:"ón,ones" }} más</summary>
+                  {% for restriccion in c.restricciones|slice:"2:" %}
+                    <span class="pill esp" title="{{ restriccion.descripcion }}">{{ restriccion.get_tipo_display }}: {{ restriccion.descripcion|truncatechars:40 }}{% if restriccion.fecha_fin %} hasta {{ restriccion.fecha_fin|date:"d/m" }}{% endif %}</span>
+                  {% endfor %}
+                </details>
+              {% endif %}
               {% if c.asistencia_baja %}<br><span class="pill esp">Asistencia bajo el {{ asistencia_minima }}%</span>{% endif %}
-              {% for alerta in c.alertas %}<span class="alerta-salud" title="{{ alerta.detalle }}">⚠ {{ alerta.titulo }}</span>{% endfor %}
+              {% for alerta in c.alertas_unicas %}<span class="alerta-salud" title="{{ alerta.detalle }}">⚠ {{ alerta.titulo }}</span>{% endfor %}
             </span>
             {% if c.asistencia is None %}
               <span class="asis sin">Sin registros</span>
