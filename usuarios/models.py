@@ -1006,7 +1006,6 @@ class Auditoria(models.Model):
 
 class PeriodoInactividad(models.Model):
     class Motivo(models.TextChoices):
-        SALUD = "SALUD", "Salud o recuperación médica"
         LESION = "LESION", "Lesión"
         ENFERMEDAD = "ENFERMEDAD", "Enfermedad o recuperación médica"
         ESTUDIOS = "ESTUDIOS", "Estudios"
@@ -1027,62 +1026,6 @@ class PeriodoInactividad(models.Model):
     )
 
     fecha_inicio = models.DateField()
-    fecha_prevista = models.DateField(null=True, blank=True)
-    iniciado = models.BooleanField(default=True)
-    cancelado = models.BooleanField(default=False)
-    cierre_automatico = models.BooleanField(default=False)
-    version = models.PositiveIntegerField(default=0)
-
-    @property
-    def estado_periodo(self):
-        if self.cancelado:
-            return "Cancelado"
-        if self.fecha_reactivacion:
-            return "Finalizado"
-        return "Vigente" if self.iniciado else "Programado"
-
-    @property
-    def revision(self):
-        return f"{self.pk}:{self.version}" if self.version else str(self.pk)
-
-    @property
-    def duracion(self):
-        fin = self.fecha_reactivacion or self.fecha_prevista
-        return (fin - self.fecha_inicio).days if fin else None
-
-    @property
-    def primera_reincorporacion_manual(self):
-        return max(self.fecha_inicio, timezone.localtime(self.creado_en).date())
-
-    @property
-    def duracion_prevista(self):
-        if self.fecha_prevista:
-            return (self.fecha_prevista - self.fecha_inicio).days
-        return None
-
-    @property
-    def duracion_efectiva(self):
-        if self.fecha_reactivacion:
-            return (self.fecha_reactivacion - self.fecha_inicio).days
-        return None
-
-    @property
-    def finalizacion_anticipada(self):
-        return (self.fecha_reactivacion and self.fecha_prevista
-                and self.fecha_reactivacion < self.fecha_prevista)
-
-    @property
-    def ultimo_dia_inactivo(self):
-        fin = self.fecha_reactivacion or self.fecha_prevista
-        if not self.cancelado and fin and fin > self.fecha_inicio:
-            return fin - timedelta(days=1)
-        return None
-
-    @property
-    def restantes(self):
-        if self.fecha_prevista and self.estado_periodo == "Vigente":
-            return max(0, (self.fecha_prevista - timezone.localdate()).days)
-        return None
 
     fecha_reactivacion = models.DateField(
         null=True,
@@ -1126,7 +1069,7 @@ class PeriodoInactividad(models.Model):
             models.UniqueConstraint(
                 fields=["jugador"],
                 condition=models.Q(
-                    fecha_reactivacion__isnull=True, cancelado=False
+                    fecha_reactivacion__isnull=True
                 ),
                 name="un_periodo_abierto_por_jugador",
             ),
@@ -1151,7 +1094,7 @@ class PeriodoInactividad(models.Model):
 
         if self.jugador_id and self.fecha_inicio:
             limite = max(INICIO_CLUB, self.jugador.fecha_nacimiento)
-            if self.jugador.fecha_ingreso:
+            if self._state.adding and self.jugador.fecha_ingreso:
                 limite = max(limite, self.jugador.fecha_ingreso)
             if self.fecha_inicio < limite:
                 # Un inicio histórico de solo lectura no impide cerrar el período.
@@ -1161,13 +1104,9 @@ class PeriodoInactividad(models.Model):
             if self.fecha_reactivacion and self.fecha_reactivacion < limite:
                 errores["fecha_reactivacion"] = f"La reincorporación debe ser el {limite:%d/%m/%Y} o posterior."
 
-        if self.fecha_prevista and self.fecha_inicio and not 1 <= (self.fecha_prevista - self.fecha_inicio).days <= 365:
-            errores["fecha_prevista"] = "La duración debe ser de 1 a 365 días."
-        if self._state.adding and self.fecha_prevista and self.fecha_prevista <= hoy:
-            errores["fecha_prevista"] = "Selecciona una reincorporación posterior a hoy."
-        if self.fecha_inicio and self.fecha_inicio > hoy + timedelta(days=30):
+        if self.fecha_inicio and self.fecha_inicio > hoy:
             errores["fecha_inicio"] = (
-                "Puedes programar el inicio hasta 30 días desde hoy."
+                "La fecha de inicio no puede estar en el futuro."
             )
 
         if (
@@ -1202,12 +1141,12 @@ class PeriodoInactividad(models.Model):
                     "para un jugador ya aprobado."
                 )
 
-        if self.jugador_id and self.fecha_inicio and not self.cancelado:
+        if self.jugador_id and self.fecha_inicio:
             fin_nuevo = self.fecha_reactivacion or date.max
 
             existentes = (
                 type(self).objects.filter(
-                    jugador_id=self.jugador_id, cancelado=False
+                    jugador_id=self.jugador_id
                 )
                 .exclude(pk=self.pk)
             )
@@ -1243,57 +1182,36 @@ class PeriodoInactividad(models.Model):
         )
 
         with transaction.atomic(using=using):
-            jugadores = Jugador.objects.using(using).filter(pk=self.jugador_id)
-            jugadores.select_for_update().get()
-            anterior = None if self._state.adding else type(self).objects.using(using).get(pk=self.pk)
-            if self._state.adding:
-                self.iniciado = self.fecha_inicio <= timezone.localdate()
             self.full_clean()
             super().save(*args, **kwargs)
-            if self.estado_periodo == "Vigente" and (not anterior or not anterior.iniciado):
-                jugadores.filter(estado=Jugador.Estado.ACTIVO).update(estado=Jugador.Estado.INACTIVO)
-            elif anterior and anterior.estado_periodo == "Vigente" and self.fecha_reactivacion:
-                jugadores.filter(estado=Jugador.Estado.INACTIVO).update(estado=Jugador.Estado.ACTIVO)
+
+            tiene_periodo_abierto = (
+                type(self).objects.using(using).filter(
+                    jugador_id=self.jugador_id,
+                    fecha_reactivacion__isnull=True,
+                ).exists()
+            )
+
+            jugador = (
+                Jugador.objects.using(using)
+                .select_for_update()
+                .get(pk=self.jugador_id)
+            )
+
+            if tiene_periodo_abierto:
+                nuevo_estado = Jugador.Estado.INACTIVO
+            elif jugador.estado == Jugador.Estado.INACTIVO:
+                nuevo_estado = Jugador.Estado.ACTIVO
+            else:
+                nuevo_estado = jugador.estado
+
+            if jugador.estado != nuevo_estado:
+                Jugador.objects.using(using).filter(
+                    pk=jugador.pk
+                ).update(estado=nuevo_estado)
 
     def __str__(self):
         return (
             f"{self.jugador} - {self.get_motivo_display()} "
             f"({self.fecha_inicio:%d/%m/%Y})"
         )
-
-class EventoInactividad(models.Model):
-    periodo = models.ForeignKey(PeriodoInactividad, on_delete=models.PROTECT, related_name="eventos")
-    accion = models.CharField(max_length=40)
-    responsable = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
-    fecha = models.DateTimeField(auto_now_add=True)
-    anterior = models.JSONField(default=dict)
-    nuevo = models.JSONField(default=dict)
-    motivo = models.TextField(blank=True)
-    correo = models.CharField(max_length=24, default="Pendiente")
-
-    class Meta:
-        ordering = ["-fecha", "-pk"]
-
-    @property
-    def cambios(self):
-        if not self.anterior:
-            return []
-        fechas = {"Inicio", "Reincorporación prevista", "Reincorporación efectiva"}
-
-        def mostrar(campo, valor):
-            if campo in fechas and valor:
-                return date.fromisoformat(valor).strftime("%d/%m/%Y")
-            return valor
-
-        return [(campo, mostrar(campo, antes), mostrar(campo, self.nuevo.get(campo)))
-                for campo, antes in self.anterior.items() if antes != self.nuevo.get(campo)]
-
-    @property
-    def fecha_efectiva(self):
-        if self.accion in ("Registro", "Inicio automático"):
-            valor = self.nuevo.get("Inicio")
-        elif self.accion.startswith("Reincorporación"):
-            valor = self.nuevo.get("Reincorporación efectiva")
-        else:
-            return None
-        return date.fromisoformat(valor) if valor else None

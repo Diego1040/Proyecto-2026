@@ -88,14 +88,8 @@ class Command(BaseCommand):
         if periodo >= date(hoy.year, hoy.month, 1):
             regla_fecha_ingreso |= Q(fecha_ingreso__isnull=True)
 
-        from usuarios.inactividad import jugadores_operativos, procesar_periodos
-        if not options.get("simular"):
-            procesar_periodos()
-        reincorporables = jugadores_operativos().filter(estado=Jugador.Estado.INACTIVO,
-            periodos_inactividad__iniciado=True, periodos_inactividad__cancelado=False,
-            periodos_inactividad__fecha_reactivacion__isnull=True, periodos_inactividad__fecha_prevista__lt=periodo)
         jugadores = jugadores_con_cobertura_mensual(periodo).filter(
-            Q(estado=Jugador.Estado.ACTIVO) | Q(pk__in=reincorporables),
+            estado=Jugador.Estado.ACTIVO,
             tiene_beca_en_periodo=False,
             tiene_inactividad_en_periodo=False,
         ).filter(regla_fecha_ingreso).order_by("pk")
