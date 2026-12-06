@@ -260,6 +260,15 @@ def mis_cuotas(request):
         or Decimal("0")
     )
 
+    cantidad_vencidas = cuotas.filter(
+        estado=Cuota.Estado.PENDIENTE,
+        fecha_vencimiento__lt=hoy,
+    ).count()
+    cantidad_por_vencer = cuotas.filter(
+        estado=Cuota.Estado.PENDIENTE,
+        fecha_vencimiento__gte=hoy,
+    ).count()
+
     jugadores_cuotas = (
         Jugador.objects.filter(pk__in=cuotas.values("jugador_id"))
         .order_by("nombres", "apellidos")
@@ -324,6 +333,23 @@ def mis_cuotas(request):
         }
     )
 
+    # RF-012: panel con todas las cuotas por pagar (respetando los filtros),
+    # de la más antigua a la más nueva, para pagar una o varias juntas.
+    cuotas_por_pagar = list(
+        cuotas.filter(estado=Cuota.Estado.PENDIENTE).order_by(
+            "fecha_vencimiento",
+            "jugador__apellidos",
+            "jugador__nombres",
+            "pk",
+        )
+    )
+    for cuota in cuotas_por_pagar:
+        cuota.esta_vencida = cuota.fecha_vencimiento < hoy
+        cuota.dias_atraso = (hoy - cuota.fecha_vencimiento).days
+    cuotas_pagables = [c for c in cuotas_por_pagar if not c.pago_en_curso]
+    pagina_pendientes = Paginator(cuotas_por_pagar, 10).get_page(
+        request.GET.get("pendientes")
+    )
 
     # Se conserva el contexto "cuotas" y el listado completo de grupos para no
     # romper pruebas ni consumidores existentes. La plantilla utiliza la página.
@@ -344,6 +370,14 @@ def mis_cuotas(request):
             "deuda_vencida_total": deuda_vencida_total,
             "pendiente_por_vencer_total": pendiente_por_vencer_total,
             "alertas_morosidad": alertas_morosidad,
+            "pagina_pendientes": pagina_pendientes,
+            "cuotas_pagables": cuotas_pagables,
+            "total_pagable": sum(
+                (c.monto for c in cuotas_pagables), Decimal("0")
+            ),
+            "cantidad_vencidas": cantidad_vencidas,
+            "cantidad_por_vencer": cantidad_por_vencer,
+            "maximo_cuotas_por_pago": MAXIMO_CUOTAS_POR_PAGO,
         },
     )
 
@@ -450,9 +484,7 @@ def comprobante_pago(request, pago_id):
     return render(
         request,
         "finanzas/comprobante_pago.html",
-        {"pago": pago},
-
-
+        {"pago": pago, **_contexto_grupo(pago.pagos_de_la_transaccion())},
     )
 
 
@@ -669,6 +701,172 @@ def liberar_intentos_sin_token(cuota):
     ).update(estado=Pago.Estado.EXPIRADO, actualizado_en=timezone.now())
 
 
+MAXIMO_CUOTAS_POR_PAGO = 24
+
+
+def _contexto_grupo(grupo):
+    """Datos para mostrar en el resultado un pago de varias cuotas."""
+    if len(grupo) <= 1:
+        return {}
+    return {
+        "pagos_grupo": grupo,
+        "monto_total": sum((item.monto for item in grupo), Decimal("0")),
+    }
+
+
+def _crear_transaccion_webpay(request, pagos):
+    """
+    Solicita a Webpay una transacción por el total de los pagos indicados.
+
+    El primer pago es el principal: su orden de compra y su sesión son las que
+    viajan a Webpay. Todos los pagos guardan el mismo token para que ninguno
+    se considere un intento abandonado. Devuelve (url, token) o None si falla.
+    """
+    principal = pagos[0]
+    total = sum((item.monto for item in pagos), Decimal("0"))
+    url_retorno = request.build_absolute_uri(
+        reverse("finanzas:retorno_webpay")
+    )
+
+    try:
+        respuesta = obtener_transaccion_webpay().create(
+            principal.orden_compra,
+            principal.session_id,
+            int(total),
+            url_retorno,
+        )
+        token_ws = respuesta.get("token")
+        webpay_url = respuesta.get("url")
+
+        if (
+            not isinstance(token_ws, str)
+            or not token_ws
+            or not isinstance(webpay_url, str)
+            or not webpay_url.startswith("https://webpay3gint.transbank.cl/")
+        ):
+            raise ValueError("La respuesta de creación de Webpay no es válida.")
+    except Exception:
+        logger.exception(
+            "No se pudo iniciar el pago %s",
+            principal.orden_compra,
+        )
+        Pago.objects.filter(pk__in=[item.pk for item in pagos]).update(
+            estado=Pago.Estado.ERROR,
+            actualizado_en=timezone.now(),
+        )
+        return None
+
+    Pago.objects.filter(pk__in=[item.pk for item in pagos]).update(
+        token_ws=token_ws,
+        actualizado_en=timezone.now(),
+    )
+    return webpay_url, token_ws
+
+
+@login_required
+@require_POST
+def iniciar_pago_varias(request):
+    """Paga varias cuotas en una sola transacción de Webpay (RF-012)."""
+    ids = []
+    for valor in request.POST.getlist("cuotas"):
+        valor = valor.strip()
+        if not valor.isdigit():
+            messages.error(request, "La selección de cuotas no es válida.")
+            return redirect("finanzas:mis_cuotas")
+        if int(valor) not in ids:
+            ids.append(int(valor))
+
+    if not ids:
+        messages.error(request, "Selecciona al menos una cuota para pagar.")
+        return redirect("finanzas:mis_cuotas")
+
+    if len(ids) > MAXIMO_CUOTAS_POR_PAGO:
+        messages.error(
+            request,
+            f"Puedes pagar hasta {MAXIMO_CUOTAS_POR_PAGO} cuotas en una "
+            "misma operación.",
+        )
+        return redirect("finanzas:mis_cuotas")
+
+    with transaction.atomic():
+        cuotas = list(
+            Cuota.objects.select_for_update()
+            .select_related("jugador")
+            .filter(pk__in=ids)
+            .order_by("fecha_vencimiento", "periodo", "pk")
+        )
+
+        if len(cuotas) != len(ids) or not all(
+            usuario_puede_pagar_cuota(request.user, cuota) for cuota in cuotas
+        ):
+            messages.error(
+                request,
+                "No tienes autorización para pagar alguna de las cuotas "
+                "seleccionadas.",
+            )
+            return redirect("finanzas:mis_cuotas")
+
+        for cuota in cuotas:
+            nombre = f"{cuota.periodo:%m/%Y} de {cuota.jugador.nombres}"
+            if cuota.estado != Cuota.Estado.PENDIENTE or Pago.objects.filter(
+                cuota=cuota,
+                estado=Pago.Estado.CONFIRMADO,
+            ).exists():
+                messages.warning(
+                    request,
+                    f"La cuota {nombre} ya no está pendiente. "
+                    "Revisa tu selección.",
+                )
+                return redirect("finanzas:mis_cuotas")
+
+            liberar_intentos_sin_token(cuota)
+            if Pago.objects.filter(
+                cuota=cuota,
+                estado=Pago.Estado.INICIADO,
+            ).exists():
+                messages.warning(
+                    request,
+                    f"La cuota {nombre} tiene un pago en curso. "
+                    "No vuelvas a pagarla hasta verificar su estado.",
+                )
+                return redirect("finanzas:mis_cuotas")
+
+        # Los montos se toman de la base de datos, nunca del formulario.
+        principal = Pago.objects.create(
+            cuota=cuotas[0],
+            usuario=request.user,
+            monto=cuotas[0].monto,
+        )
+        pagos = [principal] + [
+            Pago.objects.create(
+                cuota=cuota,
+                usuario=request.user,
+                monto=cuota.monto,
+                pago_principal=principal,
+            )
+            for cuota in cuotas[1:]
+        ]
+
+    resultado = _crear_transaccion_webpay(request, pagos)
+    if resultado is None:
+        messages.error(
+            request,
+            "No se pudo iniciar el pago. Las cuotas siguen pendientes; "
+            "puedes intentarlo nuevamente.",
+        )
+        return redirect("finanzas:mis_cuotas")
+
+    webpay_url, token_ws = resultado
+    return render(
+        request,
+        "finanzas/redirigir_webpay.html",
+        {
+            "webpay_url": webpay_url,
+            "token_ws": token_ws,
+        },
+    )
+
+
 @login_required
 @require_POST
 def iniciar_pago(request, cuota_id):
@@ -815,6 +1013,9 @@ def reanudar_pago(request, cuota_id):
         )
         return redirect("finanzas:mis_cuotas")
 
+    if len(pago.pagos_de_la_transaccion()) > 1:
+        return _reanudar_pago_varias(request, pago.pago_de_la_transaccion)
+
     # Consultar el estado real de la transacción en Transbank.
     try:
         respuesta_estado = obtener_transaccion_webpay().status(
@@ -948,6 +1149,76 @@ def reanudar_pago(request, cuota_id):
     )
 
 
+def _reanudar_pago_varias(request, principal):
+    """
+    Revisa un pago de varias cuotas que quedó sin terminar.
+
+    No se reutiliza su token: si Transbank confirma que sigue sin pagar y ya
+    pasó la ventana de vigencia, se cierra el grupo completo (EXPIRADO) y las
+    cuotas quedan libres para pagarlas de nuevo, juntas o una por una.
+    """
+    grupo = principal.pagos_de_la_transaccion()
+    monto_total = sum((item.monto for item in grupo), Decimal("0"))
+
+    try:
+        respuesta_estado = obtener_transaccion_webpay().status(
+            principal.token_ws
+        )
+        datos_coinciden = (
+            Decimal(str(respuesta_estado.get("amount"))) == monto_total
+            and respuesta_estado.get("buy_order") == principal.orden_compra
+            and respuesta_estado.get("session_id") == principal.session_id
+        )
+    except Exception:
+        logger.exception(
+            "No se pudo consultar el intento %s",
+            principal.orden_compra,
+        )
+        messages.error(
+            request,
+            "No se pudo verificar el estado en Transbank. "
+            "No se iniciará otro pago.",
+        )
+        return redirect("finanzas:mis_cuotas")
+
+    if not datos_coinciden:
+        messages.error(
+            request,
+            "Los datos de la transacción no coinciden. "
+            "Se requiere revisión antes de continuar.",
+        )
+        return redirect("finanzas:mis_cuotas")
+
+    if respuesta_estado.get("status") != "INITIALIZED":
+        messages.warning(
+            request,
+            "Transbank informa un estado distinto de INITIALIZED. "
+            "No se creará otra transacción automáticamente.",
+        )
+        return redirect("finanzas:mis_cuotas")
+
+    if timezone.now() - principal.creado_en < timedelta(minutes=5):
+        messages.warning(
+            request,
+            "El intento de pago todavía está dentro de su ventana "
+            "de vigencia. Espera al menos cinco minutos desde su inicio "
+            "y vuelve a verificar su estado.",
+        )
+        return redirect("finanzas:mis_cuotas")
+
+    Pago.objects.filter(
+        pk__in=[item.pk for item in grupo],
+        estado=Pago.Estado.INICIADO,
+    ).update(estado=Pago.Estado.EXPIRADO, actualizado_en=timezone.now())
+
+    messages.info(
+        request,
+        f"El pago de {len(grupo)} cuotas no se completó y se cerró. "
+        "Las cuotas siguen pendientes: puedes volver a pagarlas.",
+    )
+    return redirect("finanzas:mis_cuotas")
+
+
 def _guardar_detalle_tarjeta(pago, respuesta):
     tipo = respuesta.get("payment_type_code") or ""
     if tipo in Pago.TipoPagoTarjeta.values:
@@ -981,19 +1252,31 @@ def retorno_webpay(request):
     )
 
     if not token_ws and token_cancelacion:
-        pago = Pago.objects.filter(token_ws=token_cancelacion).first()
+        pago = Pago.objects.filter(
+            token_ws=token_cancelacion,
+            pago_principal__isnull=True,
+        ).first()
+        grupo = pago.pagos_de_la_transaccion() if pago else []
 
         if pago and pago.estado == Pago.Estado.INICIADO:
-            pago.estado = Pago.Estado.ANULADO
-            pago.save(update_fields=["estado", "actualizado_en"])
+            Pago.objects.filter(
+                pk__in=[p.pk for p in grupo],
+                estado=Pago.Estado.INICIADO,
+            ).update(estado=Pago.Estado.ANULADO, actualizado_en=timezone.now())
+            pago.refresh_from_db()
 
         return render(
             request,
             "finanzas/resultado_pago.html",
             {
                 "resultado": "cancelado",
-                "mensaje": "El pago fue cancelado. La cuota sigue pendiente.",
+                "mensaje": (
+                    "El pago fue cancelado. Las cuotas siguen pendientes."
+                    if len(grupo) > 1
+                    else "El pago fue cancelado. La cuota sigue pendiente."
+                ),
                 "pago": pago,
+                **_contexto_grupo(grupo),
             },
         )
 
@@ -1013,6 +1296,7 @@ def retorno_webpay(request):
 
     pago = Pago.objects.select_related("cuota", "cuota__jugador").filter(
         token_ws=token_ws,
+        pago_principal__isnull=True,
     ).first()
 
     if pago is None:
@@ -1086,6 +1370,9 @@ def retorno_webpay(request):
     except (InvalidOperation, TypeError, ValueError):
         monto_respuesta = None
 
+    grupo = pago.pagos_de_la_transaccion()
+    monto_total = sum((p.monto for p in grupo), Decimal("0"))
+
     estado_respuesta = respuesta.get("status")
     autorizado = (
         estado_respuesta == "AUTHORIZED"
@@ -1093,7 +1380,7 @@ def retorno_webpay(request):
     )
 
     datos_coinciden = (
-        monto_respuesta == pago.monto
+        monto_respuesta == monto_total
         and respuesta.get("buy_order") == pago.orden_compra
         and respuesta.get("session_id") == pago.session_id
     )
@@ -1108,18 +1395,27 @@ def retorno_webpay(request):
 
     fecha = fecha or timezone.now()
 
+    varias = len(grupo) > 1
+
+    def _marcar_grupo(estado, **extra):
+        for item in grupo:
+            item.estado = estado
+            item.codigo_respuesta = codigo_respuesta
+            item.fecha_transaccion = fecha
+            for campo, valor in extra.items():
+                setattr(item, campo, valor)
+            item.save(
+                update_fields=[
+                    "estado",
+                    "codigo_respuesta",
+                    "fecha_transaccion",
+                    "actualizado_en",
+                    *extra.keys(),
+                ]
+            )
+
     if not autorizado:
-        pago.estado = Pago.Estado.RECHAZADO
-        pago.codigo_respuesta = codigo_respuesta
-        pago.fecha_transaccion = fecha
-        pago.save(
-            update_fields=[
-                "estado",
-                "codigo_respuesta",
-                "fecha_transaccion",
-                "actualizado_en",
-            ]
-        )
+        _marcar_grupo(Pago.Estado.RECHAZADO)
 
         return render(
             request,
@@ -1127,9 +1423,12 @@ def retorno_webpay(request):
             {
                 "resultado": "rechazado",
                 "mensaje": (
-                    "Webpay no autorizó el pago. La cuota continúa pendiente."
+                    "Webpay no autorizó el pago. Las cuotas continúan pendientes."
+                    if varias
+                    else "Webpay no autorizó el pago. La cuota continúa pendiente."
                 ),
                 "pago": pago,
+                **_contexto_grupo(grupo),
             },
         )
 
@@ -1139,17 +1438,7 @@ def retorno_webpay(request):
             pago.orden_compra,
         )
 
-        pago.estado = Pago.Estado.ERROR
-        pago.codigo_respuesta = codigo_respuesta
-        pago.fecha_transaccion = fecha
-        pago.save(
-            update_fields=[
-                "estado",
-                "codigo_respuesta",
-                "fecha_transaccion",
-                "actualizado_en",
-            ]
-        )
+        _marcar_grupo(Pago.Estado.ERROR)
 
         return render(
             request,
@@ -1161,62 +1450,92 @@ def retorno_webpay(request):
                     "La operación requiere revisión antes de actualizar la cuota."
                 ),
                 "pago": pago,
+                **_contexto_grupo(grupo),
             },
         )
 
+    codigo_autorizacion = respuesta.get("authorization_code", "") or ""
+
     with transaction.atomic():
-        pago_actual = Pago.objects.select_for_update().get(pk=pago.pk)
-        cuota_actual = Cuota.objects.select_for_update().get(
-            pk=pago_actual.cuota_id,
+        # Se bloquean todos los pagos y cuotas de la transacción: o se
+        # confirman todas las cuotas, o ninguna.
+        pagos_actuales = list(
+            Pago.objects.select_for_update()
+            .filter(pk__in=[item.pk for item in grupo])
+            .order_by("pk")
+        )
+        cuotas_actuales = {
+            cuota.pk: cuota
+            for cuota in Cuota.objects.select_for_update().filter(
+                pk__in=[item.cuota_id for item in pagos_actuales]
+            )
+        }
+        principal_actual = next(
+            item for item in pagos_actuales if item.pk == pago.pk
         )
 
-        if pago_actual.estado == Pago.Estado.CONFIRMADO:
+        def _cuota_incompatible(item):
+            cuota_actual = cuotas_actuales[item.cuota_id]
+            return (
+                cuota_actual.estado != Cuota.Estado.PENDIENTE
+                or Pago.objects.filter(
+                    cuota=cuota_actual,
+                    estado=Pago.Estado.CONFIRMADO,
+                ).exclude(pk=item.pk).exists()
+            )
+
+        if principal_actual.estado == Pago.Estado.CONFIRMADO:
             resultado = "confirmado"
             mensaje = "Este pago ya fue confirmado."
 
-        elif (
-            cuota_actual.estado != Cuota.Estado.PENDIENTE
-            or Pago.objects.filter(
-                cuota=cuota_actual,
-                estado=Pago.Estado.CONFIRMADO,
-            ).exclude(pk=pago_actual.pk).exists()
-        ):
+        elif any(_cuota_incompatible(item) for item in pagos_actuales):
             # Webpay respondió autorización, pero existe una inconsistencia local.
-            # No marcamos la cuota pagada automáticamente.
-            pago_actual.estado = Pago.Estado.ERROR
-            pago_actual.codigo_respuesta = codigo_respuesta
-            pago_actual.codigo_autorizacion = (
-                respuesta.get("authorization_code", "") or ""
-            )
-            _guardar_detalle_tarjeta(pago_actual, respuesta)
-            pago_actual.fecha_transaccion = fecha
-            pago_actual.save()
+            # No marcamos ninguna cuota pagada automáticamente.
+            for item in pagos_actuales:
+                item.estado = Pago.Estado.ERROR
+                item.codigo_respuesta = codigo_respuesta
+                item.codigo_autorizacion = codigo_autorizacion
+                _guardar_detalle_tarjeta(item, respuesta)
+                item.fecha_transaccion = fecha
+                item.save()
 
             resultado = "error"
             mensaje = (
-                "Webpay autorizó la operación, pero la cuota tiene un "
-                "estado incompatible. Se requiere una revisión administrativa."
+                "Webpay autorizó la operación, pero "
+                + (
+                    "alguna de las cuotas tiene"
+                    if varias
+                    else "la cuota tiene"
+                )
+                + " un estado incompatible. Se requiere una revisión "
+                "administrativa."
             )
 
         else:
-            pago_actual.estado = Pago.Estado.CONFIRMADO
-            pago_actual.codigo_respuesta = codigo_respuesta
-            pago_actual.codigo_autorizacion = (
-                respuesta.get("authorization_code", "") or ""
-            )
-            _guardar_detalle_tarjeta(pago_actual, respuesta)
-            pago_actual.fecha_transaccion = fecha
-            pago_actual.save()
+            for item in pagos_actuales:
+                item.estado = Pago.Estado.CONFIRMADO
+                item.codigo_respuesta = codigo_respuesta
+                item.codigo_autorizacion = codigo_autorizacion
+                _guardar_detalle_tarjeta(item, respuesta)
+                item.fecha_transaccion = fecha
+                item.save()
 
-            cuota_actual.estado = Cuota.Estado.PAGADA
-            cuota_actual.save(
-                update_fields=["estado", "actualizado_en"]
-            )
+                cuota_actual = cuotas_actuales[item.cuota_id]
+                cuota_actual.estado = Cuota.Estado.PAGADA
+                cuota_actual.save(
+                    update_fields=["estado", "actualizado_en"]
+                )
 
             resultado = "confirmado"
-            mensaje = "El pago fue confirmado correctamente."
+            mensaje = (
+                f"El pago fue confirmado correctamente. Se pagaron "
+                f"{len(pagos_actuales)} cuotas."
+                if varias
+                else "El pago fue confirmado correctamente."
+            )
 
     pago.refresh_from_db()
+    grupo = pago.pagos_de_la_transaccion()
 
     return render(
         request,
@@ -1225,6 +1544,7 @@ def retorno_webpay(request):
             "resultado": resultado,
             "mensaje": mensaje,
             "pago": pago,
+            **_contexto_grupo(grupo),
         },
     )
 
