@@ -501,6 +501,16 @@
     }
   }
 
+
+  /* RF-013 y RF-023: tabla de últimos movimientos */
+  .movimientos-cabecera { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; }
+  .movimientos-filtro { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; }
+  .tabla-movimientos { overflow-x:auto; border-top:1px solid var(--linea); }
+  .tabla-movimientos table { width:100%; min-width:820px; border-collapse:collapse; }
+  .tabla-movimientos th { text-align:left; font-size:.76rem; text-transform:uppercase; letter-spacing:.06em; color:#5c5a57; padding:10px 14px; border-bottom:1px solid var(--linea); white-space:nowrap; }
+  .tabla-movimientos td { padding:10px 14px; border-bottom:1px solid #efedea; vertical-align:middle; font-size:.95rem; }
+  .tabla-movimientos small { display:block; color:#6e6e74; font-size:.82rem; }
+  .tabla-movimientos .monto { text-align:right; font-weight:700; white-space:nowrap; }
 </style>
 {% endblock %}
 {% block contenido %}
@@ -685,20 +695,57 @@
       </nav>
     {% endif %}
 
-    <div class="tarjeta movimientos-compactos" style="margin-top:24px">
-      <div class="pad"><h2>Últimos movimientos</h2></div>
-      {% for pago in ultimos_pagos %}
-        <div class="mov">
-          <span>
-            {{ pago.cuota.jugador.nombres }} {{ pago.cuota.jugador.apellidos }}
-            · ${{ pago.monto|floatformat:"0g" }} · {{ pago.get_medio_pago_display }}
-            <small>{{ pago.get_estado_display }}</small>
-          </span>
-          <small style="margin-left:auto">{{ pago.creado_en|date:"d/m/Y H:i" }}</small>
+    <div class="tarjeta movimientos-compactos" style="margin-top:24px" id="movimientos">
+      <div class="pad movimientos-cabecera">
+        <div>
+          <h2>Últimos movimientos</h2>
+          <p class="sub" style="margin:4px 0 0">Los 10 más recientes, del más nuevo al más antiguo.</p>
         </div>
-      {% empty %}
-        <div class="pad"><p class="sub">Todavía no hay movimientos registrados.</p></div>
-      {% endfor %}
+        <form method="get" action="#movimientos" class="movimientos-filtro">
+          {% for clave, valor in request.GET.items %}{% if clave != "medio_mov" %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endif %}{% endfor %}
+          <label class="campo" style="margin:0">Medio de pago
+            <select name="medio_mov">
+              <option value="">Todos</option>
+              {% for valor, etiqueta in medios_pago %}<option value="{{ valor }}"{% if filtro_medio == valor %} selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
+            </select>
+          </label>
+          <button type="submit" class="btn gris chico">Filtrar</button>
+        </form>
+      </div>
+      {% if ultimos_pagos %}
+      <div class="tabla-movimientos">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Fecha del pago</th>
+              <th scope="col">Jugador</th>
+              <th scope="col">Medio y detalle</th>
+              <th scope="col">Registrado por</th>
+              <th scope="col" class="monto">Monto</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Folio</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for pago in ultimos_pagos %}
+            <tr>
+              <td>{% if pago.fecha_transaccion %}{{ pago.fecha_transaccion|date:"d/m/Y H:i" }}{% else %}{{ pago.creado_en|date:"d/m/Y H:i" }}{% endif %}<small>{{ pago.cuota.periodo|date:"F Y"|capfirst }}</small></td>
+              <td><strong>{{ pago.cuota.jugador.nombres }} {{ pago.cuota.jugador.apellidos }}</strong></td>
+              <td>{{ pago.get_medio_pago_display }}
+                <small>{% if pago.detalle_tarjeta %}{{ pago.detalle_tarjeta }}{% if pago.codigo_autorizacion %} · Aut. {{ pago.codigo_autorizacion }}{% endif %}{% elif pago.referencia %}{% if pago.medio_pago == "TRANSFERENCIA" %}N° {% else %}Ref. {% endif %}{{ pago.referencia }}{% elif pago.codigo_autorizacion %}Aut. {{ pago.codigo_autorizacion }}{% else %}Sin referencia{% endif %}</small>
+              </td>
+              <td>{{ pago.usuario.get_full_name|default:pago.usuario.rut }}<small>{% if pago.medio_pago == "WEBPAY" %}Pago en línea{% else %}Registro manual{% endif %}</small></td>
+              <td class="monto">${{ pago.monto|floatformat:"0g" }}</td>
+              <td>{% if pago.estado == "CONFIRMADO" %}<span class="pill ok">Confirmado</span>{% elif pago.estado == "INICIADO" %}<span class="pill esp">En curso</span>{% else %}<span class="pill no">{{ pago.get_estado_display }}</span>{% endif %}</td>
+              <td><small style="margin:0">{{ pago.orden_compra|slice:":10" }}…</small></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="pad"><p class="sub">{% if filtro_medio %}No hay movimientos con ese medio de pago.{% else %}Todavía no hay movimientos registrados.{% endif %}</p></div>
+      {% endif %}
     </div>
   </section>
 </div></main>
