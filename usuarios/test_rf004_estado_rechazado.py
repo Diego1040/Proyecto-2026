@@ -54,6 +54,7 @@ class RF004EstadoRechazadoSelectoresTest(TestCase):
         expediente = Sancion(jugador=self.rechazado, fecha=date(2020, 1, 1), motivo="Incidente histórico")
         formulario = SancionCorreccionForm({
             "fecha": "2020-01-01", "motivo": "Motivo histórico rectificado",
+            "categoria_motivo": Sancion.CategoriaMotivo.OTRO,
             "revision": 1, "justificacion": "Error de transcripción",
         }, expediente=expediente)
         self.assertNotIn("jugador", formulario.fields)
