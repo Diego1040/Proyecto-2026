@@ -1,8 +1,57 @@
-<dl class="cat-datos">
-  {% if not periodo.fecha_reactivacion %}<div><dt>Fecha de inicio</dt><dd>{{ periodo.fecha_inicio|date:"d/m/Y" }}</dd></div>{% endif %}
-  <div><dt>Justificación</dt><dd>{{ periodo.observaciones|default:"Sin registro"|linebreaksbr }}</dd></div>
-  <div><dt>Registrado por</dt><dd>{{ periodo.registrado_por.get_full_name|default:periodo.registrado_por|default:"Sin registro" }} · {{ periodo.creado_en|date:"d/m/Y H:i" }}</dd></div>
+{% if periodo.cancelado %}<p class="cat-nota">La inactividad programada nunca comenzó.</p>{% endif %}
+<dl class="rf017-datos">
+  <div><dt>Motivo</dt><dd>{{ periodo.get_motivo_display }}</dd></div>
+  <div><dt>Modalidad</dt><dd>{% if periodo.fecha_prevista %}Automática{% else %}Sin fecha definida{% endif %}</dd></div>
+  <div><dt>{% if periodo.cancelado %}Inicio previsto{% else %}Fecha de inicio{% endif %}</dt><dd>{{ periodo.fecha_inicio|date:"d/m/Y" }}</dd></div>
+  {% if periodo.fecha_prevista %}
+    <div><dt>Reincorporación prevista</dt><dd>{{ periodo.fecha_prevista|date:"d/m/Y" }}</dd></div>
+    <div><dt>Duración prevista</dt><dd>{{ periodo.duracion_prevista }} día{{ periodo.duracion_prevista|pluralize:"s" }}</dd></div>
+  {% endif %}
   {% if periodo.fecha_reactivacion %}
-  <div><dt>Reincorporado por</dt><dd>{{ periodo.reactivado_por.get_full_name|default:periodo.reactivado_por|default:"Sin registro" }}</dd></div>
-  <div><dt>Última actualización</dt><dd>{{ periodo.actualizado_en|date:"d/m/Y H:i" }}</dd></div>{% endif %}
+    <div><dt>Reincorporación efectiva</dt><dd>{{ periodo.fecha_reactivacion|date:"d/m/Y" }}</dd></div>
+    <div><dt>Duración efectiva</dt><dd>{{ periodo.duracion_efectiva }} día{{ periodo.duracion_efectiva|pluralize:"s" }}</dd></div>
+    <div><dt>Finalización</dt><dd>{% if periodo.cierre_automatico %}Automática{% elif periodo.finalizacion_anticipada %}Manual anticipada{% else %}Manual{% endif %}</dd></div>
+  {% endif %}
+  {% if periodo.ultimo_dia_inactivo %}<div><dt>Último día inactivo{% if not periodo.fecha_reactivacion %} previsto{% endif %}</dt><dd>{{ periodo.ultimo_dia_inactivo|date:"d/m/Y" }}</dd></div>{% endif %}
+  {% if periodo.restantes != None %}<div><dt>Días restantes</dt><dd>{{ periodo.restantes }}</dd></div>{% endif %}
 </dl>
+<dl class="rf017-datos rf017-registro">
+  <div class="rf017-justificacion"><dt>Justificación de la inactividad</dt><dd>{{ periodo.observaciones|default:"Sin registro"|linebreaksbr }}</dd></div>
+  <div><dt>Registrado por</dt><dd>{{ periodo.registrado_por.get_full_name|default:periodo.registrado_por|default:"Sin registro" }}</dd></div>
+  <div><dt>Fecha y hora de registro</dt><dd>{{ periodo.creado_en|date:"d/m/Y H:i" }}</dd></div>
+  {% if periodo.fecha_reactivacion and not periodo.cierre_automatico %}
+    <div><dt>Reincorporado por</dt><dd>{{ periodo.reactivado_por.get_full_name|default:periodo.reactivado_por|default:"Sin registro" }}</dd></div>
+  {% endif %}
+</dl>
+{% with operaciones=periodo.eventos.all %}
+  {% if operaciones %}
+    <details class="rf017-operaciones">
+      <summary>Historial de operaciones</summary>
+      {% for evento in operaciones %}
+        <article>
+          <h4>{{ evento.accion }}</h4>
+          <dl class="rf017-datos">
+            {% if evento.fecha_efectiva %}<div><dt>Fecha efectiva</dt><dd>{{ evento.fecha_efectiva|date:"d/m/Y" }}</dd></div>{% endif %}
+            <div><dt>Registrado el</dt><dd>{{ evento.fecha|date:"d/m/Y H:i" }}</dd></div>
+            <div><dt>Responsable</dt><dd>{{ evento.responsable.get_full_name|default:evento.responsable|default:"Sistema" }}</dd></div>
+            <div><dt>Correo</dt><dd>{{ evento.correo }}</dd></div>
+            {% if evento.motivo %}<div class="rf017-justificacion"><dt>Motivo de la operación</dt><dd>{{ evento.motivo|linebreaksbr }}</dd></div>{% endif %}
+          </dl>
+          {% with cambios=evento.cambios %}
+            {% if cambios %}
+              <details class="rf017-comparacion">
+                <summary>Ver valores modificados</summary>
+                {% for etiqueta, antes, despues in cambios %}
+                  <div><strong>{{ etiqueta }}</strong>
+                    <dl class="rf017-datos"><div><dt>Antes</dt><dd>{{ antes|default:"—"|linebreaksbr }}</dd></div>
+                    <div><dt>Después</dt><dd>{{ despues|default:"—"|linebreaksbr }}</dd></div></dl>
+                  </div>
+                {% endfor %}
+              </details>
+            {% endif %}
+          {% endwith %}
+        </article>
+      {% endfor %}
+    </details>
+  {% endif %}
+{% endwith %}

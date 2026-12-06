@@ -7,6 +7,13 @@ from .models import (
 
 @admin.register(Cuota)
 class CuotaAdmin(admin.ModelAdmin):
+    def add_view(self, request, form_url="", extra_context=None):
+        if request.method == "POST" and self.has_add_permission(request):
+            from usuarios.inactividad import procesar_periodos
+            procesar_periodos()
+        return super().add_view(request, form_url, extra_context)
+
+
     list_display = (
         "id",
         "jugador",

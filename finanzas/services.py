@@ -27,8 +27,10 @@ def jugadores_con_cobertura_mensual(periodo):
         | Q(estado=Beca.Estado.FINALIZADA, fecha_finalizacion__gt=fin)
     )
     inactividades = PeriodoInactividad.objects.filter(
-        jugador_id=OuterRef("pk"), fecha_inicio__lte=fin,
-    ).filter(Q(fecha_reactivacion__isnull=True) | Q(fecha_reactivacion__gte=inicio))
+        jugador_id=OuterRef("pk"), fecha_inicio__lte=fin, cancelado=False,
+    ).filter(Q(fecha_reactivacion__gte=inicio) |
+             Q(fecha_reactivacion__isnull=True, fecha_prevista__gte=inicio) |
+             Q(fecha_reactivacion__isnull=True, fecha_prevista__isnull=True))
     return Jugador.objects.annotate(
         tiene_beca_en_periodo=Exists(becas),
         tiene_inactividad_en_periodo=Exists(inactividades),
