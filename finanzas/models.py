@@ -217,6 +217,18 @@ class Pago(models.Model):
 
 
 
+    # Pago de varias cuotas en una sola transacción de Webpay: cada cuota
+    # conserva su propio Pago (y su comprobante), y todos apuntan al pago
+    # principal, que es el que guarda la orden de compra enviada a Webpay.
+    pago_principal = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="pagos_agrupados",
+        help_text="Pago que cobró esta cuota junto con otras en Webpay.",
+    )
+
     # Usuario que inició el pago.
     # Puede ser el apoderado autorizado o el propio jugador adulto.
     usuario = models.ForeignKey(
@@ -304,6 +316,16 @@ class Pago(models.Model):
                 name="finanzas_un_pago_confirmado_por_cuota",
             ),
         ]
+
+    @property
+    def pago_de_la_transaccion(self):
+        """Pago que guarda el token de Webpay (él mismo si no está agrupado)."""
+        return self.pago_principal or self
+
+    def pagos_de_la_transaccion(self):
+        """Todos los pagos cobrados en la misma transacción de Webpay."""
+        principal = self.pago_de_la_transaccion
+        return [principal, *principal.pagos_agrupados.order_by("pk")]
 
     @property
     def detalle_tarjeta(self):
