@@ -1835,12 +1835,14 @@ def cobranza_jugador(request):
         request.POST if request.method == "POST" else None,
         jugador=jugador,
     )
-    tiene_destinatarios = form.fields["usuario_destinatario"].queryset.exists()
+    tiene_destinatarios = form.tiene_destinatarios
 
     if request.method == "POST" and form.is_valid():
         datos = form.cleaned_data
-        usuario_destinatario = datos["usuario_destinatario"]
-        destinatario_label = nombre_destinatario_cobranza(usuario_destinatario)
+        contacto = form.contacto
+        usuario_destinatario = contacto["usuario"]
+        # RF-024: el historial guarda a quién y a qué dato se avisó.
+        destinatario_label = contacto["nombre"][:150]
         defaults = {
             "fecha_aviso": datos["fecha_aviso"],
             "medio": datos["medio"],
@@ -1856,12 +1858,18 @@ def cobranza_jugador(request):
         )
         if creado and aviso.medio != MEDIO_CORREO:
             # RF-024: el aviso por WhatsApp, llamada, SMS o en persona solo se
-            # registra; el destinatario lo ve en Mis cuotas, sin correo.
-            messages.success(
-                request,
-                f"Aviso por {aviso.medio.lower()} registrado. El destinatario lo verá "
-                "en Mis cuotas; no se envió correo porque el medio no es correo electrónico.",
-            )
+            # registra; si el destinatario tiene cuenta, también lo ve en Mis cuotas.
+            if usuario_destinatario:
+                mensaje = (
+                    f"Aviso por {aviso.medio.lower()} registrado. El destinatario lo verá "
+                    "en Mis cuotas; no se envió correo porque el medio no es correo electrónico."
+                )
+            else:
+                mensaje = (
+                    f"Aviso por {aviso.medio.lower()} registrado en el historial del jugador. "
+                    "El apoderado no tiene cuenta, así que no lo verá en Mis cuotas."
+                )
+            messages.success(request, mensaje)
         elif creado:
             correo = enviar_email_aviso_cobranza(aviso)
             if correo.estado == NotificacionFinanciera.Estado.ENVIADO:

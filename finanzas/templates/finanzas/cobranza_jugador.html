@@ -8,14 +8,17 @@
 .cobranza button{justify-self:start}
 .cobranza .errorlist{color:var(--rojo)}
 .cobranza .mov{display:block;overflow-wrap:anywhere}
+.cobranza .medios-ayuda{margin:6px 0 0;padding-left:18px;line-height:1.5}
 </style>
 {% endblock %}
 {% block contenido_tesoreria %}
 <main class="pagina-operativa cobranza"><div class="wrap">
   
   <header class="cabecera">
+    <p class="etiqueta-seccion">Tesorería · Cobranza</p>
     <h1>Avisos de cobranza</h1>
     <p>{{ jugador }}</p>
+    <p><a href="{% url 'finanzas:cobranza_jugador' %}">← Elegir otro jugador</a></p>
   </header>
   <form method="post" class="tarjeta pad" novalidate>
     {% csrf_token %}
@@ -24,13 +27,23 @@
     {{ form.non_field_errors }}
     {{ form.clave_registro }}{{ form.clave_registro.errors }}
     {% if tiene_destinatarios %}
-      <div>{{ form.usuario_destinatario.as_field_group }}</div>
+      {% if form.usuario_destinatario.field.queryset.exists %}<div>{{ form.usuario_destinatario.as_field_group }}</div>{% else %}{{ form.usuario_destinatario.errors }}{% endif %}
+      {% if form.apoderado_sin_cuenta.field.queryset.exists %}
+        <div>{{ form.apoderado_sin_cuenta.as_field_group }}
+          {% if form.usuario_destinatario.field.queryset.exists %}<p class="sub" style="margin:6px 0 0">Úsalo solo si avisaste a un apoderado que no tiene cuenta: deja vacío el campo anterior.</p>{% else %}<p class="sub" style="margin:6px 0 0">Sus apoderados no tienen cuenta: el aviso queda en el historial del jugador, pero no llega a Mis cuotas ni por correo.</p>{% endif %}
+        </div>
+      {% endif %}
     {% else %}
-      <p class="errorlist">No se encontraron cuentas activas autorizadas para recibir avisos de este jugador. Revisa la cuenta del jugador o sus vínculos con apoderados.</p>
+      <p class="errorlist">Este jugador no tiene apoderados autorizados ni una cuenta propia a quien avisar. Revisa sus vínculos con apoderados.</p>
     {% endif %}
     <div>{{ form.fecha_aviso.as_field_group }}</div>
     <div>{{ form.medio.as_field_group }}
-      <p class="sub" style="margin:6px 0 0">Con <b>Correo electrónico</b> se envía un correo al destinatario. Con los demás medios (WhatsApp, llamada, SMS, presencial u otro) solo se registra el aviso, sin enviar correo. En todos los casos el destinatario lo ve en Mis cuotas.</p>
+      <ul class="sub medios-ayuda">
+        <li><b>Correo electrónico:</b> se envía un correo; el destinatario debe tener cuenta y correo registrado.</li>
+        <li><b>Llamada, WhatsApp o SMS:</b> solo se registra el aviso, sin enviar correo. El teléfono registrado aparece junto al nombre del destinatario.</li>
+        <li><b>Presencial u otro:</b> solo se registra el aviso.</li>
+        <li>Si el destinatario tiene cuenta, también ve el aviso en Mis cuotas.</li>
+      </ul>
     </div>
     <div>{{ form.detalle.as_field_group }}</div>
     {% if tiene_destinatarios %}<button type="submit" class="btn">Registrar aviso</button>{% else %}<button type="button" class="btn" disabled>No se puede notificar</button>{% endif %}
