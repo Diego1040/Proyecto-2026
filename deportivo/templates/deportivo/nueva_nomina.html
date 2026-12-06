@@ -22,10 +22,35 @@
 .asis.baja{color:var(--rojo)}
 .asis.sin{color:var(--gris);font-weight:400}
 .guardar{position:sticky;bottom:0;background:var(--blanco);border-top:1px solid var(--linea);padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.seleccion{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.seleccion{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+/* RF-010: buscador, filtros, orden y páginas de la lista de jugadores */
+.herramientas-nomina{display:grid;grid-template-columns:minmax(200px,2fr) minmax(170px,1fr) minmax(190px,1fr) auto;gap:12px;align-items:end;background:var(--blanco);border:1px solid var(--linea);border-radius:10px;padding:14px 16px;margin:0 0 12px}
+.herramientas-nomina .campo{margin:0}
+.buscador{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:1px solid #bcb6b0;border-radius:6px;background:var(--blanco);color:var(--gris)}
+.buscador:focus-within{outline:2px solid var(--naranja);outline-offset:1px}
+.buscador input{flex:1;min-width:0;border:0!important;box-shadow:none!important;outline:0!important;padding:10px 0;background:transparent}
+.check-h{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600;font-size:.92rem;cursor:pointer}
+.check-h input{width:20px;height:20px;accent-color:var(--naranja)}
+.resultado-lista{margin-left:auto;color:var(--gris);font-size:.92rem}
+.paginas-jugadores{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--linea)}
+.paginas-jugadores button{min-width:40px;min-height:40px;padding:6px 10px;border:1px solid #bcb6b0;border-radius:6px;background:var(--blanco);font:600 .95rem "Barlow",system-ui,sans-serif;cursor:pointer}
+.paginas-jugadores button[aria-current="page"]{background:var(--accion);border-color:var(--accion);color:#fff}
+.paginas-jugadores button:disabled{opacity:.45;cursor:not-allowed}
+.jug[hidden],.paginas-jugadores[hidden]{display:none}
+.jug.marcado{background:#fff8f4}
+.jug mark{background:#ffe3c9;color:inherit;border-radius:3px;padding:0 1px}
+.sin-resultados{padding:18px 16px;color:var(--gris);margin:0}
+#contador.lleno{color:var(--verde);font-weight:700}
+#contador.fuera{color:var(--rojo);font-weight:700}
+.herramientas-nomina select{width:100%;min-width:0;padding-right:28px}
+@media(max-width:960px){.herramientas-nomina{grid-template-columns:1fr 1fr}.herramientas-nomina .campo:first-child{grid-column:1/-1}}
+@media(max-width:700px){.herramientas-nomina{grid-template-columns:1fr 1fr}.herramientas-nomina .campo:first-child{grid-column:1/-1}.resultado-lista{margin-left:0;width:100%}}
 .alerta-salud{display:inline-block;margin:4px 6px 0 0;padding:2px 8px;border-radius:4px;background:var(--rojo-fondo);color:var(--rojo);font-weight:600;font-size:.8rem}
 .jug-bloqueado{opacity:.75;cursor:not-allowed}
 .no-disponibles{margin-top:16px}
+.mas-restricciones{margin-top:4px}
+.mas-restricciones summary{display:inline-block;cursor:pointer;color:var(--accion);font-weight:600;font-size:.85rem;min-height:28px;padding:2px 0}
+.mas-restricciones[open] .pill{display:table;margin-top:4px}
 .fila{align-items:start}
 </style>
 {% endblock %}
@@ -112,22 +137,47 @@
       {% endif %}
 
       {% if candidatos %}
+      <div class="herramientas-nomina" role="search" aria-label="Buscar y filtrar jugadores">
+        <label class="campo">Buscar jugador
+          <span class="buscador">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <input type="search" id="buscar-jugador" placeholder="Nombre, apellido o RUT" maxlength="60" autocomplete="off">
+          </span>
+        </label>
+        <label class="campo">Asistencia
+          <select id="filtro-asistencia">
+            <option value="">Todas</option>
+            <option value="alta">Alta (75% o más)</option>
+            <option value="media">Media (50% a 74%)</option>
+            <option value="baja">Baja (menos de 50%)</option>
+            <option value="sin">Sin registros</option>
+          </select>
+        </label>
+        <label class="campo">Ordenar por
+          <select id="orden-jugadores">
+            <option value="apellido">Apellido (A-Z)</option>
+            <option value="asistencia">Mayor asistencia</option>
+          </select>
+        </label>
+        <label class="check-h"><input type="checkbox" id="solo-alertas"> Solo con alerta de salud</label>
+      </div>
       <div class="seleccion">
-        <button type="button" class="btn gris chico" data-seleccionar="todos">Seleccionar todos</button>
-        <button type="button" class="btn gris chico" data-seleccionar="{{ max_jugadores }}">Primeros {{ max_jugadores }}</button>
-        <button type="button" class="btn gris chico" data-seleccionar="ninguno">Quitar selección</button>
+        <button type="button" class="btn gris chico" id="seleccionar-todos">Seleccionar todos</button>
+        <button type="button" class="btn gris chico" id="seleccionar-primeros">Primeros {{ max_jugadores }}</button>
+        <button type="button" class="btn gris chico" id="quitar-seleccion">Quitar selección</button>
+        <span class="resultado-lista" id="resultado-lista" aria-live="polite"></span>
       </div>
       {% endif %}
 
       <div class="tarjeta">
       {% for c in candidatos %}{% if c.disponible %}
-        <label class="jug">
+        <label class="jug" data-jugador data-nombre="{{ c.jugador.apellidos }}, {{ c.jugador.nombres }}" data-rut="{{ c.jugador.rut }}" data-asistencia="{% if c.asistencia is None %}-1{% else %}{{ c.asistencia }}{% endif %}"{% if c.alertas %} data-alerta{% endif %}>
           <input type="checkbox" name="jugadores" value="{{ c.jugador.pk }}"
             {% if c.jugador.pk|stringformat:"s" in seleccionados %}checked{% endif %}>
           <span class="info">
             <b>{{ c.jugador.apellidos }}, {{ c.jugador.nombres }}</b>
             <small>{{ c.jugador.categoria_actual }} · {{ c.jugador.rut }}</small>
-            {% for alerta in c.alertas %}<span class="alerta-salud" title="{{ alerta.detalle }}">⚠ {{ alerta.titulo }}</span>{% endfor %}
+            {% for alerta in c.alertas_unicas %}<span class="alerta-salud" title="{{ alerta.detalle }}">⚠ {{ alerta.titulo }}</span>{% endfor %}
           </span>
           {% if c.asistencia is None %}
             <span class="asis sin">Sin registros</span>
@@ -140,6 +190,7 @@
       {% endfor %}
 
         {% if candidatos %}
+          <nav class="paginas-jugadores" id="paginas-jugadores" aria-label="Páginas de jugadores" hidden></nav>
           <div class="guardar">
             <span class="sub" id="contador">0 seleccionados</span>
             <button class="btn" type="submit">Generar nómina</button>
@@ -158,11 +209,19 @@
               <b>{{ c.jugador.apellidos }}, {{ c.jugador.nombres }}</b>
               <small>{{ c.jugador.categoria_actual }} · {{ c.jugador.rut }}</small>
               {% if c.bloqueado_morosidad %}<br><span class="pill no">No habilitado para nómina</span>{% endif %}
-              {% for restriccion in c.restricciones %}
+              {% for restriccion in c.restricciones|slice:":2" %}
                 <br><span class="pill esp" title="{{ restriccion.descripcion }}">{{ restriccion.get_tipo_display }}: {{ restriccion.descripcion|truncatechars:40 }}{% if restriccion.fecha_fin %} hasta {{ restriccion.fecha_fin|date:"d/m" }}{% endif %}</span>
               {% endfor %}
+              {% if c.restricciones|length > 2 %}
+                <details class="mas-restricciones">
+                  <summary>Ver {{ c.restricciones|length|add:"-2" }} restricci{{ c.restricciones|length|add:"-2"|pluralize:"ón,ones" }} más</summary>
+                  {% for restriccion in c.restricciones|slice:"2:" %}
+                    <span class="pill esp" title="{{ restriccion.descripcion }}">{{ restriccion.get_tipo_display }}: {{ restriccion.descripcion|truncatechars:40 }}{% if restriccion.fecha_fin %} hasta {{ restriccion.fecha_fin|date:"d/m" }}{% endif %}</span>
+                  {% endfor %}
+                </details>
+              {% endif %}
               {% if c.asistencia_baja %}<br><span class="pill esp">Asistencia bajo el {{ asistencia_minima }}%</span>{% endif %}
-              {% for alerta in c.alertas %}<span class="alerta-salud" title="{{ alerta.detalle }}">⚠ {{ alerta.titulo }}</span>{% endfor %}
+              {% for alerta in c.alertas_unicas %}<span class="alerta-salud" title="{{ alerta.detalle }}">⚠ {{ alerta.titulo }}</span>{% endfor %}
             </span>
             {% if c.asistencia is None %}
               <span class="asis sin">Sin registros</span>
@@ -185,23 +244,145 @@
     (function () {
       var max = Number("{{ max_jugadores }}");
       var min = Number("{{ min_jugadores }}");
-      var casillas = document.querySelectorAll('input[name="jugadores"]');
+      var POR_PAGINA = {{ por_pagina_jugadores }};
       var contador = document.getElementById('contador');
+      var filas = Array.prototype.slice.call(document.querySelectorAll('label.jug[data-jugador]'));
+      var datos = filas.map(function (fila) {
+        return {
+          fila: fila,
+          caja: fila.querySelector('input[name="jugadores"]'),
+          etiqueta: fila.querySelector('.info b'),
+          nombre: fila.dataset.nombre,
+          rut: fila.dataset.rut.replace(/[^0-9kK]/g, '').toLowerCase(),
+          asistencia: Number(fila.dataset.asistencia),
+          alerta: fila.hasAttribute('data-alerta')
+        };
+      });
+      var buscar = document.getElementById('buscar-jugador');
+      var filtroAsistencia = document.getElementById('filtro-asistencia');
+      var orden = document.getElementById('orden-jugadores');
+      var soloAlertas = document.getElementById('solo-alertas');
+      var paginas = document.getElementById('paginas-jugadores');
+      var resultado = document.getElementById('resultado-lista');
+      var pagina = 1;
+      var normalizar = function (texto) {
+        return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      };
+
       function actualizar() {
-        var n = document.querySelectorAll('input[name="jugadores"]:checked').length;
-        contador.textContent = n + ' seleccionado' + (n === 1 ? '' : 's') + ' de ' + max;
-        contador.style.color = (n > max || (n > 0 && n < min)) ? 'var(--rojo)' : '';
+        var n = datos.filter(function (d) { return d.caja.checked; }).length;
+        var texto = n + ' de ' + max + ' seleccionado' + (n === 1 ? '' : 's');
+        if (n > max) { texto += ' · quita ' + (n - max); }
+        else if (n === max) { texto += ' · máximo alcanzado'; }
+        else if (n > 0 && n < min) { texto += ' · mínimo ' + min; }
+        contador.textContent = texto;
+        contador.classList.toggle('lleno', n === max);
+        contador.classList.toggle('fuera', n > max || (n > 0 && n < min));
+        datos.forEach(function (d) { d.fila.classList.toggle('marcado', d.caja.checked); });
       }
-      casillas.forEach(function (c) { c.addEventListener('change', actualizar); });
-      document.querySelectorAll('[data-seleccionar]').forEach(function (boton) {
-        boton.addEventListener('click', function () {
-          var modo = boton.getAttribute('data-seleccionar');
-          var limite = modo === 'todos' ? casillas.length : (modo === 'ninguno' ? 0 : Number(modo));
-          casillas.forEach(function (c, i) { c.checked = i < limite; });
+
+      function visibles() {
+        var t = buscar ? normalizar(buscar.value.trim()) : '';
+        var tRut = t.replace(/[^0-9k]/g, '');
+        var nivel = filtroAsistencia ? filtroAsistencia.value : '';
+        var lista = datos.filter(function (d) {
+          var a = d.asistencia;
+          var coincide = !t || normalizar(d.nombre).indexOf(t) >= 0 || (tRut && d.rut.indexOf(tRut) >= 0);
+          var porNivel = !nivel
+            || (nivel === 'alta' && a >= 75)
+            || (nivel === 'media' && a >= 50 && a < 75)
+            || (nivel === 'baja' && a >= 0 && a < 50)
+            || (nivel === 'sin' && a < 0);
+          return coincide && porNivel && (!soloAlertas || !soloAlertas.checked || d.alerta);
+        });
+        if (orden && orden.value === 'asistencia') {
+          lista = lista.slice().sort(function (x, y) {
+            return (y.asistencia - x.asistencia) || x.nombre.localeCompare(y.nombre, 'es');
+          });
+        }
+        return lista;
+      }
+
+      function boton(texto, destino, deshabilitado, actual, etiqueta) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = texto;
+        b.disabled = deshabilitado;
+        if (etiqueta) { b.setAttribute('aria-label', etiqueta); }
+        if (actual) { b.setAttribute('aria-current', 'page'); }
+        b.addEventListener('click', function () { pagina = destino; mostrar(); });
+        paginas.appendChild(b);
+      }
+
+      function mostrar() {
+        if (!datos.length) { return; }
+        var lista = visibles();
+        var total = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
+        pagina = Math.min(Math.max(pagina, 1), total);
+        var desde = (pagina - 1) * POR_PAGINA;
+        var enPagina = lista.slice(desde, desde + POR_PAGINA);
+        var t = buscar ? buscar.value.trim() : '';
+        datos.forEach(function (d) { d.fila.hidden = true; d.etiqueta.textContent = d.nombre; });
+        enPagina.forEach(function (d) {
+          paginas.parentNode.insertBefore(d.fila, paginas);
+          d.fila.hidden = false;
+          var i = t ? normalizar(d.nombre).indexOf(normalizar(t)) : -1;
+          if (i >= 0) {
+            var marca = document.createElement('mark');
+            marca.textContent = d.nombre.slice(i, i + t.length);
+            d.etiqueta.textContent = '';
+            d.etiqueta.append(d.nombre.slice(0, i), marca, d.nombre.slice(i + t.length));
+          }
+        });
+        var vacio = paginas.parentNode.querySelector('.sin-resultados');
+        if (!lista.length && !vacio) {
+          vacio = document.createElement('p');
+          vacio.className = 'sin-resultados';
+          vacio.textContent = 'Ningún jugador coincide con la búsqueda o los filtros.';
+          paginas.parentNode.insertBefore(vacio, paginas);
+        } else if (lista.length && vacio) {
+          vacio.remove();
+        }
+        resultado.textContent = lista.length
+          ? 'Mostrando ' + (desde + 1) + '–' + (desde + enPagina.length) + ' de ' + lista.length + ' jugador' + (lista.length === 1 ? '' : 'es')
+          : '0 jugadores';
+        paginas.innerHTML = '';
+        paginas.hidden = total < 2;
+        if (total > 1) {
+          boton('← Anterior', pagina - 1, pagina === 1, false, 'Página anterior');
+          for (var p = 1; p <= total; p++) { boton(String(p), p, false, p === pagina, 'Página ' + p); }
+          boton('Siguiente →', pagina + 1, pagina === total, false, 'Página siguiente');
+        }
+        actualizar();
+      }
+
+      datos.forEach(function (d) { d.caja.addEventListener('change', actualizar); });
+      [buscar, filtroAsistencia, orden, soloAlertas].forEach(function (campo) {
+        if (campo) { campo.addEventListener('input', function () { pagina = 1; mostrar(); }); }
+      });
+      if (buscar) {
+        // Enter en el buscador no debe enviar la nómina
+        buscar.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
+      }
+      // "Seleccionar todos" y "Primeros 12" respetan la búsqueda, los filtros y el orden elegido
+      // (con "Mayor asistencia", "Primeros 12" son los 12 que más entrenan).
+      var seleccionarTodos = document.getElementById('seleccionar-todos');
+      if (seleccionarTodos) {
+        seleccionarTodos.addEventListener('click', function () {
+          visibles().forEach(function (d) { d.caja.checked = true; });
           actualizar();
         });
-      });
-      if (contador) actualizar();
+        document.getElementById('seleccionar-primeros').addEventListener('click', function () {
+          datos.forEach(function (d) { d.caja.checked = false; });
+          visibles().slice(0, max).forEach(function (d) { d.caja.checked = true; });
+          actualizar();
+        });
+        document.getElementById('quitar-seleccion').addEventListener('click', function () {
+          datos.forEach(function (d) { d.caja.checked = false; });
+          actualizar();
+        });
+      }
+      if (contador) { mostrar(); }
 
       // Lugar: "Otro" muestra el campo para escribirlo
       var lugar = document.getElementById('lugar-tipo');
