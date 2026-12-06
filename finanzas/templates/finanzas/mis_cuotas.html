@@ -578,6 +578,56 @@
     .grupo-cuotas__flecha { transition: none; }
   }
 
+  /* RF-012: panel de cuotas por pagar */
+  .resumen-deuda-mis-cuotas .tarjeta { display:flex; align-items:center; gap:14px; }
+  .resumen-deuda-mis-cuotas strong { margin-top:2px; }
+  .resumen-deuda-mis-cuotas small { display:block; font-size:.85rem; font-weight:600; }
+  .icono-resumen { flex:0 0 44px; width:44px; height:44px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; }
+  .icono-resumen.vencida { background:var(--rojo-fondo); color:var(--rojo); }
+  .icono-resumen.por-vencer { background:var(--ambar-fondo); color:var(--ambar); }
+  .resumen-deuda-mis-cuotas .vencida-texto { color:var(--rojo); }
+  .resumen-deuda-mis-cuotas .por-vencer-texto { color:var(--ambar); }
+  .por-pagar { padding:0; overflow:hidden; margin-bottom:1.5rem; }
+  .por-pagar__cabecera { padding:18px 18px 14px; border-bottom:1px solid var(--linea); }
+  .por-pagar__cabecera h2 { font-size:1.7rem; }
+  .por-pagar__cabecera p { color:var(--gris); margin-top:4px; }
+  .por-pagar__tabla { overflow-x:auto; }
+  .por-pagar table { width:100%; min-width:720px; border-collapse:collapse; }
+  .por-pagar th { text-align:left; font-size:.78rem; text-transform:uppercase; letter-spacing:.06em; color:#5c5a57; padding:10px 14px; border-bottom:1px solid var(--linea); white-space:nowrap; }
+  .por-pagar td { padding:11px 14px; border-bottom:1px solid #efedea; vertical-align:middle; }
+  .por-pagar tr.marcada td { background:#fff8f4; }
+  .por-pagar .monto-celda { text-align:right; font-weight:600; white-space:nowrap; }
+  .por-pagar .accion-celda { text-align:right; }
+  .por-pagar .accion-celda form { margin:0; display:inline; }
+  .por-pagar input[type="checkbox"] { width:20px; height:20px; accent-color:var(--accion); cursor:pointer; }
+  .por-pagar input[type="checkbox"]:disabled { cursor:not-allowed; }
+  .por-pagar .pill { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+  .por-pagar .btn { display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
+  .por-pagar__paginacion { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 18px; border-bottom:1px solid var(--linea); }
+  .por-pagar__paginacion span { color:var(--gris); font-size:.92rem; }
+  .por-pagar__pie { display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; padding:16px 18px; background:#fff8f4; }
+  .por-pagar__pie strong { display:block; font-size:1.5rem; }
+  .por-pagar__pie .acciones-pago { display:flex; gap:10px; flex-wrap:wrap; }
+  .por-pagar__pie form { margin:0; }
+  .titulo-historial { margin:0 0 12px; font-size:1.6rem; }
+  @media (max-width:640px) {
+    .por-pagar table { min-width:0; }
+    .por-pagar thead tr { display:flex; align-items:center; gap:10px; padding:10px 14px; }
+    .por-pagar thead th { padding:0; border:0; }
+    .por-pagar thead th:first-child::after { content:"Marcar todas"; margin-left:10px; font-size:.85rem; text-transform:none; letter-spacing:0; vertical-align:super; }
+    .por-pagar thead th:not(:first-child) { display:none; }
+    .por-pagar tbody tr { display:grid; grid-template-columns:28px minmax(0,1fr) auto; gap:4px 10px; padding:12px 14px; border-bottom:1px solid #efedea; }
+    .por-pagar tbody td { padding:0; border:0; }
+    .por-pagar tbody td:nth-child(1) { grid-row:1 / 5; }
+    .por-pagar tbody td:nth-child(2), .por-pagar tbody td:nth-child(3), .por-pagar tbody td:nth-child(4), .por-pagar tbody td:nth-child(6) { grid-column:2; }
+    .por-pagar tbody td:nth-child(4) { color:var(--gris); font-size:.9rem; }
+    .por-pagar tbody td:nth-child(4)::before { content:"Vence "; }
+    .por-pagar tbody td:nth-child(5) { grid-column:3; grid-row:1; }
+    .por-pagar tbody td:nth-child(7) { grid-column:3; grid-row:3 / 5; align-self:end; }
+    .por-pagar tr.marcada { background:#fff8f4; }
+  }
+  @media (max-width:600px) { .por-pagar__pie .btn { width:100%; justify-content:center; } .por-pagar__pie .acciones-pago, .por-pagar__pie form { width:100%; } }
+
 </style>
 <main class="wrap pagina-operativa">
   <header class="cabecera">
@@ -588,12 +638,20 @@
 
   <section class="resumen-deuda-mis-cuotas" aria-label="Resumen de deuda">
     <article class="tarjeta pad">
-      <span>Deuda vencida</span>
-      <strong>${{ deuda_vencida_total|floatformat:"0g" }}</strong>
+      <span class="icono-resumen vencida" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6"/><path d="M12 16.5v.5"/></svg></span>
+      <div>
+        <span>Deuda vencida</span>
+        <strong>${{ deuda_vencida_total|floatformat:"0g" }}</strong>
+        <small class="vencida-texto">{{ cantidad_vencidas }} cuota{{ cantidad_vencidas|pluralize }} vencida{{ cantidad_vencidas|pluralize }}</small>
+      </div>
     </article>
     <article class="tarjeta pad">
-      <span>Pendiente por vencer</span>
-      <strong>${{ pendiente_por_vencer_total|floatformat:"0g" }}</strong>
+      <span class="icono-resumen por-vencer" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+      <div>
+        <span>Pendiente por vencer</span>
+        <strong>${{ pendiente_por_vencer_total|floatformat:"0g" }}</strong>
+        <small class="por-vencer-texto">{{ cantidad_por_vencer }} cuota{{ cantidad_por_vencer|pluralize }} por vencer</small>
+      </div>
     </article>
   </section>
 
@@ -631,6 +689,110 @@
     </div>
   </form>
 
+  {% if pagina_pendientes.paginator.count %}
+    <section class="tarjeta por-pagar" aria-labelledby="titulo-por-pagar">
+      <div class="por-pagar__cabecera">
+        <div>
+          <h2 id="titulo-por-pagar">Cuotas por pagar</h2>
+          <p>Paga una cuota con su botón, o marca varias y págalas juntas en una sola operación de Webpay.</p>
+        </div>
+      </div>
+
+      <div class="por-pagar__tabla">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col"><input type="checkbox" data-marcar-pagina aria-label="Marcar todas las cuotas de esta página"></th>
+              <th scope="col">Jugador</th>
+              <th scope="col">Período</th>
+              <th scope="col">Vencimiento</th>
+              <th scope="col" style="text-align:right">Monto</th>
+              <th scope="col">Estado</th>
+              <th scope="col" style="text-align:right">Pagar solo esta</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for cuota in pagina_pendientes %}
+              <tr>
+                <td>
+                  <input type="checkbox" name="cuotas" value="{{ cuota.pk }}" form="form-pagar-varias" data-monto="{{ cuota.monto|floatformat:0 }}"
+                         aria-label="Seleccionar {{ cuota.periodo|date:'F Y' }} de {{ cuota.jugador.nombres }} {{ cuota.jugador.apellidos }}"
+                         {% if cuota.pago_en_curso %}disabled{% endif %}>
+                </td>
+                <td><strong>{{ cuota.jugador.nombres }} {{ cuota.jugador.apellidos }}</strong></td>
+                <td>{{ cuota.periodo|date:"F Y"|capfirst }}</td>
+                <td>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</td>
+                <td class="monto-celda">${{ cuota.monto|floatformat:"0g" }}</td>
+                <td>
+                  {% if cuota.esta_vencida %}
+                    <span class="pill no"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6"/><path d="M12 16.5v.5"/></svg>Vencida · {{ cuota.dias_atraso }} día{{ cuota.dias_atraso|pluralize }}</span>
+                  {% else %}
+                    <span class="pill esp"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Por vencer</span>
+                  {% endif %}
+                </td>
+                <td class="accion-celda">
+                  {% if cuota.pago_en_curso %}
+                    <form method="post" action="{% url 'finanzas:reanudar_pago' cuota.id %}">
+                      {% csrf_token %}<button class="btn gris chico" type="submit">Revisar pago en curso</button>
+                    </form>
+                  {% else %}
+                    <form method="post" action="{% url 'finanzas:iniciar_pago' cuota.id %}">
+                      {% csrf_token %}
+                      <button class="btn gris chico" type="submit" aria-label="Pagar solo {{ cuota.periodo|date:'F Y' }} de {{ cuota.jugador.nombres }} {{ cuota.jugador.apellidos }}">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>Pagar
+                      </button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if pagina_pendientes.has_other_pages %}
+        <nav class="por-pagar__paginacion" aria-label="Paginación de cuotas por pagar">
+          <span>Mostrando {{ pagina_pendientes.start_index }}–{{ pagina_pendientes.end_index }} de {{ pagina_pendientes.paginator.count }} cuotas. La selección es por página.</span>
+          <div class="acc">
+            {% if pagina_pendientes.has_previous %}
+              <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}pendientes={{ pagina_pendientes.previous_page_number }}">Anterior</a>
+            {% endif %}
+            <span>Página {{ pagina_pendientes.number }} de {{ pagina_pendientes.paginator.num_pages }}</span>
+            {% if pagina_pendientes.has_next %}
+              <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}pendientes={{ pagina_pendientes.next_page_number }}">Siguiente</a>
+            {% endif %}
+          </div>
+        </nav>
+      {% endif %}
+
+      <div class="por-pagar__pie">
+        <div aria-live="polite">
+          <span data-cantidad-seleccion>Marca las cuotas que quieres pagar</span>
+          <strong data-total-seleccion></strong>
+        </div>
+        <div class="acciones-pago">
+          {% if cuotas_pagables|length > 1 and cuotas_pagables|length <= maximo_cuotas_por_pago %}
+            <form method="post" action="{% url 'finanzas:iniciar_pago_varias' %}"
+                  data-titulo="Confirmar pago"
+                  data-confirmar="Vas a pagar todas tus cuotas pendientes ({{ cuotas_pagables|length }}) en una sola operación de Webpay, por un total de ${{ total_pagable|floatformat:'0g' }}.">
+              {% csrf_token %}
+              {% for cuota in cuotas_pagables %}<input type="hidden" name="cuotas" value="{{ cuota.pk }}">{% endfor %}
+              <button class="btn gris" type="submit">Pagar todas ({{ cuotas_pagables|length }} · ${{ total_pagable|floatformat:"0g" }})</button>
+            </form>
+          {% endif %}
+          <form method="post" action="{% url 'finanzas:iniciar_pago_varias' %}" id="form-pagar-varias" data-titulo="Confirmar pago">
+            {% csrf_token %}
+            <button class="btn" type="submit">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M7 15h3"/></svg>
+              Pagar seleccionadas con Webpay
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+  {% endif %}
+
+  <h2 class="titulo-historial">Historial por jugador</h2>
   <div class="lista-jugadores-cuotas">
     {% for grupo in pagina_jugadores %}
       <article class="grupo-cuotas tarjeta">
@@ -727,4 +889,39 @@
     </nav>
   {% endif %}
 </main>
+{% include "deportivo/_confirmar.html" %}
+<script>
+(() => {
+  const form = document.getElementById("form-pagar-varias");
+  if (!form) return;
+  const casillas = Array.from(document.querySelectorAll('input[name="cuotas"][form="form-pagar-varias"]'));
+  const todas = document.querySelector("[data-marcar-pagina]");
+  const texto = document.querySelector("[data-cantidad-seleccion]");
+  const total = document.querySelector("[data-total-seleccion]");
+  const boton = form.querySelector('button[type="submit"]');
+  const pesos = n => "$" + n.toLocaleString("es-CL");
+  const actualizar = () => {
+    const marcadas = casillas.filter(c => c.checked);
+    const suma = marcadas.reduce((s, c) => s + Number(c.dataset.monto), 0);
+    const n = marcadas.length;
+    texto.textContent = n === 0 ? "No hay cuotas seleccionadas" : n === 1 ? "1 cuota seleccionada" : n + " cuotas seleccionadas";
+    total.textContent = "Total " + pesos(suma);
+    boton.disabled = n === 0;
+    form.dataset.confirmar = "Vas a pagar " + (n === 1 ? "1 cuota" : n + " cuotas") + " en una sola operación de Webpay, por un total de " + pesos(suma) + ".";
+    casillas.forEach(c => c.closest("tr").classList.toggle("marcada", c.checked));
+    if (todas) {
+      const activas = casillas.filter(c => !c.disabled);
+      todas.checked = activas.length > 0 && activas.every(c => c.checked);
+      todas.indeterminate = n > 0 && !todas.checked;
+      todas.disabled = activas.length === 0;
+    }
+  };
+  casillas.forEach(c => c.addEventListener("change", actualizar));
+  if (todas) todas.addEventListener("change", () => {
+    casillas.forEach(c => { if (!c.disabled) c.checked = todas.checked; });
+    actualizar();
+  });
+  actualizar();
+})();
+</script>
 {% endblock %}
