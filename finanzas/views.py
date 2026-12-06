@@ -1874,8 +1874,6 @@ def morosidad_tesoreria(request):
 @tesoreria_required
 def crear_cuota(request):
     if request.method == "POST":
-        from usuarios.inactividad import procesar_periodos
-        procesar_periodos()
         form = CuotaForm(request.POST)
         if form.is_valid():
             try:

@@ -1,8 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone as utc
+from datetime import date
 from io import StringIO
 from threading import Barrier
-from unittest.mock import patch
 
 from django.contrib import messages
 from django.contrib.auth.models import Group
@@ -29,7 +28,7 @@ def preparar_ciclo():
     return admin, jugador
 
 
-ALTA = {"modalidad": "indefinida", "accion": "registrar", "revision": "0", "fecha_inicio": "2026-06-06",
+ALTA = {"accion": "registrar", "revision": "0", "fecha_inicio": "2026-06-06",
         "observaciones": "Receso acordado con el club", "motivo": "PERSONAL_FAMILIAR"}
 
 
@@ -40,8 +39,7 @@ class IntegracionInactividadTests(TestCase):
         self.client.force_login(self.admin)
 
     def iniciar(self):
-        with patch("django.utils.timezone.now", return_value=datetime(2026, 6, 10, 12, tzinfo=utc.utc)):
-            self.assertRedirects(self.client.post(self.url, ALTA), self.url)
+        self.assertRedirects(self.client.post(self.url, ALTA), self.url)
         return self.jugador.periodos_inactividad.get()
 
     def cerrar(self, periodo):
@@ -167,15 +165,15 @@ class ConcurrenciaInactividadTests(TransactionTestCase):
 
         simultaneos(ALTA)
         periodo = PeriodoInactividad.objects.get(jugador=jugador, fecha_reactivacion__isnull=True)
-        simultaneos({"accion": "reincorporar", "periodo": periodo.pk, "fecha_reactivacion": timezone.localdate()})
+        simultaneos({"accion": "reincorporar", "periodo": periodo.pk, "fecha_reactivacion": ALTA["fecha_inicio"]})
         periodo.refresh_from_db()
         jugador.refresh_from_db()
-        self.assertEqual(periodo.fecha_reactivacion, timezone.localdate())
+        self.assertEqual(periodo.fecha_reactivacion, periodo.fecha_inicio)
         self.assertEqual(periodo.reactivado_por, admin)
         sello = periodo.actualizado_en
         clientes[0].post(url, {"accion":"reincorporar", "periodo":periodo.pk, "fecha_reactivacion":"2026-07-01"})
         clientes[0].post(url, {**ALTA, "fecha_inicio":"2026-07-02"})
         periodo.refresh_from_db()
-        self.assertEqual((periodo.fecha_reactivacion, periodo.actualizado_en), (timezone.localdate(), sello))
+        self.assertEqual((periodo.fecha_reactivacion, periodo.actualizado_en), (periodo.fecha_inicio, sello))
         self.assertEqual(jugador.estado, Jugador.Estado.ACTIVO)
         self.assertEqual(jugador.periodos_inactividad.count(), 1)

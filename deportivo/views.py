@@ -146,17 +146,11 @@ def entrenamientos(request):
     # LISTADO
     ahora = timezone.localtime()
     hoy = timezone.localdate(ahora)
-    con_jugadores = categorias_con_jugadores(categorias, hoy)
-    por_fecha = {hoy: con_jugadores}
-
-    def tiene_jugadores(sesion):
-        if sesion.fecha not in por_fecha:
-            por_fecha[sesion.fecha] = categorias_con_jugadores(categorias, sesion.fecha)
-        return sesion.categoria_id in por_fecha[sesion.fecha]
+    con_jugadores = categorias_con_jugadores(categorias)
 
     #HU-06: un entrenamiento que ya terminó (fecha, hora y duración) pasa a "anteriores"
     proximos = [
-        {"entrenamiento": e, "tiene_jugadores": tiene_jugadores(e)}
+        {"entrenamiento": e, "tiene_jugadores": e.categoria_id in con_jugadores}
         for e in (
             Entrenamiento.objects
             .filter(categoria__in=categorias, fecha__gte=hoy)

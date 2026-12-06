@@ -52,14 +52,10 @@ def entrenamiento_terminado(entrenamiento, ahora=None):
     return ahora >= fin
 
 
-def categorias_con_jugadores(categorias, fecha=None):
-    """Sin fecha, ofrecer también categorías con un retorno previsto para poder planificar."""
-    jugadores = (jugadores_activos_en(fecha) if fecha else Jugador.objects.filter(
-        Q(estado=Jugador.Estado.ACTIVO) | Q(estado=Jugador.Estado.INACTIVO,
-          periodos_inactividad__cancelado=False, periodos_inactividad__iniciado=True,
-          periodos_inactividad__fecha_reactivacion__isnull=True, periodos_inactividad__fecha_prevista__isnull=False)))
+def categorias_con_jugadores(categorias):
+    """Ids de las categorías que tienen al menos un jugador activo."""
     return set(
-        jugadores.filter(categoria_actual__in=categorias)
+        Jugador.objects.filter(categoria_actual__in=categorias, estado=Jugador.Estado.ACTIVO)
         .values_list("categoria_actual_id", flat=True)
         .distinct()
     )
@@ -72,23 +68,11 @@ def puede_modificar(usuario, entrenamiento):
         return True
     return not es_entrenamiento_antiguo(entrenamiento)
 
-def jugadores_activos_en(fecha):
-    from usuarios.inactividad import jugadores_operativos
-    from usuarios.models import PeriodoInactividad
-    periodos = PeriodoInactividad.objects.filter(cancelado=False)
-    cubiertos = periodos.filter(fecha_inicio__lte=fecha).filter(
-        Q(fecha_reactivacion__gt=fecha) | Q(fecha_reactivacion__isnull=True, fecha_prevista__gt=fecha)
-        | Q(fecha_reactivacion__isnull=True, fecha_prevista__isnull=True))
-    con_retorno = periodos.filter(iniciado=True, fecha_reactivacion__isnull=True, fecha_prevista__lte=fecha)
-    return jugadores_operativos().filter(Q(estado=Jugador.Estado.ACTIVO) |
-        Q(pk__in=con_retorno.values("jugador_id"))).exclude(pk__in=cubiertos.values("jugador_id"))
-
-
 def jugadores_del_entrenamiento(entrenamiento):
     """Jugadores activos de la categoría y los que ya tienen asistencia en la sesión."""
     return (
         Jugador.objects.filter(
-            Q(categoria_actual=entrenamiento.categoria, pk__in=jugadores_activos_en(entrenamiento.fecha))
+            Q(categoria_actual=entrenamiento.categoria, estado=Jugador.Estado.ACTIVO)
             | Q(asistencias__entrenamiento=entrenamiento)
         )
         .distinct()
@@ -394,7 +378,7 @@ def validar_planificacion(*, categoria, nombre, fecha, hora_inicio, duracion, ob
 
     if categoria is None:
         agregar("categoria_id", "Elige una categoría válida.")
-    elif excluir_pk is None and not categorias_con_jugadores([categoria], fecha):
+    elif excluir_pk is None and not categorias_con_jugadores([categoria]):
         # Sin jugadores activos no habría a quién pasar lista (observación del profe)
         agregar("categoria_id",
             f"{categoria} todavía no tiene jugadores activos. "
@@ -724,8 +708,9 @@ def candidatos_nomina(categoria, fecha=None):
     Tampoco está disponible quien tiene asistencia bajo el mínimo o morosidad.
     """
     fecha = fecha or timezone.localdate()
-    jugadores = list(jugadores_activos_en(fecha).filter(
+    jugadores = list(Jugador.objects.filter(
         categoria_actual=categoria,
+        estado=Jugador.Estado.ACTIVO,
     ).order_by("apellidos", "nombres"))
 
     restricciones = restricciones_vigentes(jugadores, hoy=fecha)
