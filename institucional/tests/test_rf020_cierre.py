@@ -25,7 +25,7 @@ class CierreDisciplinaTest(BaseInstitucionalTest):
         self.jugador = self.jugador_aprobado()
         self.nueva = reverse("institucional:sancion_nueva")
         self.datos = {"clave_envio": uuid4(), "jugador": self.jugador.pk, "fecha": timezone.localdate(),
-                      "motivo": "Incidente en entrenamiento"}
+                      "categoria_motivo": "CONDUCTA_ANTIDEPORTIVA", "motivo": "Incidente en entrenamiento"}
 
     def registrar(self):
         self.assertEqual(self.client.post(self.nueva, self.datos).status_code, 302)
@@ -98,7 +98,7 @@ class CierreDisciplinaTest(BaseInstitucionalTest):
     def test_jugador_fijo_sin_cambios_y_resolucion_incompatible(self):
         s = self.registrar()
         url = reverse("institucional:sancion_corregir", args=[s.pk])
-        datos = {"fecha": s.fecha, "motivo": s.motivo, "justificacion": "Aclaración del Comité", "revision": 1}
+        datos = {"fecha": s.fecha, "categoria_motivo": s.categoria_motivo, "motivo": s.motivo, "justificacion": "Aclaración del Comité", "revision": 1}
         for cambios in ({}, {"jugador": s.jugador_id + 1, "motivo": "Otro motivo registrado"},
                         {"resolucion": "Resolución improcedente", "motivo": "Otro motivo registrado"}):
             self.assertTrue(self.client.post(url, {**datos, **cambios}).context["form"].non_field_errors())
@@ -109,7 +109,7 @@ class CierreDisciplinaTest(BaseInstitucionalTest):
         self.datos["motivo"] = "Primera línea\nSegunda línea"
         s = self.registrar()
         respuesta = self.client.post(reverse("institucional:sancion_corregir", args=[s.pk]), {
-            "fecha": s.fecha, "motivo": s.motivo.replace("\n", "\r\n"),
+            "fecha": s.fecha, "categoria_motivo": s.categoria_motivo, "motivo": s.motivo.replace("\n", "\r\n"),
             "justificacion": "Solo cambia el formato", "revision": 1,
         })
         self.assertContains(respuesta, "Modifica al menos un dato")
@@ -161,7 +161,7 @@ class CierreDisciplinaTest(BaseInstitucionalTest):
         self.assertContains(self.client.get(detalle), reverse("institucional:sanciones", query=contexto).replace("&", "&amp;"))
         url = reverse("institucional:sancion_corregir", args=[s.pk], query=contexto)
         self.assertContains(self.client.get(url), detalle.replace("&", "&amp;"))
-        self.assertRedirects(self.client.post(url, {"revision": 1, "fecha": s.fecha, "motivo": "Nueva descripción del hecho", "justificacion": "Corrección documentada"}), detalle)
+        self.assertRedirects(self.client.post(url, {"revision": 1, "fecha": s.fecha, "categoria_motivo": s.categoria_motivo, "motivo": "Nueva descripción del hecho", "justificacion": "Corrección documentada"}), detalle)
         r = self.client.get(lista, {"desde": "2025-01-01", "hasta": "2024-12-31"})
         self.assertIn("hasta", r.context["fechas"].errors)
         self.assertEqual(r.context["pagina"].paginator.count, 0)
@@ -222,7 +222,7 @@ class ConcurrenciaDisciplinaTest(TransactionTestCase):
         clientes = [Client(), Client()]
         for cliente in clientes:
             cliente.force_login(self.usuario)
-        datos = {"jugador": self.jugador.pk, "clave_envio": uuid4(), "fecha": timezone.localdate(), "motivo": "Mismo envío concurrente"}
+        datos = {"jugador": self.jugador.pk, "clave_envio": uuid4(), "fecha": timezone.localdate(), "categoria_motivo": "CONDUCTA_ANTIDEPORTIVA", "motivo": "Mismo envío concurrente"}
         url = reverse("institucional:sancion_nueva")
         respuestas = self.carrera(lambda: clientes.pop().post(url, datos))
         self.assertEqual([r.status_code for r in respuestas], [302, 302])
@@ -233,7 +233,7 @@ class ConcurrenciaDisciplinaTest(TransactionTestCase):
         for cliente in clientes:
             cliente.force_login(self.usuario)
         url = reverse("institucional:sancion_corregir", args=[s.pk])
-        datos = {"revision": 1, "fecha": s.fecha, "motivo": "Motivo rectificado", "justificacion": "Error de transcripción"}
+        datos = {"revision": 1, "fecha": s.fecha, "categoria_motivo": s.categoria_motivo, "motivo": "Motivo rectificado", "justificacion": "Error de transcripción"}
         respuestas = self.carrera(lambda: clientes.pop().post(url, datos))
         self.assertEqual(sorted(r.status_code for r in respuestas), [200, 302])
         s.refresh_from_db()

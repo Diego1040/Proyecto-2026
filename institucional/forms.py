@@ -10,7 +10,7 @@ from ayllubasket.fechas import INICIO_CLUB
 from usuarios.models import Jugador, Usuario
 
 from .disciplina import jugadores_elegibles
-from .models import DocumentoNormativo, VersionDocumentoNormativo
+from .models import DocumentoNormativo, Sancion, VersionDocumentoNormativo
 from .validators import limite_vigencia_normativa, validar_fecha_registro, validar_fechas_normativa, validar_pdf
 
 
@@ -198,11 +198,25 @@ class FiltroFechasDisciplina(forms.Form):
 class DatosIncidenteForm(forms.Form):
     fecha = forms.DateField(label="Fecha del incidente", initial=timezone.localdate,
                             widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
-    motivo = forms.CharField(min_length=10, widget=forms.Textarea(attrs={"rows": 4}))
+    categoria_motivo = forms.ChoiceField(
+        label="Categoría del motivo",
+        choices=[("", "Selecciona una categoría"), *Sancion.CategoriaMotivo.choices],
+    )
+    motivo = forms.CharField(
+        label="Descripción del incidente", min_length=10,
+        help_text="Describe los hechos con al menos 10 caracteres. La descripción es obligatoria también cuando seleccionas «Otro».",
+        widget=forms.Textarea(attrs={"rows": 4}),
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["fecha"].widget.attrs.update(min=INICIO_CLUB.isoformat(), max=timezone.localdate().isoformat())
+
+    def clean_motivo(self):
+        motivo = self.cleaned_data["motivo"].replace("\r\n", "\n").replace("\r", "\n").strip()
+        if len(motivo) < 10:
+            raise forms.ValidationError("Describe el incidente con al menos 10 caracteres.")
+        return motivo
 
     def clean_fecha(self):
         fecha = self.cleaned_data["fecha"]
@@ -232,7 +246,7 @@ class SancionNuevaForm(DatosIncidenteForm):
     jugador = JugadorDisciplinaField(queryset=Jugador.objects.none(), widget=SelectorJugadorDisciplina, empty_label="Selecciona un jugador")
     confirmar = forms.BooleanField(required=False, label="Confirmo que se trata de otro incidente")
     aviso = forms.CharField(required=False, widget=forms.HiddenInput)
-    field_order = ["jugador", "fecha", "motivo", "confirmar"]
+    field_order = ["jugador", "fecha", "categoria_motivo", "motivo", "confirmar"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

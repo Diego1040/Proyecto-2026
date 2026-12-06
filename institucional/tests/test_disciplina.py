@@ -24,11 +24,11 @@ class DisciplinaTest(BaseInstitucionalTest):
         self.jugador = self.jugador_aprobado()
 
     def registrar(self):
-        return services.registrar_sancion(usuario=self.comite, jugador=self.jugador, fecha=timezone.localdate(), motivo="Motivo reservado del expediente")
+        return services.registrar_sancion(usuario=self.comite, jugador=self.jugador, fecha=timezone.localdate(), categoria_motivo="CONDUCTA_ANTIDEPORTIVA", motivo="Motivo reservado del expediente")
 
     def test_comite_registra_desde_interfaz_y_consulta_sin_alterar_bitacora(self):
         self.client.force_login(self.comite)
-        respuesta = self.client.post(reverse("institucional:sancion_nueva"), {"clave_envio": uuid4(), "jugador": self.jugador.pk, "fecha": timezone.localdate(), "motivo": "Motivo reservado del expediente"})
+        respuesta = self.client.post(reverse("institucional:sancion_nueva"), {"clave_envio": uuid4(), "jugador": self.jugador.pk, "fecha": timezone.localdate(), "categoria_motivo": "CONDUCTA_ANTIDEPORTIVA", "motivo": "Motivo reservado del expediente"})
         self.assertEqual(respuesta.status_code, 302)
         sancion = Sancion.objects.get()
         self.assertEqual(sancion.estado, "REGISTRADA")
@@ -175,7 +175,7 @@ class DisciplinaTest(BaseInstitucionalTest):
         self.assertEqual(sancion.estado, "RESUELTA")
 
     def test_texto_se_escapa_y_no_aparece_en_panel_ajeno(self):
-        sancion = services.registrar_sancion(usuario=self.comite, jugador=self.jugador, fecha=timezone.localdate(), motivo="<script>alert('confidencial')</script>")
+        sancion = services.registrar_sancion(usuario=self.comite, jugador=self.jugador, fecha=timezone.localdate(), categoria_motivo="CONDUCTA_ANTIDEPORTIVA", motivo="<script>alert('confidencial')</script>")
         self.client.force_login(self.comite)
         detalle = self.client.get(reverse("institucional:sancion_detalle", args=[sancion.pk]))
         self.assertNotContains(detalle, "<script>")
@@ -207,7 +207,7 @@ class DisciplinaTest(BaseInstitucionalTest):
     def test_motivos_justificaciones_y_resoluciones_requieren_diez_caracteres(self):
         with self.assertRaises(ValidationError):
             services.registrar_sancion(usuario=self.comite, jugador=self.jugador,
-                                       fecha=timezone.localdate(), motivo="x")
+                                       fecha=timezone.localdate(), categoria_motivo="CONDUCTA_ANTIDEPORTIVA", motivo="x")
         sancion = self.registrar()
         with self.assertRaises(ValidationError):
             services.corregir_sancion(usuario=self.comite, sancion_id=sancion.pk, revision=1,
@@ -224,7 +224,7 @@ class DisciplinaTest(BaseInstitucionalTest):
         for numero in range(21):
             services.registrar_sancion(
                 usuario=self.comite, jugador=self.jugador, fecha=timezone.localdate(),
-                motivo=f"Motivo disciplinario de prueba {numero:02d}", confirmar=True,
+                categoria_motivo="CONDUCTA_ANTIDEPORTIVA", motivo=f"Motivo disciplinario de prueba {numero:02d}", confirmar=True,
             )
         self.client.force_login(self.comite)
         url = reverse("institucional:sanciones")

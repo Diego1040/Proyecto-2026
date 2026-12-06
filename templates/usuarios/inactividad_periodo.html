@@ -1,5 +1,6 @@
 <dl class="cat-datos">
   {% if not periodo.fecha_reactivacion %}<div><dt>Fecha de inicio</dt><dd>{{ periodo.fecha_inicio|date:"d/m/Y" }}</dd></div>{% endif %}
+  {% if periodo.fecha_hasta %}<div><dt>Fecha hasta (estimada)</dt><dd>{{ periodo.fecha_hasta|date:"d/m/Y" }}</dd></div>{% endif %}
   <div><dt>Justificación</dt><dd>{{ periodo.observaciones|default:"Sin registro"|linebreaksbr }}</dd></div>
   <div><dt>Registrado por</dt><dd>{{ periodo.registrado_por.get_full_name|default:periodo.registrado_por|default:"Sin registro" }} · {{ periodo.creado_en|date:"d/m/Y H:i" }}</dd></div>
   {% if periodo.fecha_reactivacion %}

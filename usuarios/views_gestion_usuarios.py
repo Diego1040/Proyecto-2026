@@ -3,16 +3,54 @@
 Esta primera etapa es deliberadamente de solo lectura: no modifica cuentas,
 perfiles, contraseñas ni grupos.
 """
+from django import forms
+from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.models import Group
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .models import Usuario
+from .models import PeriodoInactividad, Usuario
+
+
+class InactividadCuentaForm(forms.Form):
+    """Datos del período previsto al inhabilitar una cuenta de jugador."""
+
+    motivo = forms.ChoiceField(
+        label="Motivo de la inactividad",
+        choices=[("", "Selecciona un motivo"), *PeriodoInactividad.Motivo.choices],
+        widget=forms.Select(attrs={"form": "form-inactivar-cuenta"}),
+    )
+    fecha_inicio = forms.DateField(
+        label="Desde",
+        widget=forms.DateInput(attrs={"type": "date", "form": "form-inactivar-cuenta"}),
+    )
+    fecha_hasta = forms.DateField(
+        label="Hasta (fecha estimada)",
+        widget=forms.DateInput(attrs={"type": "date", "form": "form-inactivar-cuenta"}),
+        help_text="Es una fecha prevista. No reactiva automáticamente la cuenta ni al jugador.",
+    )
+
+    def clean(self):
+        datos = super().clean()
+        inicio = datos.get("fecha_inicio")
+        hasta = datos.get("fecha_hasta")
+        if inicio and hasta and hasta < inicio:
+            self.add_error("fecha_hasta", "La fecha hasta no puede ser anterior a la fecha desde.")
+        return datos
+
+
+def obtener_jugador_cuenta(cuenta):
+    try:
+        return cuenta.jugador
+    except ObjectDoesNotExist:
+        return None
 
 
 ROLES_INSTITUCIONALES = (
@@ -113,6 +151,11 @@ def detalle_usuario(request, pk):
         "usuarios/gestion_usuarios_detalle.html",
         {
             "cuenta": usuario,
+            "inactividad_form": InactividadCuentaForm(initial={
+                "fecha_inicio": timezone.localdate(),
+                "fecha_hasta": timezone.localdate() + timedelta(days=30),
+            }),
+            "requiere_periodo_inactividad": obtener_jugador_cuenta(usuario) is not None,
             "puede_gestionar_estado": request.user.has_perm("usuarios.gestionar_estado_usuario"),
             "es_cuenta_propia": request.user.pk == usuario.pk,
             "es_cuenta_administradora": usuario.groups.filter(name=GRUPO_ADMINISTRACION).exists(),
@@ -138,7 +181,9 @@ def detalle_usuario(request, pk):
 def cambiar_estado_usuario(request, pk):
     """Activa o inactiva una cuenta sin eliminar perfiles ni historial."""
     with transaction.atomic():
-        cuenta = get_object_or_404(Usuario.objects.select_for_update(), pk=pk)
+        cuenta = get_object_or_404(
+            Usuario.objects.select_for_update().select_related("jugador", "apoderado"), pk=pk
+        )
         accion = request.POST.get("accion", "").strip()
 
         if accion == "inactivar":
@@ -175,9 +220,48 @@ def cambiar_estado_usuario(request, pk):
                         "No se puede inactivar el ultimo superusuario activo.",
                     )
                 else:
-                    cuenta.is_active = False
-                    cuenta.save(update_fields=["is_active", "updated_at"])
-                    messages.success(request, "La cuenta fue inactivada. Sus perfiles e historial se conservaron.")
+                    jugador = obtener_jugador_cuenta(cuenta)
+                    if jugador:
+                        formulario = InactividadCuentaForm(request.POST)
+                        if not formulario.is_valid():
+                            errores = []
+                            for campo, mensajes_campo in formulario.errors.items():
+                                errores.extend(str(mensaje) for mensaje in mensajes_campo)
+                            messages.error(request, "No se pudo registrar la inactividad: " + " ".join(errores))
+                        elif PeriodoInactividad.objects.filter(
+                            jugador=jugador, fecha_reactivacion__isnull=True
+                        ).exists():
+                            messages.error(request, "El jugador ya tiene un período de inactividad abierto.")
+                        else:
+                            try:
+                                PeriodoInactividad.objects.create(
+                                    jugador=jugador,
+                                    motivo=formulario.cleaned_data["motivo"],
+                                    fecha_inicio=formulario.cleaned_data["fecha_inicio"],
+                                    fecha_hasta=formulario.cleaned_data["fecha_hasta"],
+                                    registrado_por=request.user,
+                                    observaciones="Inactividad registrada desde el detalle de cuenta.",
+                                )
+                                cuenta.is_active = False
+                                cuenta.save(update_fields=["is_active", "updated_at"])
+                            except ValidationError as error:
+                                if hasattr(error, "message_dict"):
+                                    detalle = " ".join(
+                                        str(mensaje)
+                                        for mensajes_campo in error.message_dict.values()
+                                        for mensaje in mensajes_campo
+                                    )
+                                else:
+                                    detalle = " ".join(str(mensaje) for mensaje in error.messages)
+                                messages.error(request, "No se pudo registrar el período: " + detalle)
+                            else:
+                                cuenta.is_active = False
+                                cuenta.save(update_fields=["is_active", "updated_at"])
+                                messages.success(request, "La cuenta fue inhabilitada y se registró su período de inactividad.")
+                    else:
+                        cuenta.is_active = False
+                        cuenta.save(update_fields=["is_active", "updated_at"])
+                        messages.success(request, "La cuenta fue inactivada. Sus perfiles e historial se conservaron.")
 
         elif accion == "reactivar":
             if cuenta.is_active:
@@ -188,9 +272,34 @@ def cambiar_estado_usuario(request, pk):
                     "Esta cuenta aun no tiene una contraseña utilizable. Debe completar su activación antes de reactivarla.",
                 )
             else:
-                cuenta.is_active = True
-                cuenta.save(update_fields=["is_active", "updated_at"])
-                messages.success(request, "La cuenta fue reactivada correctamente.")
+                jugador = obtener_jugador_cuenta(cuenta)
+                periodo_abierto = None
+                if jugador:
+                    periodo_abierto = PeriodoInactividad.objects.filter(
+                        jugador=jugador, fecha_reactivacion__isnull=True
+                    ).order_by("-fecha_inicio", "-pk").first()
+                try:
+                    if periodo_abierto:
+                        periodo_abierto.fecha_reactivacion = timezone.localdate()
+                        periodo_abierto.reactivado_por = request.user
+                        periodo_abierto.save()
+                    cuenta.is_active = True
+                    cuenta.save(update_fields=["is_active", "updated_at"])
+                except ValidationError as error:
+                    if hasattr(error, "message_dict"):
+                        detalle = " ".join(
+                            str(mensaje)
+                            for mensajes_campo in error.message_dict.values()
+                            for mensaje in mensajes_campo
+                        )
+                    else:
+                        detalle = " ".join(str(mensaje) for mensaje in error.messages)
+                    messages.error(request, "No se pudo completar la reactivación: " + detalle)
+                else:
+                    if periodo_abierto:
+                        messages.success(request, "La cuenta fue reactivada y el período de inactividad se cerró con la fecha de hoy.")
+                    else:
+                        messages.success(request, "La cuenta fue reactivada correctamente.")
         else:
             messages.error(request, "La accion solicitada no es valida.")
 

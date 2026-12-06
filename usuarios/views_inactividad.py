@@ -38,9 +38,18 @@ class InicioForm(forms.Form):
     motivo = forms.ChoiceField(choices=[("", "Selecciona un motivo"), *((m.value, m.label) for m in PeriodoInactividad.Motivo
                                      if m != PeriodoInactividad.Motivo.RECESO_PERSONAL)])
     fecha_inicio = campo_fecha("Fecha de inicio")
+    fecha_hasta = campo_fecha("Fecha hasta (estimada)")
     observaciones = forms.CharField(label="Justificación", min_length=10,
         help_text="Mínimo 10 caracteres. No se necesitan detalles médicos.",
         widget=forms.Textarea(attrs={"rows": 3}))
+
+    def clean(self):
+        datos = super().clean()
+        inicio = datos.get("fecha_inicio")
+        hasta = datos.get("fecha_hasta")
+        if inicio and hasta and hasta < inicio:
+            self.add_error("fecha_hasta", "La fecha hasta no puede ser anterior a la fecha de inicio.")
+        return datos
 
 
 class ReincorporacionForm(forms.Form):
@@ -165,6 +174,9 @@ def _detalle(request, pk):
         if ultimo:
             desde = max(desde, ultimo.fecha_reactivacion + timedelta(days=1))
     formulario.fields[campo].widget.attrs.update(min=desde.isoformat(), max=hoy.isoformat())
+    if not abierto:
+        fecha_inicio_valor = formulario["fecha_inicio"].value()
+        formulario.fields["fecha_hasta"].widget.attrs.update(min=str(fecha_inicio_valor or desde.isoformat()))
     volver = regreso(request, reverse("gestion_inactividad"), {"gestion_inactividad"})
     if request.method == "POST":
         if not administrador or not operable:

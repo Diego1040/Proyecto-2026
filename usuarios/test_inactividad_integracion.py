@@ -29,7 +29,8 @@ def preparar_ciclo():
 
 
 ALTA = {"accion": "registrar", "revision": "0", "fecha_inicio": "2026-06-06",
-        "observaciones": "Receso acordado con el club", "motivo": "PERSONAL_FAMILIAR"}
+        "fecha_hasta": "2026-07-31", "observaciones": "Receso acordado con el club",
+        "motivo": "PERSONAL_FAMILIAR"}
 
 
 class IntegracionInactividadTests(TestCase):
