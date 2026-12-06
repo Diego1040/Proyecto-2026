@@ -335,17 +335,28 @@ def mis_cuotas(request):
 
     # RF-012: panel con todas las cuotas por pagar (respetando los filtros),
     # de la más antigua a la más nueva, para pagar una o varias juntas.
+    # Agrupadas por jugador y, dentro de cada jugador, de la más antigua a la
+    # más nueva.
     cuotas_por_pagar = list(
         cuotas.filter(estado=Cuota.Estado.PENDIENTE).order_by(
-            "fecha_vencimiento",
-            "jugador__apellidos",
             "jugador__nombres",
+            "jugador__apellidos",
+            "jugador_id",
+            "fecha_vencimiento",
             "pk",
         )
     )
+    resumen_por_jugador = {}
     for cuota in cuotas_por_pagar:
         cuota.esta_vencida = cuota.fecha_vencimiento < hoy
         cuota.dias_atraso = (hoy - cuota.fecha_vencimiento).days
+        resumen = resumen_por_jugador.setdefault(
+            cuota.jugador_id, {"cantidad": 0, "total": Decimal("0")}
+        )
+        resumen["cantidad"] += 1
+        resumen["total"] += cuota.monto
+    for cuota in cuotas_por_pagar:
+        cuota.resumen_jugador = resumen_por_jugador[cuota.jugador_id]
     cuotas_pagables = [c for c in cuotas_por_pagar if not c.pago_en_curso]
     pagina_pendientes = Paginator(cuotas_por_pagar, 10).get_page(
         request.GET.get("pendientes")

@@ -596,6 +596,10 @@
   .por-pagar th { text-align:left; font-size:.78rem; text-transform:uppercase; letter-spacing:.06em; color:#5c5a57; padding:10px 14px; border-bottom:1px solid var(--linea); white-space:nowrap; }
   .por-pagar td { padding:11px 14px; border-bottom:1px solid #efedea; vertical-align:middle; }
   .por-pagar tr.marcada td { background:#fff8f4; }
+  .por-pagar .fila-jugador td, .por-pagar .fila-jugador th { background:#f6f4f1; border-bottom:1px solid var(--linea); padding-top:12px; padding-bottom:12px; }
+  .por-pagar .fila-jugador th { text-align:left; text-transform:none; letter-spacing:0; color:var(--tinta); font-size:1rem; white-space:normal; }
+  .fila-jugador__nombre { font-weight:700; margin-right:10px; }
+  .fila-jugador__resumen { color:var(--gris); font-weight:500; font-size:.92rem; }
   .por-pagar .monto-celda { text-align:right; font-weight:600; white-space:nowrap; }
   .por-pagar .accion-celda { text-align:right; }
   .por-pagar .accion-celda form { margin:0; display:inline; }
@@ -617,13 +621,17 @@
     .por-pagar thead th:first-child::after { content:"Marcar todas"; margin-left:10px; font-size:.85rem; text-transform:none; letter-spacing:0; vertical-align:super; }
     .por-pagar thead th:not(:first-child) { display:none; }
     .por-pagar tbody tr { display:grid; grid-template-columns:28px minmax(0,1fr) auto; gap:4px 10px; padding:12px 14px; border-bottom:1px solid #efedea; }
-    .por-pagar tbody td { padding:0; border:0; }
-    .por-pagar tbody td:nth-child(1) { grid-row:1 / 5; }
-    .por-pagar tbody td:nth-child(2), .por-pagar tbody td:nth-child(3), .por-pagar tbody td:nth-child(4), .por-pagar tbody td:nth-child(6) { grid-column:2; }
-    .por-pagar tbody td:nth-child(4) { color:var(--gris); font-size:.9rem; }
-    .por-pagar tbody td:nth-child(4)::before { content:"Vence "; }
-    .por-pagar tbody td:nth-child(5) { grid-column:3; grid-row:1; }
-    .por-pagar tbody td:nth-child(7) { grid-column:3; grid-row:3 / 5; align-self:end; }
+    .por-pagar tbody td, .por-pagar tbody th { padding:0; border:0; }
+    .por-pagar tbody tr.fila-jugador { background:#f6f4f1; align-items:center; }
+    .por-pagar .fila-jugador td, .por-pagar .fila-jugador th { background:transparent; padding:0; border:0; }
+    .por-pagar .fila-jugador th { grid-column:2 / 4; }
+    .fila-jugador__nombre, .fila-jugador__resumen { display:block; }
+    .por-pagar tbody tr:not(.fila-jugador) td:nth-child(1) { grid-row:1 / 4; }
+    .por-pagar tbody tr:not(.fila-jugador) td:nth-child(2), .por-pagar tbody tr:not(.fila-jugador) td:nth-child(3), .por-pagar tbody tr:not(.fila-jugador) td:nth-child(5) { grid-column:2; }
+    .por-pagar tbody tr:not(.fila-jugador) td:nth-child(3) { color:var(--gris); font-size:.9rem; }
+    .por-pagar tbody tr:not(.fila-jugador) td:nth-child(3)::before { content:"Vence "; }
+    .por-pagar tbody tr:not(.fila-jugador) td:nth-child(4) { grid-column:3; grid-row:1; }
+    .por-pagar tbody tr:not(.fila-jugador) td:nth-child(6) { grid-column:3; grid-row:2 / 4; align-self:end; }
     .por-pagar tr.marcada { background:#fff8f4; }
   }
   @media (max-width:600px) { .por-pagar__pie .btn { width:100%; justify-content:center; } .por-pagar__pie .acciones-pago, .por-pagar__pie form { width:100%; } }
@@ -703,7 +711,6 @@
           <thead>
             <tr>
               <th scope="col"><input type="checkbox" data-marcar-pagina aria-label="Marcar todas las cuotas de esta página"></th>
-              <th scope="col">Jugador</th>
               <th scope="col">Período</th>
               <th scope="col">Vencimiento</th>
               <th scope="col" style="text-align:right">Monto</th>
@@ -713,14 +720,22 @@
           </thead>
           <tbody>
             {% for cuota in pagina_pendientes %}
+              {% ifchanged cuota.jugador_id %}
+                <tr class="fila-jugador">
+                  <td><input type="checkbox" data-marcar-jugador="{{ cuota.jugador_id }}" aria-label="Marcar todas las cuotas de {{ cuota.jugador.nombres }} {{ cuota.jugador.apellidos }}"></td>
+                  <th scope="rowgroup" colspan="5">
+                    <span class="fila-jugador__nombre">{{ cuota.jugador.nombres }} {{ cuota.jugador.apellidos }}</span>
+                    <span class="fila-jugador__resumen">{{ cuota.resumen_jugador.cantidad }} cuota{{ cuota.resumen_jugador.cantidad|pluralize }} por pagar · ${{ cuota.resumen_jugador.total|floatformat:"0g" }}</span>
+                  </th>
+                </tr>
+              {% endifchanged %}
               <tr>
                 <td>
-                  <input type="checkbox" name="cuotas" value="{{ cuota.pk }}" form="form-pagar-varias" data-monto="{{ cuota.monto|floatformat:0 }}"
+                  <input type="checkbox" name="cuotas" value="{{ cuota.pk }}" form="form-pagar-varias" data-monto="{{ cuota.monto|floatformat:0 }}" data-jugador="{{ cuota.jugador_id }}"
                          aria-label="Seleccionar {{ cuota.periodo|date:'F Y' }} de {{ cuota.jugador.nombres }} {{ cuota.jugador.apellidos }}"
                          {% if cuota.pago_en_curso %}disabled{% endif %}>
                 </td>
-                <td><strong>{{ cuota.jugador.nombres }} {{ cuota.jugador.apellidos }}</strong></td>
-                <td>{{ cuota.periodo|date:"F Y"|capfirst }}</td>
+                <td><strong>{{ cuota.periodo|date:"F Y"|capfirst }}</strong></td>
                 <td>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</td>
                 <td class="monto-celda">${{ cuota.monto|floatformat:"0g" }}</td>
                 <td>
@@ -909,6 +924,12 @@
     boton.disabled = n === 0;
     form.dataset.confirmar = "Vas a pagar " + (n === 1 ? "1 cuota" : n + " cuotas") + " en una sola operación de Webpay, por un total de " + pesos(suma) + ".";
     casillas.forEach(c => c.closest("tr").classList.toggle("marcada", c.checked));
+    porJugador.forEach(caja => {
+      const suyas = deJugador(caja.dataset.marcarJugador);
+      caja.disabled = suyas.length === 0;
+      caja.checked = suyas.length > 0 && suyas.every(c => c.checked);
+      caja.indeterminate = !caja.checked && suyas.some(c => c.checked);
+    });
     if (todas) {
       const activas = casillas.filter(c => !c.disabled);
       todas.checked = activas.length > 0 && activas.every(c => c.checked);
@@ -916,6 +937,12 @@
       todas.disabled = activas.length === 0;
     }
   };
+  const porJugador = Array.from(document.querySelectorAll("[data-marcar-jugador]"));
+  const deJugador = id => casillas.filter(c => c.dataset.jugador === id && !c.disabled);
+  porJugador.forEach(caja => caja.addEventListener("change", () => {
+    deJugador(caja.dataset.marcarJugador).forEach(c => { c.checked = caja.checked; });
+    actualizar();
+  }));
   casillas.forEach(c => c.addEventListener("change", actualizar));
   if (todas) todas.addEventListener("change", () => {
     casillas.forEach(c => { if (!c.disabled) c.checked = todas.checked; });
