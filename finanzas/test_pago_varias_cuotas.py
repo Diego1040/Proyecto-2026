@@ -323,17 +323,24 @@ class RetornoPagoVariasCuotasTests(BasePagoVariasCuotas):
         self.client.post(reverse("finanzas:retorno_webpay"), {"token_ws": "token-grupo"})
         secundario = Pago.objects.filter(pago_principal=principal).first()
         respuesta = self.client.get(reverse("finanzas:comprobante_pago", args=[secundario.pk]))
-        self.assertContains(respuesta, "junto con 2 más")
+        self.assertContains(respuesta, "Con 2 cuotas más · total $55.000")
         self.assertContains(respuesta, "$55.000")
 
 
 class PanelCuotasPorPagarTests(BasePagoVariasCuotas):
-    def test_muestra_solo_pendientes_de_la_mas_antigua_a_la_mas_nueva(self):
+    def test_muestra_solo_pendientes_agrupadas_por_jugador(self):
         self.crear_cuota(self.sofia, date(2026, 9, 1), date(2026, 9, 10), "15000", estado=Cuota.Estado.PAGADA)
         respuesta = self.client.get(reverse("finanzas:mis_cuotas"))
         pagina = respuesta.context["pagina_pendientes"]
-        self.assertEqual(list(pagina), [self.c_tomas_oct, self.c_sofia_nov, self.c_tomas_dic])
+        # Primero todas las de Sofía y luego las de Tomás, cada una de la más
+        # antigua a la más nueva.
+        self.assertEqual(list(pagina), [self.c_sofia_nov, self.c_tomas_oct, self.c_tomas_dic])
+        self.assertContains(respuesta, "1 cuota por pagar · $15.000")
+        self.assertContains(respuesta, "2 cuotas por pagar · $40.000")
+        self.assertContains(respuesta, 'data-marcar-jugador="%s"' % self.tomas.pk)
+        self.assertContains(respuesta, "Marcar todas las cuotas de Tomás Morales Díaz")
         self.assertTrue(pagina[0].esta_vencida)
+        self.assertTrue(pagina[1].esta_vencida)
         self.assertFalse(pagina[2].esta_vencida)
         self.assertContains(respuesta, "Cuotas por pagar")
         self.assertContains(respuesta, "Vencida · 50 días")
