@@ -24,13 +24,14 @@ from .webpay_service import (
     URL_WEBPAY_INTEGRACION,
 )
 
-from datetime import timedelta
+from datetime import date, timedelta
 from .webpay_service import obtener_transaccion_webpay
 
 
 from django.core.paginator import Paginator
 from django.db import IntegrityError
 from django.db.models import Sum
+from django.db.models.functions import Coalesce
 
 from .forms import MEDIO_CORREO, AvisoCobranzaForm, BecaForm, CuotaForm, PagoManualForm, SeleccionJugadorCobranzaForm
 
@@ -1678,14 +1679,52 @@ def contexto_tesoreria(request):
         request.GET.get("page")
     )
 
-    # RF-013 y RF-023: últimos movimientos, con filtro opcional por medio de pago.
+    # RF-013 y RF-023: historial de movimientos con filtros por medio, estado
+    # y día del pago. Las fechas inválidas o invertidas se informan junto al
+    # campo y no se aplican.
     filtro_medio = request.GET.get("medio_mov", "").strip()
     if filtro_medio not in Pago.MedioPago.values:
         filtro_medio = ""
-    ultimos_pagos = Pago.objects.select_related("cuota__jugador", "usuario")
+    filtro_estado_mov = request.GET.get("estado_mov", "").strip()
+    if filtro_estado_mov not in Pago.Estado.values:
+        filtro_estado_mov = ""
+    errores_mov = {}
+    fechas_mov = {}
+    for clave in ("mov_desde", "mov_hasta"):
+        texto = request.GET.get(clave, "").strip()[:10]
+        if not texto:
+            continue
+        try:
+            fechas_mov[clave] = date.fromisoformat(texto)
+        except ValueError:
+            errores_mov[clave] = "Ingresa una fecha válida."
+    if (
+        "mov_desde" in fechas_mov and "mov_hasta" in fechas_mov
+        and fechas_mov["mov_desde"] > fechas_mov["mov_hasta"]
+    ):
+        errores_mov["mov_hasta"] = "La fecha hasta no puede ser anterior a la fecha desde."
+        fechas_mov.pop("mov_hasta")
+    movimientos = Pago.objects.select_related("cuota__jugador", "usuario").annotate(
+        fecha_movimiento=Coalesce("fecha_transaccion", "creado_en"),
+    )
     if filtro_medio:
-        ultimos_pagos = ultimos_pagos.filter(medio_pago=filtro_medio)
-    ultimos_pagos = ultimos_pagos.order_by("-creado_en")[:10]
+        movimientos = movimientos.filter(medio_pago=filtro_medio)
+    if filtro_estado_mov:
+        movimientos = movimientos.filter(estado=filtro_estado_mov)
+    if "mov_desde" in fechas_mov:
+        movimientos = movimientos.filter(fecha_movimiento__date__gte=fechas_mov["mov_desde"])
+    if "mov_hasta" in fechas_mov:
+        movimientos = movimientos.filter(fecha_movimiento__date__lte=fechas_mov["mov_hasta"])
+    movimientos = movimientos.order_by("-fecha_movimiento", "-pk")
+    pagina_movimientos = Paginator(movimientos, 10).get_page(request.GET.get("mov_page"))
+    filtros_mov = {
+        clave: request.GET.get(clave, "").strip()[:10]
+        for clave in ("medio_mov", "estado_mov", "mov_desde", "mov_hasta")
+        if request.GET.get(clave, "").strip()
+    }
+    # Al paginar los movimientos se conservan también los filtros de cuotas.
+    parametros_mov = request.GET.copy()
+    parametros_mov.pop("mov_page", None)
 
     morosos = obtener_resumen_morosidad(fecha=hoy)
 
@@ -1698,8 +1737,23 @@ def contexto_tesoreria(request):
         "pagina": pagina,
         "pagina_jugadores": pagina_jugadores,
         "total_jugadores_cuotas": len(grupos_jugadores),
-        "ultimos_pagos": ultimos_pagos,
+        "ultimos_pagos": pagina_movimientos,
+        "pagina_movimientos": pagina_movimientos,
+        "parametros_mov": parametros_mov.urlencode(),
         "filtro_medio": filtro_medio,
+        "filtro_estado_mov": filtro_estado_mov,
+        "filtro_mov_desde": request.GET.get("mov_desde", "").strip()[:10],
+        "filtro_mov_hasta": request.GET.get("mov_hasta", "").strip()[:10],
+        "errores_mov": errores_mov,
+        "hay_filtros_mov": bool(filtros_mov),
+        "estados_pago_mov": [
+            (Pago.Estado.CONFIRMADO, "Confirmado"),
+            (Pago.Estado.ANULADO, "Anulado"),
+            (Pago.Estado.RECHAZADO, "Rechazado"),
+            (Pago.Estado.INICIADO, "En curso"),
+            (Pago.Estado.EXPIRADO, "Expirado"),
+            (Pago.Estado.ERROR, "Con error"),
+        ],
         "medios_pago": Pago.MedioPago.choices,
         "morosos": morosos,
         "seleccion_cobranza": SeleccionJugadorCobranzaForm(),

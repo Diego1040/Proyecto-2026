@@ -642,7 +642,10 @@
                 {% endwith %}
 
                 {% if cuota.estado == "PENDIENTE" and not cuota.tiene_pago_iniciado %}
-                  <form method="post" action="{% url 'finanzas:registrar_pago_manual' cuota.pk %}" class="form-pago{% if abrir_cuota != cuota.pk %} oculto{% endif %}" id="f{{ cuota.pk }}" data-pago-manual novalidate>
+                  <form method="post" action="{% url 'finanzas:registrar_pago_manual' cuota.pk %}" class="form-pago{% if abrir_cuota != cuota.pk %} oculto{% endif %}" id="f{{ cuota.pk }}" data-pago-manual novalidate
+                        data-jugador="{{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}"
+                        data-cuota="{% if cuota.concepto %}{{ cuota.concepto }}{% else %}Mensualidad · {{ cuota.periodo|date:'F Y'|capfirst }}{% endif %} (vence {{ cuota.fecha_vencimiento|date:'d/m/Y' }})"
+                        data-monto="${{ cuota.monto|floatformat:'0g' }}">
                     {% csrf_token %}
                     {# Al volver se conservan los filtros y la página del listado #}
                     <input type="hidden" name="volver_buscar" value="{{ filtro_buscar }}">
@@ -698,18 +701,35 @@
     <div class="tarjeta movimientos-compactos" style="margin-top:24px" id="movimientos">
       <div class="pad movimientos-cabecera">
         <div>
-          <h2>Últimos movimientos</h2>
-          <p class="sub" style="margin:4px 0 0">Los 10 más recientes, del más nuevo al más antiguo.</p>
+          <h2>Historial de movimientos</h2>
+          <p class="sub" style="margin:4px 0 0">
+            {% if hay_filtros_mov %}{{ pagina_movimientos.paginator.count }} movimiento{{ pagina_movimientos.paginator.count|pluralize }} con los filtros aplicados.{% else %}Todos los pagos, del más nuevo al más antiguo.{% endif %}
+          </p>
         </div>
-        <form method="get" action="#movimientos" class="movimientos-filtro">
-          {% for clave, valor in request.GET.items %}{% if clave != "medio_mov" %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endif %}{% endfor %}
+        <form method="get" action="#movimientos" class="movimientos-filtro" novalidate>
+          {% for clave, valor in request.GET.items %}{% if clave != "medio_mov" and clave != "estado_mov" and clave != "mov_desde" and clave != "mov_hasta" and clave != "mov_page" %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endif %}{% endfor %}
           <label class="campo" style="margin:0">Medio de pago
             <select name="medio_mov">
               <option value="">Todos</option>
               {% for valor, etiqueta in medios_pago %}<option value="{{ valor }}"{% if filtro_medio == valor %} selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
             </select>
           </label>
+          <label class="campo" style="margin:0">Estado
+            <select name="estado_mov">
+              <option value="">Todos</option>
+              {% for valor, etiqueta in estados_pago_mov %}<option value="{{ valor }}"{% if filtro_estado_mov == valor %} selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="campo" style="margin:0">Pagado desde
+            <input type="date" name="mov_desde" value="{{ filtro_mov_desde }}" max="{{ hoy|date:'Y-m-d' }}">
+            {% if errores_mov.mov_desde %}<span class="yerro" role="alert">{{ errores_mov.mov_desde }}</span>{% endif %}
+          </label>
+          <label class="campo" style="margin:0">Hasta
+            <input type="date" name="mov_hasta" value="{{ filtro_mov_hasta }}" max="{{ hoy|date:'Y-m-d' }}">
+            {% if errores_mov.mov_hasta %}<span class="yerro" role="alert">{{ errores_mov.mov_hasta }}</span>{% endif %}
+          </label>
           <button type="submit" class="btn gris chico">Filtrar</button>
+          {% if hay_filtros_mov %}<a class="btn gris chico" href="?{% for clave, valor in request.GET.items %}{% if clave != "medio_mov" and clave != "estado_mov" and clave != "mov_desde" and clave != "mov_hasta" and clave != "mov_page" %}{{ clave }}={{ valor|urlencode }}&amp;{% endif %}{% endfor %}#movimientos">Limpiar</a>{% endif %}
         </form>
       </div>
       {% if ultimos_pagos %}
@@ -729,7 +749,7 @@
           <tbody>
           {% for pago in ultimos_pagos %}
             <tr>
-              <td>{% if pago.fecha_transaccion %}{{ pago.fecha_transaccion|date:"d/m/Y H:i" }}{% else %}{{ pago.creado_en|date:"d/m/Y H:i" }}{% endif %}<small>{{ pago.cuota.periodo|date:"F Y"|capfirst }}</small></td>
+              <td>{{ pago.fecha_movimiento|date:"d/m/Y H:i" }}<small>{{ pago.cuota.periodo|date:"F Y"|capfirst }}</small></td>
               <td><strong>{{ pago.cuota.jugador.nombres }} {{ pago.cuota.jugador.apellidos }}</strong></td>
               <td>{{ pago.get_medio_pago_display }}
                 <small>{% if pago.detalle_tarjeta %}{{ pago.detalle_tarjeta }}{% if pago.codigo_autorizacion %} · Aut. {{ pago.codigo_autorizacion }}{% endif %}{% elif pago.referencia %}{% if pago.medio_pago == "TRANSFERENCIA" %}N° {% else %}Ref. {% endif %}{{ pago.referencia }}{% elif pago.codigo_autorizacion %}Aut. {{ pago.codigo_autorizacion }}{% else %}Sin referencia{% endif %}</small>
@@ -744,20 +764,67 @@
         </table>
       </div>
       {% else %}
-        <div class="pad"><p class="sub">{% if filtro_medio %}No hay movimientos con ese medio de pago.{% else %}Todavía no hay movimientos registrados.{% endif %}</p></div>
+        <div class="pad"><p class="sub">{% if hay_filtros_mov %}No hay movimientos que coincidan con los filtros. Prueba con otras fechas, estado o medio de pago.{% else %}Todavía no hay movimientos registrados.{% endif %}</p></div>
+      {% endif %}
+      {% if pagina_movimientos.has_other_pages %}
+        <nav class="acc pad" aria-label="Páginas del historial de movimientos">
+          {% if pagina_movimientos.has_previous %}<a class="btn gris chico" href="?{% if parametros_mov %}{{ parametros_mov }}&amp;{% endif %}mov_page={{ pagina_movimientos.previous_page_number }}#movimientos">Anterior</a>{% endif %}
+          <span>Página {{ pagina_movimientos.number }} de {{ pagina_movimientos.paginator.num_pages }}</span>
+          {% if pagina_movimientos.has_next %}<a class="btn gris chico" href="?{% if parametros_mov %}{{ parametros_mov }}&amp;{% endif %}mov_page={{ pagina_movimientos.next_page_number }}#movimientos">Siguiente</a>{% endif %}
+        </nav>
       {% endif %}
     </div>
   </section>
 </div></main>
+<dialog class="modal-beca" id="modal-confirmar-pago" aria-labelledby="titulo-modal-pago">
+  <section class="modal-beca__contenido">
+    <div class="modal-beca__encabezado">
+      <span class="modal-beca__etiqueta">Confirmación de pago manual</span>
+      <h2 id="titulo-modal-pago">Registrar pago</h2>
+      <p>Revisa los datos antes de confirmar. El pago quedará <strong>confirmado</strong>, la cuota pasará a <strong>pagada</strong> y el registro quedará a tu nombre.</p>
+    </div>
+    <dl class="modal-pago__datos">
+      <dt>Jugador</dt><dd data-modal-jugador></dd>
+      <dt>Cuota</dt><dd data-modal-cuota></dd>
+      <dt>Monto</dt><dd data-modal-monto></dd>
+      <dt>Medio de pago</dt><dd data-modal-medio></dd>
+      <dt data-modal-ref-etiqueta>Referencia</dt><dd data-modal-referencia></dd>
+      <dt>Registrado por</dt><dd>{{ request.user.get_full_name|default:request.user.rut }}</dd>
+    </dl>
+    <div class="modal-beca__acciones">
+      <button type="button" class="btn gris" data-cerrar-modal-pago>Volver y corregir</button>
+      <button type="button" class="btn modal-beca__confirmar" data-confirmar-modal-pago>Confirmar pago</button>
+    </div>
+  </section>
+</dialog>
+<style>
+  /* Mismo formato que el modal de finalización de becas */
+  .modal-beca { width:min(92vw,560px); max-width:560px; max-height:90vh; padding:0; border:0; border-radius:16px; color:#202938; background:#fff; box-shadow:0 24px 70px rgba(0,0,0,.28); }
+  .modal-beca::backdrop { background:rgba(15,23,42,.64); backdrop-filter:blur(3px); }
+  .modal-beca__contenido { padding:clamp(20px,4vw,30px); }
+  .modal-beca__etiqueta { display:inline-block; margin-bottom:9px; color:#9b3434; font-size:.78rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+  .modal-beca__encabezado h2 { margin:0 0 10px; font-size:1.45rem; }
+  .modal-beca__encabezado p { margin:0 0 18px; line-height:1.55; color:#4b5563; }
+  .modal-beca__acciones { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:22px; }
+  .modal-beca__confirmar { border:1px solid #922b2b; background:#a83232; color:#fff; }
+  .modal-beca__confirmar:hover { background:#872626; }
+  .modal-pago__datos { display:grid; grid-template-columns:max-content 1fr; gap:8px 16px; margin:0; padding:14px 16px; border:1px solid #e5e1dc; border-radius:10px; background:#faf8f6; }
+  .modal-pago__datos dt { color:#6b6b70; font-size:.9rem; }
+  .modal-pago__datos dd { margin:0; font-weight:700; overflow-wrap:anywhere; }
+  @media (max-width:480px) { .modal-beca__acciones { flex-direction:column-reverse; } .modal-beca__acciones button { width:100%; } }
+</style>
 <script>
 // Pago manual: en una transferencia el número es obligatorio y se avisa junto
-// al campo antes de enviar (el servidor también lo valida). Se envía una sola vez.
+// al campo (el servidor también lo valida). Antes de registrar se muestra un
+// resumen para confirmar, y el formulario se envía una sola vez.
+const modalPago = document.getElementById("modal-confirmar-pago");
+let formularioPendiente = null;
 document.querySelectorAll("form[data-pago-manual]").forEach(form => {
   const medio = form.elements.medio_pago;
   const referencia = form.elements.referencia;
   const etiqueta = form.querySelector("[data-etiqueta-referencia]");
   const error = form.querySelector("[data-error-referencia]");
-  let enviando = false;
+  form.dataset.enviando = "";
   function actualizar() {
     const transferencia = medio.value === "TRANSFERENCIA";
     etiqueta.textContent = transferencia ? "Número de transferencia (obligatorio)" : "Referencia del comprobante (opcional)";
@@ -767,17 +834,47 @@ document.querySelectorAll("form[data-pago-manual]").forEach(form => {
   medio.addEventListener("change", actualizar);
   referencia.addEventListener("input", actualizar);
   form.addEventListener("submit", event => {
+    if (form.dataset.confirmado === "1") {
+      if (form.dataset.enviando === "1") { event.preventDefault(); return; }
+      form.dataset.enviando = "1";
+      return;
+    }
+    event.preventDefault();
     if (medio.value === "TRANSFERENCIA" && !referencia.value.trim()) {
-      event.preventDefault();
       error.textContent = "Indica el número de la transferencia.";
       referencia.focus();
       return;
     }
-    if (enviando) { event.preventDefault(); return; }
-    enviando = true;
+    if (!modalPago || typeof modalPago.showModal !== "function") {
+      form.dataset.confirmado = "1"; form.requestSubmit(); return;
+    }
+    const esTransferencia = medio.value === "TRANSFERENCIA";
+    modalPago.querySelector("[data-modal-jugador]").textContent = form.dataset.jugador;
+    modalPago.querySelector("[data-modal-cuota]").textContent = form.dataset.cuota;
+    modalPago.querySelector("[data-modal-monto]").textContent = form.dataset.monto;
+    modalPago.querySelector("[data-modal-medio]").textContent = medio.options[medio.selectedIndex].text;
+    modalPago.querySelector("[data-modal-ref-etiqueta]").textContent = esTransferencia ? "N° de transferencia" : "Referencia";
+    modalPago.querySelector("[data-modal-referencia]").textContent = referencia.value.trim() || "Sin referencia";
+    formularioPendiente = form;
+    modalPago.showModal();
+    modalPago.querySelector("[data-confirmar-modal-pago]").focus();
   });
-  window.addEventListener("pageshow", () => { enviando = false; });
   actualizar();
+});
+if (modalPago) {
+  modalPago.querySelector("[data-cerrar-modal-pago]").addEventListener("click", () => modalPago.close());
+  modalPago.addEventListener("click", evento => { if (evento.target === modalPago) modalPago.close(); });
+  modalPago.querySelector("[data-confirmar-modal-pago]").addEventListener("click", () => {
+    if (!formularioPendiente) return;
+    const boton = modalPago.querySelector("[data-confirmar-modal-pago]");
+    boton.disabled = true; boton.textContent = "Registrando…";
+    formularioPendiente.dataset.confirmado = "1";
+    formularioPendiente.requestSubmit();
+  });
+}
+window.addEventListener("pageshow", () => {
+  document.querySelectorAll("form[data-pago-manual]").forEach(f => { f.dataset.enviando = ""; f.dataset.confirmado = ""; });
+  if (modalPago) { const b = modalPago.querySelector("[data-confirmar-modal-pago]"); b.disabled = false; b.textContent = "Confirmar pago"; }
 });
 
 const listaPagos = document.getElementById("lista-pagos");
