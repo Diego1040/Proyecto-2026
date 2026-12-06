@@ -561,6 +561,8 @@ POR_PAGINA = 20  # Todos los listados muestran 20 registros por página
 def _paginar(request, registros):
     """Devuelve (página, parámetros de los filtros sin "pagina") para los enlaces."""
     pagina = Paginator(registros, POR_PAGINA).get_page(request.GET.get("pagina"))
+    # Números de página para la navegación (1 … 4 5 6 … 12).
+    pagina.rango = list(pagina.paginator.get_elided_page_range(pagina.number, on_each_side=2, on_ends=1))
     parametros = request.GET.copy()
     parametros.pop("pagina", None)
     return pagina, parametros.urlencode()
@@ -859,6 +861,7 @@ def nueva_nomina(request):
         "cantidad_no_disponibles": sum(1 for c in candidatos if not c["disponible"]),
         "fecha_maxima": hoy + timedelta(days=365),
         "max_jugadores": MAX_JUGADORES_NOMINA,
+        "por_pagina_jugadores": POR_PAGINA,
         "min_jugadores": minimo_jugadores_nomina(),
         "asistencia_minima": asistencia_minima_nomina(),
         "dias_asistencia": DIAS_ASISTENCIA_NOMINA,
