@@ -36,6 +36,13 @@
                 <span class="etiqueta">Monto pagado</span>
                 <span class="monto">${{ pago.monto|floatformat:"0g" }}</span>
             </div>
+
+            {% if pagos_grupo %}
+                <div class="fila">
+                    <span class="etiqueta">Pago conjunto</span>
+                    <strong class="valor">{% with otras=pagos_grupo|length|add:"-1" %}Con {{ otras }} cuota{{ otras|pluralize }} más · total ${{ monto_total|floatformat:"0g" }}{% endwith %}</strong>
+                </div>
+            {% endif %}
         </section>
 
         <section>

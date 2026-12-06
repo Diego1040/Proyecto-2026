@@ -16,7 +16,17 @@
 
         <p>{{ mensaje }}</p>
 
-        {% if pago %}
+        {% if pago and pagos_grupo %}
+            <p>Orden: {{ pago.orden_compra }}</p>
+            <p>Cuotas incluidas en esta operación:</p>
+            <ul>
+                {% for item in pagos_grupo %}
+                    <li>{{ item.cuota.periodo|date:"F Y"|capfirst }} · {{ item.cuota.jugador.nombres }} {{ item.cuota.jugador.apellidos }} · ${{ item.monto|floatformat:"0g" }}</li>
+                {% endfor %}
+            </ul>
+            <p>Monto total: ${{ monto_total|floatformat:"0g" }}</p>
+            <p>Estado registrado: {{ pago.get_estado_display }}</p>
+        {% elif pago %}
             <p>Orden: {{ pago.orden_compra }}</p>
             <p>Monto: ${{ pago.monto|floatformat:"0g" }}</p>
             <p>Estado registrado: {{ pago.get_estado_display }}</p>
