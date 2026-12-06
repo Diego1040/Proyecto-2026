@@ -614,6 +614,14 @@
   .por-pagar__pie .acciones-pago { display:flex; gap:10px; flex-wrap:wrap; }
   .por-pagar__pie form { margin:0; }
   .titulo-historial { margin:0 0 12px; font-size:1.6rem; }
+  /* RF-014: historial por jugador en tabla */
+  .historial-tabla { padding:0 !important; overflow-x:auto; background:#fff !important; }
+  .historial-tabla table { width:100%; min-width:760px; border-collapse:collapse; }
+  .historial-tabla th { text-align:left; font-size:.76rem; text-transform:uppercase; letter-spacing:.06em; color:#5c5a57; padding:10px 14px; border-bottom:1px solid var(--linea); white-space:nowrap; }
+  .historial-tabla td { padding:10px 14px; border-bottom:1px solid #efedea; vertical-align:middle; color:#292929; }
+  .historial-tabla small { display:block; color:#6e6e74; font-size:.82rem; }
+  .historial-tabla .monto-celda { text-align:right; font-weight:600; white-space:nowrap; }
+  .historial-tabla .accion-celda { text-align:right; }
   @media (max-width:640px) {
     .por-pagar table { min-width:0; }
     .por-pagar thead tr { display:flex; align-items:center; gap:10px; padding:10px 14px; }
@@ -830,60 +838,48 @@
             </span>
           </summary>
 
-          <div class="grupo-cuotas__contenido">
-            {% for cuota in grupo.cuotas %}
-              <article class="cuota-individual">
-                <div class="cuota-individual__cabecera">
-                  <strong>Mensualidad · {{ cuota.periodo|date:"F Y" }}</strong>
-                  {% if cuota.estado_visual == "VENCIDA" %}
-                    <span class="pill no">Vencida</span>
+          <div class="grupo-cuotas__contenido historial-tabla">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Período</th>
+                  <th scope="col">Vencimiento</th>
+                  <th scope="col" class="monto-celda">Monto</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Pagado el</th>
+                  <th scope="col">Medio de pago</th>
+                  <th scope="col" class="accion-celda">Comprobante</th>
+                </tr>
+              </thead>
+              <tbody>
+              {% for cuota in grupo.cuotas %}
+                {% with pago=cuota.pagos_confirmados.0 %}
+                <tr>
+                  <td><strong>{{ cuota.periodo|date:"F Y"|capfirst }}</strong></td>
+                  <td>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</td>
+                  <td class="monto-celda">${{ cuota.monto|floatformat:"0g" }}</td>
+                  <td>
+                    {% if cuota.estado_visual == "VENCIDA" %}<span class="pill no">Vencida</span>
+                    {% elif cuota.estado == "PENDIENTE" %}<span class="pill esp">Pendiente</span>
+                    {% elif cuota.estado == "PAGADA" %}<span class="pill ok">Pagada</span>
+                    {% else %}<span class="pill gris">Anulada</span>{% endif %}
+                  </td>
+                  {% if pago %}
+                    <td>{% if pago.fecha_transaccion %}{{ pago.fecha_transaccion|date:"d/m/Y" }}{% else %}{{ pago.creado_en|date:"d/m/Y" }}{% endif %}</td>
+                    <td>{{ pago.get_medio_pago_display }}
+                      <small>{% if pago.detalle_tarjeta %}{{ pago.detalle_tarjeta }}{% elif pago.referencia %}{% if pago.medio_pago == "TRANSFERENCIA" %}N° {% else %}Ref. {% endif %}{{ pago.referencia }}{% elif pago.medio_pago != "WEBPAY" %}Pagado en Tesorería{% endif %}</small>
+                    </td>
+                    <td class="accion-celda"><a class="btn gris chico" href="{% url 'finanzas:comprobante_pago' pago.id %}">Ver comprobante</a></td>
                   {% elif cuota.estado == "PENDIENTE" %}
-                    <span class="pill esp">Pendiente</span>
-                  {% elif cuota.estado == "PAGADA" %}
-                    <span class="pill ok">Pagada</span>
+                    <td colspan="3"><small>{% if cuota.pago_en_curso %}Tiene un pago en curso: revísalo en "Cuotas por pagar", arriba.{% else %}Págala en "Cuotas por pagar", arriba.{% endif %}</small></td>
                   {% else %}
-                    <span class="pill gris">Anulada</span>
+                    <td colspan="3"><small>Sin pago registrado.</small></td>
                   {% endif %}
-                </div>
-                <p class="cuota-individual__datos">
-                  ${{ cuota.monto|floatformat:"0g" }} · Vencimiento {{ cuota.fecha_vencimiento|date:"d/m/Y" }}
-                </p>
-
-                {% if cuota.pagos_confirmados %}
-                  <div class="historial-pagos">
-                    <h3>Detalle del pago</h3>
-                    {% for pago in cuota.pagos_confirmados %}
-                      <div class="pago">
-                        <dl class="datos-perfil">
-                          <dt>Fecha del pago</dt><dd>{% if pago.fecha_transaccion %}{{ pago.fecha_transaccion|date:"d/m/Y H:i" }}{% else %}{{ pago.creado_en|date:"d/m/Y H:i" }}{% endif %}</dd>
-                          <dt>Monto pagado</dt><dd>${{ pago.monto|floatformat:"0g" }}</dd>
-                          <dt>Medio de pago</dt><dd>{{ pago.get_medio_pago_display }}</dd>
-                          {% if pago.referencia %}<dt>Referencia del comprobante</dt><dd>{{ pago.referencia }}</dd>{% endif %}
-                          {% if pago.detalle_tarjeta %}<dt>Tipo de pago</dt><dd>{{ pago.detalle_tarjeta }}</dd>{% endif %}
-                          {% if pago.codigo_autorizacion %}<dt>Código de autorización</dt><dd>{{ pago.codigo_autorizacion }}</dd>{% endif %}
-                        </dl>
-                        <a class="btn gris" href="{% url 'finanzas:comprobante_pago' pago.id %}">Ver comprobante</a>
-                      </div>
-                    {% endfor %}
-                  </div>
-                {% else %}
-                  <p class="sub">No hay pagos confirmados registrados para este período.</p>
-                {% endif %}
-
-                {% if cuota.estado == "PENDIENTE" %}
-                  {% if cuota.pago_en_curso %}
-                    <p>Existe un intento de pago en curso. Puedes continuar con esa misma operación.</p>
-                    <form method="post" action="{% url 'finanzas:reanudar_pago' cuota.id %}">
-                      {% csrf_token %}<button class="btn" type="submit">Reanudar pago</button>
-                    </form>
-                  {% else %}
-                    <form method="post" action="{% url 'finanzas:iniciar_pago' cuota.id %}">
-                      {% csrf_token %}<button class="btn" type="submit">Pagar con Webpay</button>
-                    </form>
-                  {% endif %}
-                {% endif %}
-              </article>
-            {% endfor %}
+                </tr>
+                {% endwith %}
+              {% endfor %}
+              </tbody>
+            </table>
           </div>
         </details>
       </article>

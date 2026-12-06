@@ -18,6 +18,10 @@ class SeleccionJugadorCobranzaForm(forms.Form):
     )
 
 
+# RF-024: solo este medio envía un correo; los demás solo dejan el registro.
+MEDIO_CORREO = "Correo electrónico"
+
+
 class AvisoCobranzaForm(forms.ModelForm):
     clave_registro = forms.UUIDField(initial=uuid4, widget=forms.HiddenInput)
     usuario_destinatario = forms.ModelChoiceField(
