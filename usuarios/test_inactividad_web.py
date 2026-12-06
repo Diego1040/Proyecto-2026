@@ -25,7 +25,7 @@ class InactividadWebTest(TestCase):
 
     def setUp(self):
         self.client.force_login(self.admin)
-        self.alta = dict(accion="registrar", revision="0", motivo="LESION", fecha_inicio="2021-03-01", observaciones="Receso de prueba")
+        self.alta = dict(accion="registrar", revision="0", modalidad="indefinida", motivo="SALUD", fecha_inicio="2021-03-01", observaciones="Receso de prueba")
 
     def test_panel_busqueda_y_ciclo_completo(self):
         self.assertContains(self.client.get(reverse("panel")), self.lista)
@@ -37,11 +37,11 @@ class InactividadWebTest(TestCase):
         self.assertEqual(periodo.registrado_por, self.admin)
         self.jugador.refresh_from_db()
         self.assertEqual(self.jugador.estado, "INACTIVO")
-        cierre = dict(accion="reincorporar", periodo=periodo.pk, fecha_reactivacion="2021-03-04")
+        cierre = dict(accion="reincorporar", periodo=periodo.pk, fecha_reactivacion=timezone.localdate())
         self.assertRedirects(self.client.post(self.url, cierre), self.url)
         periodo.refresh_from_db()
         self.jugador.refresh_from_db()
-        self.assertEqual((periodo.reactivado_por, periodo.fecha_reactivacion), (self.admin, date(2021, 3, 4)))
+        self.assertEqual((periodo.reactivado_por, periodo.fecha_reactivacion), (self.admin, timezone.localdate()))
         self.assertEqual(self.jugador.estado, "ACTIVO")
         self.assertContains(self.client.get(self.url), "Receso de prueba")
         self.assertContains(self.client.post(self.url, cierre, follow=True), "El período cambió")
@@ -94,18 +94,19 @@ class InactividadWebTest(TestCase):
         self.assertEqual(form.initial["fecha_inicio"], timezone.localdate())
         self.assertEqual(form.fields["fecha_inicio"].widget.attrs["min"], "2021-02-01")
         for campo, valor in (("observaciones", "          "), ("observaciones", " 123456789 "),
-                             ("fecha_inicio", "2021-01-31"), ("fecha_inicio", timezone.localdate() + timedelta(days=1))):
+                             ("fecha_inicio", "2021-01-31"), ("fecha_inicio", timezone.localdate() + timedelta(days=31))):
             respuesta = self.client.post(self.url, {**self.alta, campo: valor})
             self.assertIn(campo, respuesta.context["form"].errors)
             self.assertEqual(respuesta.context["form"]["motivo"].value(), self.alta["motivo"])
         self.assertRedirects(self.client.post(self.url, {**self.alta, "observaciones":"  1234567890  "}), self.url)
         periodo = PeriodoInactividad.objects.get()
         self.assertEqual(periodo.observaciones, "1234567890")
-        cierre = {"accion":"reincorporar", "periodo":periodo.pk, "fecha_reactivacion":"2021-03-01"}
+        cierre = {"accion":"reincorporar", "periodo":periodo.pk, "fecha_reactivacion":timezone.localdate()}
         self.assertRedirects(self.client.post(self.url, cierre), self.url)
         r = self.client.post(self.url, {**self.alta, "revision":periodo.pk})
-        self.assertContains(r, "02/03/2021")
-        self.assertEqual(r.context["form"].fields["fecha_inicio"].widget.attrs["min"], "2021-03-02")
+        siguiente = timezone.localdate() + timedelta(days=1)
+        self.assertContains(r, siguiente.strftime("%d/%m/%Y"))
+        self.assertEqual(r.context["form"].fields["fecha_inicio"].widget.attrs["min"], siguiente.isoformat())
 
     def test_excluye_solicitudes_y_conserva_historia_en_solo_consulta(self):
         self.assertEqual(self.client.post(self.url, self.alta).status_code, 302)
@@ -131,7 +132,7 @@ class InactividadWebTest(TestCase):
         self.client.post(self.url, self.alta)
         contexto = self.client.get(self.lista).context
         self.assertEqual((contexto["activos"], contexto["inactivos"], len(contexto["pagina"])), (16, 1, 15))
-        filtrado = self.client.get(self.lista, {"categoria":categoria.pk, "estado":"INACTIVO", "motivo":"LESION"})
+        filtrado = self.client.get(self.lista, {"categoria":categoria.pk, "estado":"INACTIVO", "motivo":"SALUD"})
         self.assertEqual(list(filtrado.context["pagina"]), [self.jugador])
         self.assertEqual(self.client.get(self.lista, {"motivo":"OTRO"}).context["pagina"].paginator.count, 0)
         volver = self.lista + "?q=Equipo&estado=ACTIVO&page=2"
@@ -175,7 +176,7 @@ class InactividadWebTest(TestCase):
         consulta = self.client.get(self.url)
         self.assertContains(consulta, 'method="post" hidden')
         motivos = dict(consulta.context["form"].fields["motivo"].choices)
-        self.assertEqual(set(motivos) - {""}, {"LESION", "ENFERMEDAD", "ESTUDIOS", "VIAJE", "PERSONAL_FAMILIAR", "OTRO"})
+        self.assertEqual(set(motivos) - {""}, {"SALUD", "ESTUDIOS", "VIAJE", "PERSONAL_FAMILIAR", "OTRO"})
         invalido = self.client.post(self.url, {**self.alta, "motivo":"RECESO_PERSONAL"})
         self.assertIn("motivo", invalido.context["form"].errors)
         self.assertNotContains(invalido, 'method="post" hidden')
@@ -184,8 +185,8 @@ class InactividadWebTest(TestCase):
         antiguo.fecha_reactivacion = hoy
         antiguo.save()
         consulta = self.client.get(self.url)
-        self.assertNotContains(consulta, 'id="inactividad"')
-        self.assertContains(consulta, (hoy + timedelta(days=1)).strftime("%d/%m/%Y"))
+        self.assertContains(consulta, 'id="inactividad"')
+        self.assertEqual(consulta.context["form"].initial["fecha_inicio"], hoy + timedelta(days=1))
         self.assertNotContains(self.client.get(self.lista), "Limpiar filtros")
         combinacion = self.client.get(self.lista, {"estado":"ACTIVO","motivo":"VIAJE"})
         self.assertContains(combinacion, "Limpiar filtros")
