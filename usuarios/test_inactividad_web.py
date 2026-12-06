@@ -25,7 +25,7 @@ class InactividadWebTest(TestCase):
 
     def setUp(self):
         self.client.force_login(self.admin)
-        self.alta = dict(accion="registrar", revision="0", motivo="LESION", fecha_inicio="2021-03-01", observaciones="Receso de prueba")
+        self.alta = dict(accion="registrar", revision="0", motivo="LESION", fecha_inicio="2021-03-01", fecha_hasta="2021-03-15", observaciones="Receso de prueba")
 
     def test_panel_busqueda_y_ciclo_completo(self):
         self.assertContains(self.client.get(reverse("panel")), self.lista)
@@ -95,7 +95,11 @@ class InactividadWebTest(TestCase):
         self.assertEqual(form.fields["fecha_inicio"].widget.attrs["min"], "2021-02-01")
         for campo, valor in (("observaciones", "          "), ("observaciones", " 123456789 "),
                              ("fecha_inicio", "2021-01-31"), ("fecha_inicio", timezone.localdate() + timedelta(days=1))):
-            respuesta = self.client.post(self.url, {**self.alta, campo: valor})
+            datos = {**self.alta, campo: valor}
+            if campo == "fecha_inicio":
+                fecha_prueba = date.fromisoformat(valor) if isinstance(valor, str) else valor
+                datos["fecha_hasta"] = (fecha_prueba + timedelta(days=30)).isoformat()
+            respuesta = self.client.post(self.url, datos)
             self.assertIn(campo, respuesta.context["form"].errors)
             self.assertEqual(respuesta.context["form"]["motivo"].value(), self.alta["motivo"])
         self.assertRedirects(self.client.post(self.url, {**self.alta, "observaciones":"  1234567890  "}), self.url)

@@ -117,7 +117,7 @@ class InterfazInstitucionalTest(BaseInstitucionalTest):
 
     def registrar(self):
         return services.registrar_sancion(usuario=self.comite, jugador=self.jugador_aprobado(),
-                                          fecha=timezone.localdate(), motivo="Motivo del expediente")
+                                          fecha=timezone.localdate(), categoria_motivo="CONDUCTA_ANTIDEPORTIVA", motivo="Motivo del expediente")
 
     def test_resolver_y_anular_identifican_expediente_y_permiten_volver_al_detalle(self):
         sancion = self.registrar()
@@ -141,6 +141,7 @@ class InterfazInstitucionalTest(BaseInstitucionalTest):
         respuesta = self.client.get(url)
         self.assertNotIn("resolucion", [f.name for f in respuesta.context["form"].visible_fields()])
         respuesta = self.client.post(url, {"jugador": sancion.jugador_id, "fecha": sancion.fecha,
+                                           "categoria_motivo": sancion.categoria_motivo,
                                            "motivo": "Motivo corregido",
                                            "justificacion": "Corrección del motivo", "revision": sancion.revision})
         self.assertEqual(respuesta.status_code, 302)

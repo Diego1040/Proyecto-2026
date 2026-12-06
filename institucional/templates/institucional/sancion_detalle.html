@@ -6,7 +6,8 @@
   <div class="cab-institucional"><h2>{{ sancion.jugador }}</h2><span class="pill estado-{{ sancion.estado|lower }}">{{ sancion.get_estado_display }}</span></div>
   <dl class="datos-detalle"><dt>Fecha del incidente</dt><dd>{{ sancion.fecha|date:"d/m/Y" }}</dd><dt>Fecha de registro</dt><dd>{{ sancion.creada_en|date:"d/m/Y H:i" }}</dd><dt>Registrado por</dt><dd>{{ sancion.creada_por.get_full_name|default:sancion.creada_por.rut }}</dd><dt>Último cambio</dt><dd>{{ sancion.actualizada_en|date:"d/m/Y H:i" }} · {{ sancion.actualizada_por.get_full_name|default:sancion.actualizada_por.rut }}</dd>
   {% if sancion.resuelta_en %}<dt>Resuelto por</dt><dd>{{ sancion.resuelta_por.get_full_name|default:sancion.resuelta_por.rut }} · {{ sancion.resuelta_en|date:"d/m/Y H:i" }}</dd>{% endif %}</dl>
-  <h3>Motivo</h3><div class="texto-largo">{{ sancion.motivo }}</div>
+  <h3>Categoría del motivo</h3><div class="texto-largo">{% if sancion.categoria_motivo %}{{ sancion.get_categoria_motivo_display }}{% else %}Sin clasificación histórica{% endif %}</div>
+  <h3>Descripción del incidente</h3><div class="texto-largo">{{ sancion.motivo }}</div>
   {% if sancion.resolucion %}<h3>{% if sancion.estado == "REGISTRADA" %}Texto previo de resolución (histórico){% else %}Resolución{% endif %}</h3><div class="texto-largo">{{ sancion.resolucion }}</div>{% endif %}
   {% if sancion.estado == "ANULADA" %}<h3>Decisión de anulación</h3><div class="texto-largo">{{ sancion.decision_anulacion }}</div><p>{{ sancion.anulada_en|date:"d/m/Y H:i" }} · {{ sancion.anulada_por.get_full_name|default:sancion.anulada_por.rut }}</p>{% endif %}
   {% if sancion.estado != 'ANULADA' %}<div class="acciones-form">

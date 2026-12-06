@@ -171,6 +171,16 @@ class VersionActa(models.Model):
 
 
 class Sancion(models.Model):
+    class CategoriaMotivo(models.TextChoices):
+        CONDUCTA_ANTIDEPORTIVA = "CONDUCTA_ANTIDEPORTIVA", "Conducta antideportiva"
+        FALTA_RESPETO = "FALTA_RESPETO", "Falta de respeto o agresión verbal"
+        AGRESION_FISICA = "AGRESION_FISICA", "Agresión física"
+        INCUMPLIMIENTO_NORMAS = "INCUMPLIMIENTO_NORMAS", "Incumplimiento de normas internas"
+        INASISTENCIA_INJUSTIFICADA = "INASISTENCIA_INJUSTIFICADA", "Inasistencia o abandono injustificado"
+        USO_INDEBIDO = "USO_INDEBIDO", "Uso indebido de instalaciones o equipamiento"
+        REITERACION_FALTAS = "REITERACION_FALTAS", "Reiteración de faltas disciplinarias"
+        OTRO = "OTRO", "Otro"
+
     class Estado(models.TextChoices):
         REGISTRADA = "REGISTRADA", "Registrada"
         RESUELTA = "RESUELTA", "Resuelta"
@@ -182,6 +192,7 @@ class Sancion(models.Model):
     anulada_en = models.DateTimeField(null=True, blank=True)
     jugador = models.ForeignKey("usuarios.Jugador", on_delete=models.PROTECT, related_name="+")
     fecha = models.DateField()
+    categoria_motivo = models.CharField("categoría del motivo", max_length=40, choices=CategoriaMotivo.choices, blank=True, default="")
     motivo = models.TextField()
     resolucion = models.TextField("resolución", blank=True)
     estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.REGISTRADA)
@@ -249,7 +260,7 @@ class EventoDisciplinario(models.Model):
 
     @property
     def cambios(self):
-        etiquetas = {"jugador": "Jugador", "fecha": "Fecha", "motivo": "Motivo", "resolucion": "Resolución", "decision_anulacion": "Decisión de anulación", "estado": "Estado"}
+        etiquetas = {"jugador": "Jugador", "fecha": "Fecha", "categoria_motivo": "Categoría del motivo", "motivo": "Descripción del incidente", "resolucion": "Resolución", "decision_anulacion": "Decisión de anulación", "estado": "Estado"}
         def mostrar(campo, valor):
             if campo == "fecha" and isinstance(valor, str):
                 try:
@@ -258,6 +269,8 @@ class EventoDisciplinario(models.Model):
                     return valor
             if campo == "estado":
                 return dict(Sancion.Estado.choices).get(valor, valor)
+            if campo == "categoria_motivo":
+                return dict(Sancion.CategoriaMotivo.choices).get(valor, valor or "Sin clasificación histórica")
             return valor
 
         return [{"campo": etiqueta, "antes": mostrar(campo, self.antes.get(campo, "—")),

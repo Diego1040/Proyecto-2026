@@ -564,14 +564,18 @@ def sancion_nueva(request):
 def sancion_accion(request, pk, accion):
     corregir = accion == "corregir"
     services.exigir(permisos.puede_corregir_sanciones(request.user) if corregir else permisos.puede_resolver_sanciones(request.user))
-    sancion = get_object_or_404(Sancion.objects.select_related("jugador"), pk=pk)
+    try:
+        sancion = services.obtener_sancion_con_reintento(pk=pk)
+    except Sancion.DoesNotExist as error:
+        raise Http404("No existe el expediente disciplinario solicitado.") from error
     if sancion.estado == "ANULADA" or (accion == "resolver" and sancion.estado != "REGISTRADA"):
         messages.info(request, "Esta acción ya no está disponible para el estado actual del expediente.")
         return redirect(reverse("institucional:sancion_detalle", args=[pk], query=request.GET))
     clases = {"corregir": SancionCorreccionForm, "resolver": SancionResolucionForm, "anular": SancionAnulacionForm}
     inicial = {"revision": sancion.revision}
     if corregir:
-        inicial.update(jugador=sancion.jugador, fecha=sancion.fecha, motivo=sancion.motivo, resolucion=sancion.resolucion)
+        inicial.update(jugador=sancion.jugador, fecha=sancion.fecha, categoria_motivo=sancion.categoria_motivo,
+                       motivo=sancion.motivo, resolucion=sancion.resolucion)
     form = clases[accion](request.POST if request.method == "POST" else None, initial=inicial,
                           **({"expediente": sancion} if corregir else {}))
     if request.method == "POST" and form.is_valid():
@@ -586,7 +590,8 @@ def sancion_accion(request, pk, accion):
     titulos = {"corregir": "Corregir expediente", "resolver": "Resolver expediente", "anular": "Anular expediente"}
     botones = {"corregir": "Guardar corrección", "resolver": "Resolver expediente", "anular": "Anular expediente"}
     return render(request, "institucional/sancion_form.html", {
-        "originales": {"fecha": sancion.fecha.isoformat(), "motivo": sancion.motivo, "resolucion": sancion.resolucion},
+        "originales": {"fecha": sancion.fecha.isoformat(), "categoria_motivo": sancion.categoria_motivo,
+                      "motivo": sancion.motivo, "resolucion": sancion.resolucion},
         "accion": accion, "form": form, "titulo": titulos[accion], "texto_boton": botones[accion], "expediente": sancion,
         "volver_url": reverse("institucional:sancion_detalle", args=[pk], query=request.GET),
         "volver_texto": "Cancelar y volver al expediente",

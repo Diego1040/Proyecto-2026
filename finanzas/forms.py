@@ -5,7 +5,7 @@ from django import forms
 from django.conf import settings
 from django.utils import timezone
 
-from usuarios.models import ApoderadoJugador, Jugador, Usuario
+from usuarios.models import Apoderado, ApoderadoJugador, Jugador, Usuario
 from .models import AvisoCobranza, Beca, Cuota, sumar_meses
 
 from django.db.models import Q
@@ -20,14 +20,38 @@ class SeleccionJugadorCobranzaForm(forms.Form):
 
 # RF-024: solo este medio envía un correo; los demás solo dejan el registro.
 MEDIO_CORREO = "Correo electrónico"
+# RF-024: medios que exigen un teléfono registrado del destinatario.
+MEDIOS_TELEFONO = ("Llamada telefónica", "WhatsApp", "Mensaje SMS")
+
+
+def telefono_contacto(usuario=None, apoderado=None):
+    """Teléfono registrado del destinatario (apoderado o jugador adulto)."""
+    if apoderado is not None:
+        return (apoderado.telefono or "").strip()
+    if usuario is None:
+        return ""
+    for perfil in (getattr(usuario, "apoderado", None), getattr(usuario, "jugador", None)):
+        telefono = (getattr(perfil, "telefono", "") or "").strip()
+        if telefono:
+            return telefono
+    return ""
 
 
 class AvisoCobranzaForm(forms.ModelForm):
     clave_registro = forms.UUIDField(initial=uuid4, widget=forms.HiddenInput)
     usuario_destinatario = forms.ModelChoiceField(
         queryset=Usuario.objects.none(),
-        label="Destinatario",
+        label="Destinatario con cuenta",
         empty_label="Selecciona una cuenta",
+        required=False,
+    )
+    # RF-024: un apoderado sin cuenta también puede ser avisado por teléfono,
+    # WhatsApp, SMS o en persona (no por correo ni en Mis cuotas).
+    apoderado_sin_cuenta = forms.ModelChoiceField(
+        queryset=Apoderado.objects.none(),
+        label="Apoderado sin cuenta en Ayllu Basket",
+        empty_label="Ninguno",
+        required=False,
     )
     medio = forms.ChoiceField(
         label="Medio de contacto",
@@ -71,10 +95,82 @@ class AvisoCobranzaForm(forms.ModelForm):
                     is_active=True,
                 ).distinct().order_by("last_name", "first_name", "rut")
 
+        self.jugador = jugador
+        self.contacto = None
         self.fields["usuario_destinatario"].queryset = destinatarios
         self.fields["usuario_destinatario"].label_from_instance = (
-            self.etiqueta_destinatario
+            self.etiqueta_con_contacto
         )
+        sin_cuenta = Apoderado.objects.none()
+        if jugador is not None and jugador.edad is not None and jugador.edad < 18:
+            sin_cuenta = Apoderado.objects.filter(
+                vinculos_jugadores__jugador=jugador,
+                vinculos_jugadores__activo=True,
+                vinculos_jugadores__puede_gestionar=True,
+            ).filter(Q(usuario__isnull=True) | Q(usuario__is_active=False)).distinct().order_by("apellidos", "nombres")
+        self.fields["apoderado_sin_cuenta"].queryset = sin_cuenta
+        if not destinatarios.exists():
+            self.fields["apoderado_sin_cuenta"].empty_label = "Selecciona un apoderado"
+        self.fields["apoderado_sin_cuenta"].label_from_instance = (
+            lambda apoderado: " · ".join(
+                parte for parte in (
+                    f"{apoderado.nombres} {apoderado.apellidos}".strip(),
+                    apoderado.telefono.strip() or "sin teléfono",
+                ) if parte
+            )
+        )
+
+    @property
+    def tiene_destinatarios(self):
+        return (
+            self.fields["usuario_destinatario"].queryset.exists()
+            or self.fields["apoderado_sin_cuenta"].queryset.exists()
+        )
+
+    def clean(self):
+        datos = super().clean()
+        usuario = datos.get("usuario_destinatario")
+        apoderado = datos.get("apoderado_sin_cuenta")
+        medio = datos.get("medio")
+        if not usuario and not apoderado:
+            self.add_error("usuario_destinatario", "Elige a quién se le avisó.")
+            return datos
+        if usuario and apoderado:
+            self.add_error("apoderado_sin_cuenta", "Elige un solo destinatario: con cuenta o sin cuenta.")
+            return datos
+        if apoderado:
+            nombre = f"{apoderado.nombres} {apoderado.apellidos}".strip()
+        else:
+            nombre = self.etiqueta_destinatario(usuario)
+        dato = ""
+        if medio == MEDIO_CORREO:
+            if apoderado:
+                self.add_error(
+                    "medio",
+                    "Para avisar por correo, el destinatario necesita una cuenta activa en "
+                    "Ayllu Basket. Elige otro medio o un destinatario con cuenta.",
+                )
+            else:
+                from .services import obtener_destinatario_email_finanzas
+                dato = obtener_destinatario_email_finanzas(self.jugador, usuario)[1]
+                if not dato:
+                    self.add_error("medio", "Este destinatario no tiene correo registrado. Elige otro medio.")
+        elif medio in MEDIOS_TELEFONO:
+            # Se muestra el número registrado para que Tesorería sepa a cuál
+            # llamar o escribir; si no hay, el aviso igual se registra.
+            dato = telefono_contacto(usuario=usuario, apoderado=apoderado)
+        self.contacto = {"usuario": usuario, "nombre": nombre, "dato": dato}
+        return datos
+
+    def etiqueta_con_contacto(self, usuario):
+        from .services import obtener_destinatario_email_finanzas
+        correo = obtener_destinatario_email_finanzas(self.jugador, usuario)[1] if self.jugador else ""
+        telefono = telefono_contacto(usuario=usuario)
+        return " · ".join([
+            self.etiqueta_destinatario(usuario),
+            telefono or "sin teléfono",
+            correo or "sin correo",
+        ])
 
     @staticmethod
     def etiqueta_destinatario(usuario):

@@ -1027,6 +1027,13 @@ class PeriodoInactividad(models.Model):
 
     fecha_inicio = models.DateField()
 
+    fecha_hasta = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name="fecha hasta prevista",
+        help_text="Fecha estimada de término. No reactiva automáticamente al jugador.",
+    )
+
     fecha_reactivacion = models.DateField(
         null=True,
         blank=True,
@@ -1084,6 +1091,13 @@ class PeriodoInactividad(models.Model):
                 ),
                 name="fecha_reactivacion_valida",
             ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(fecha_hasta__isnull=True)
+                    | models.Q(fecha_hasta__gte=models.F("fecha_inicio"))
+                ),
+                name="fecha_hasta_inactividad_valida",
+            ),
         ]
 
     def clean(self):
@@ -1107,6 +1121,11 @@ class PeriodoInactividad(models.Model):
         if self.fecha_inicio and self.fecha_inicio > hoy:
             errores["fecha_inicio"] = (
                 "La fecha de inicio no puede estar en el futuro."
+            )
+
+        if self.fecha_hasta and self.fecha_inicio and self.fecha_hasta < self.fecha_inicio:
+            errores["fecha_hasta"] = (
+                "La fecha hasta no puede ser anterior a la fecha de inicio."
             )
 
         if (

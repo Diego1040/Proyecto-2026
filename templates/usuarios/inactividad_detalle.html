@@ -24,7 +24,7 @@
   {% csrf_token %}<input type="hidden" name="accion" value="{{ accion }}"><input type="hidden" name="periodo" value="{{ abierto.pk|default:'' }}"><input type="hidden" name="revision" value="{{ revision }}">
   <h2>{% if abierto %}Registrar reincorporación{% else %}Registrar inactividad{% endif %}</h2>
   {% if abierto %}<p class="cat-nota">Al reincorporarse, podrá volver a las listas deportivas si cumple los demás requisitos. Las nuevas mensualidades se reanudan el mes siguiente.</p>
-  {% else %}<p class="cat-nota">El receso conserva la categoría y el historial. Durante este período se suspende la inclusión en nuevas listas deportivas y la generación de mensualidades. Las cuotas ya emitidas se conservan.</p>{% endif %}
+  {% else %}<p class="cat-nota">El receso conserva la categoría y el historial. Durante este período se suspende la inclusión en nuevas listas deportivas y la generación de mensualidades. Las cuotas ya emitidas se conservan. La fecha hasta es estimada: no reactiva automáticamente al jugador ni reanuda el cobro; Administración debe registrar su reincorporación efectiva.</p>{% endif %}
   {{ form.non_field_errors }}
   {% for campo in form %}<div class="cat-campo"><label for="{{ campo.id_for_label }}">{{ campo.label }} <span aria-hidden="true">*</span></label>{{ campo }}
   {% if campo.help_text %}<small id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</small>{% endif %}{{ campo.errors }}

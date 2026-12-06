@@ -21,6 +21,71 @@
 .mensaje-info{background:#eef4f8;color:#28506a}
 .aviso-estado{color:var(--gris);font-size:.92rem;margin-top:16px}
 @media(max-width:560px){.detalle-cuenta{padding-top:34px}.datos-cuenta{grid-template-columns:1fr;gap:3px}.datos-cuenta dd{margin-bottom:12px}}
+
+
+/* Modal propio para confirmar la inactivación de una cuenta. */
+dialog.modal-inactivacion {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: auto !important;
+  width: min(92vw, 560px) !important;
+  max-width: 560px !important;
+  max-height: 90vh !important;
+  overflow: auto;
+  padding: 0 !important;
+  border: 1px solid #dedede !important;
+  border-radius: 14px !important;
+  background: #fff !important;
+  color: #252525 !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .28) !important;
+}
+dialog.modal-inactivacion::backdrop {
+  background: rgba(15, 23, 42, .64);
+  backdrop-filter: blur(3px);
+}
+.modal-inactivacion__contenido { padding: clamp(20px, 4vw, 30px); }
+.modal-inactivacion__campos { display: grid; gap: 13px; margin-top: 18px; }
+.modal-inactivacion__nota { font-size: .9rem; }
+.modal-inactivacion__campo { display: grid; gap: 6px; }
+.modal-inactivacion__campo label { color: #343840; font-size: .9rem; font-weight: 700; }
+.modal-inactivacion__campo input, .modal-inactivacion__campo select {
+  width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid #c8ccd2;
+  border-radius: 6px; background: #fff; color: #252525; font: inherit;
+}
+.modal-inactivacion__campo small { color: #626873; font-size: .8rem; line-height: 1.4; }
+.modal-inactivacion__etiqueta {
+  display: inline-block;
+  margin-bottom: 9px;
+  color: #9b3434;
+  font-size: .76rem;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.modal-inactivacion__contenido h2 {
+  margin: 0 0 10px;
+  color: #222;
+  font-size: clamp(1.45rem, 4vw, 1.8rem);
+  line-height: 1.15;
+}
+.modal-inactivacion__contenido p {
+  margin: 0;
+  color: #50545a;
+  line-height: 1.55;
+}
+.modal-inactivacion__acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
+.modal-inactivacion__acciones button { min-height: 42px; }
+@media (max-width: 480px) {
+  .modal-inactivacion__acciones { flex-direction: column-reverse; }
+  .modal-inactivacion__acciones button { width: 100%; justify-content: center; }
+}
+
 </style>
 {% endblock %}
 
@@ -83,10 +148,10 @@
             {% elif es_ultimo_superusuario %}
               <p class="aviso-estado">Esta es la ultima cuenta superusuario activa y no se puede inactivar.</p>
             {% else %}
-              <form method="post" action="{% url 'cambiar_estado_usuario' cuenta.pk %}" onsubmit="return confirm('¿Confirmas que deseas inactivar esta cuenta? No se eliminaran sus perfiles ni su historial.');">
+              <form method="post" action="{% url 'cambiar_estado_usuario' cuenta.pk %}" id="form-inactivar-cuenta">
                 {% csrf_token %}
                 <input type="hidden" name="accion" value="inactivar">
-                <button class="boton" type="submit">Inactivar cuenta</button>
+                <button class="boton" type="button" data-abrir-modal-inactivacion aria-haspopup="dialog" aria-controls="modal-inactivacion">Inactivar cuenta</button>
               </form>
             {% endif %}
           {% elif puede_reactivar %}
@@ -103,4 +168,93 @@
     </section>
   </div>
 </main>
+
+<dialog class="modal-inactivacion" data-modal-inactivacion
+        aria-labelledby="modal-inactivacion-titulo"
+        aria-describedby="modal-inactivacion-descripcion">
+  <section class="modal-inactivacion__contenido">
+    <header>
+      <span class="modal-inactivacion__etiqueta">Confirmación de acción sensible</span>
+      <h2 id="modal-inactivacion-titulo">Confirmar inactivación</h2>
+      <p id="modal-inactivacion-descripcion">
+        Vas a inactivar la cuenta de
+        <strong>{{ cuenta.get_full_name|default:cuenta.rut }}</strong>.
+        No se eliminarán sus perfiles ni su historial.
+      </p>
+    </header>
+    {% if requiere_periodo_inactividad %}
+      <div class="modal-inactivacion__campos">
+        <p class="modal-inactivacion__nota">Registra el motivo y el período previsto de inactividad. La fecha hasta es estimada; la reincorporación seguirá siendo manual.</p>
+        <div class="modal-inactivacion__campo">
+          <label for="{{ inactividad_form.motivo.id_for_label }}">{{ inactividad_form.motivo.label }}</label>
+          {{ inactividad_form.motivo }}
+          {{ inactividad_form.motivo.errors }}
+        </div>
+        <div class="modal-inactivacion__campo">
+          <label for="{{ inactividad_form.fecha_inicio.id_for_label }}">{{ inactividad_form.fecha_inicio.label }}</label>
+          {{ inactividad_form.fecha_inicio }}
+          {{ inactividad_form.fecha_inicio.errors }}
+        </div>
+        <div class="modal-inactivacion__campo">
+          <label for="{{ inactividad_form.fecha_hasta.id_for_label }}">{{ inactividad_form.fecha_hasta.label }}</label>
+          {{ inactividad_form.fecha_hasta }}
+          {% if inactividad_form.fecha_hasta.help_text %}<small>{{ inactividad_form.fecha_hasta.help_text }}</small>{% endif %}
+          {{ inactividad_form.fecha_hasta.errors }}
+        </div>
+      </div>
+    {% endif %}
+    <div class="modal-inactivacion__acciones">
+      <button class="boton-linea" type="button" data-cancelar-inactivacion autofocus>Cancelar</button>
+      <button class="boton" type="button" data-confirmar-inactivacion>Sí, inactivar cuenta</button>
+    </div>
+  </section>
+</dialog>
+
+<script>
+(() => {
+  const form = document.getElementById("form-inactivar-cuenta");
+  const abrir = document.querySelector("[data-abrir-modal-inactivacion]");
+  const modal = document.querySelector("dialog[data-modal-inactivacion]");
+  if (!form || !abrir || !modal) return;
+
+  const cancelar = modal.querySelector("[data-cancelar-inactivacion]");
+  const confirmar = modal.querySelector("[data-confirmar-inactivacion]");
+  if (!cancelar || !confirmar) return;
+
+  abrir.addEventListener("click", () => {
+    if (typeof modal.showModal === "function") {
+      modal.showModal();
+    } else {
+      modal.setAttribute("open", "");
+    }
+  });
+
+  cancelar.addEventListener("click", () => {
+    if (typeof modal.close === "function") modal.close();
+    else modal.removeAttribute("open");
+  });
+
+  modal.addEventListener("cancel", () => {
+    // El navegador cierra el diálogo de forma nativa.
+  });
+
+  modal.addEventListener("click", (event) => {
+    if (event.target === modal) {
+      if (typeof modal.close === "function") modal.close();
+      else modal.removeAttribute("open");
+    }
+  });
+
+  confirmar.addEventListener("click", () => {
+    // requestSubmit ejecuta la validación HTML5 con el modal visible y
+    // envía los campos asociados al formulario mediante form="form-inactivar-cuenta".
+    if (typeof form.requestSubmit === "function") {
+      form.requestSubmit();
+    } else if (typeof form.reportValidity !== "function" || form.reportValidity()) {
+      form.submit();
+    }
+  });
+})();
+</script>
+
 {% endblock %}

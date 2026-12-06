@@ -48,11 +48,11 @@ class FechasInstitucionalesTest(BaseInstitucionalTest):
     def test_sancion_rechaza_fecha_extrema_sin_crear_eventos(self):
         jugador = self.jugador_aprobado()
         self.client.force_login(self.comite)
-        datos = dict(jugador=jugador.pk, fecha="1000-01-01", motivo="Prueba de fecha extrema")
+        datos = dict(jugador=jugador.pk, fecha="1000-01-01", categoria_motivo="CONDUCTA_ANTIDEPORTIVA", motivo="Prueba de fecha extrema")
         respuesta = self.client.post(reverse("institucional:sancion_nueva"), datos)
         self.assertIn("fecha", respuesta.context["form"].errors)
         self.assertFalse(Sancion.objects.exists())
-        sancion = services.registrar_sancion(usuario=self.comite, jugador=jugador, fecha=timezone.localdate(), motivo="Registro inicial")
+        sancion = services.registrar_sancion(usuario=self.comite, jugador=jugador, fecha=timezone.localdate(), categoria_motivo="CONDUCTA_ANTIDEPORTIVA", motivo="Registro inicial")
         datos.update(justificacion="Corrección", revision=sancion.revision)
         url = reverse("institucional:sancion_corregir", args=[sancion.pk])
         self.assertIn("fecha", self.client.post(url, datos).context["form"].errors)

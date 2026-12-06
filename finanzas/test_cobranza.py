@@ -275,9 +275,9 @@ class SeguimientoCobranzaTests(TestCase):
             self.assertRedirects(self.client.post(self.url, self.datos), self.url)
         self.assertEqual(AvisoCobranza.objects.count(), 1)
         self.client.post(self.url, {**self.datos, "fecha_aviso": timezone.localdate() - timedelta(days=1),
-                                    "medio": "Correo electrónico", "clave_registro": uuid4()})
+                                    "medio": "WhatsApp", "clave_registro": uuid4()})
         historial = self.client.get(self.url).context["historial"]
-        self.assertEqual([a.medio for a in historial], ["Llamada telefónica", "Correo electrónico"])
+        self.assertEqual([a.medio for a in historial], ["Llamada telefónica", "WhatsApp"])
 
     def test_rechaza_fecha_futura_y_datos_incompletos(self):
         respuesta = self.client.post(self.url, {

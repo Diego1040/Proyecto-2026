@@ -461,8 +461,8 @@ def descartar_acta(*, usuario, version_id):
 
 def _foto_sancion(sancion):
     return {"jugador_id": sancion.jugador_id, "jugador": str(sancion.jugador),
-            "fecha": sancion.fecha.isoformat(), "motivo": sancion.motivo,
-            "resolucion": sancion.resolucion, "estado": sancion.estado,
+            "fecha": sancion.fecha.isoformat(), "categoria_motivo": sancion.categoria_motivo,
+            "motivo": sancion.motivo, "resolucion": sancion.resolucion, "estado": sancion.estado,
             "decision_anulacion": sancion.decision_anulacion, "revision": sancion.revision}
 
 
@@ -489,15 +489,28 @@ def _reintentar_bloqueo_sqlite(operacion):
     return ejecutar
 
 
+def _validar_categoria_motivo(categoria_motivo):
+    categoria = str(categoria_motivo or "").strip()
+    if categoria not in dict(Sancion.CategoriaMotivo.choices):
+        raise ValidationError({"categoria_motivo": "Selecciona una categoría válida para el motivo de la sanción."})
+    return categoria
+
+
+@_reintentar_bloqueo_sqlite
+def obtener_sancion_con_reintento(*, pk):
+    """Obtiene una sanción reintentando si SQLite mantiene la tabla bloqueada."""
+    return Sancion.objects.select_related("jugador").get(pk=pk)
+
 def registrar_sancion(**datos):
     sancion, _ = registrar_sancion_con_resultado(**datos)
     return sancion
 
 
 @_reintentar_bloqueo_sqlite
-def registrar_sancion_con_resultado(*, usuario, jugador, fecha, motivo, clave_envio=None, confirmar=False):
+def registrar_sancion_con_resultado(*, usuario, jugador, fecha, categoria_motivo, motivo, clave_envio=None, confirmar=False):
     exigir(puede_registrar_sanciones(usuario))
-    motivo = _validar_texto_sancion(motivo, "El motivo")
+    categoria_motivo = _validar_categoria_motivo(categoria_motivo)
+    motivo = _validar_texto_sancion(motivo, "La descripción del incidente")
     fecha = Sancion._meta.get_field("fecha").clean(fecha, None)
     validar_fecha_registro(fecha, "fecha")
     clave = clave_envio or uuid4()
@@ -507,13 +520,13 @@ def registrar_sancion_con_resultado(*, usuario, jugador, fecha, motivo, clave_en
         try:
             with transaction.atomic():
                 sancion = Sancion.objects.create(clave_envio=clave, jugador=jugador, fecha=fecha,
-                    motivo=motivo, creada_por=usuario, actualizada_por=usuario)
+                    categoria_motivo=categoria_motivo, motivo=motivo, creada_por=usuario, actualizada_por=usuario)
         except IntegrityError:
             anterior = Sancion.objects.filter(clave_envio=clave, creada_por=usuario).first()
             if anterior is None:
                 raise ValidationError("No se pudo registrar este envío. Abre un formulario nuevo.")
             original = anterior.eventos.get(accion="REGISTRADA").despues
-            if (original["jugador_id"], original["fecha"], original["motivo"]) != (jugador.pk, fecha.isoformat(), motivo):
+            if (original["jugador_id"], original["fecha"], original.get("categoria_motivo", ""), original["motivo"]) != (jugador.pk, fecha.isoformat(), categoria_motivo, motivo):
                 raise ValidationError("El envío ya fue utilizado para otros datos. Abre un formulario nuevo.")
             return anterior, False
         elegible = jugadores_elegibles().select_for_update(no_key=True).filter(pk=jugador.pk).first()
@@ -545,7 +558,7 @@ def _guardar_sancion(sancion, usuario, accion, antes, justificacion=""):
     sancion.full_clean()
     if accion == "CORREGIDA":
         validar_fecha_registro(sancion.fecha, "fecha")
-    campos = ("anulada_en", "anulada_por_id", "decision_anulacion", "fecha", "motivo", "resolucion", "estado", "resuelta_por_id", "resuelta_en", "revision", "actualizada_por_id", "actualizada_en")
+    campos = ("anulada_en", "anulada_por_id", "decision_anulacion", "fecha", "categoria_motivo", "motivo", "resolucion", "estado", "resuelta_por_id", "resuelta_en", "revision", "actualizada_por_id", "actualizada_en")
     # La comparación de revisión también evita escrituras obsoletas en SQLite,
     # donde select_for_update no proporciona un bloqueo de fila.
     actualizadas = Sancion.objects.filter(pk=sancion.pk, revision=revision).update(**{campo: getattr(sancion, campo) for campo in campos})
@@ -564,11 +577,12 @@ def _rectificar_texto(anterior, nuevo):
 
 @_reintentar_bloqueo_sqlite
 @transaction.atomic
-def corregir_sancion(*, usuario, sancion_id, revision, fecha, motivo, justificacion, jugador=None, resolucion=None):
+def corregir_sancion(*, usuario, sancion_id, revision, fecha, motivo, justificacion, jugador=None, resolucion=None, categoria_motivo=None):
     exigir(puede_corregir_sanciones(usuario))
     justificacion = _validar_texto_sancion(justificacion, "La justificación")
-    motivo = _validar_texto_sancion(motivo, "El motivo")
+    motivo = _validar_texto_sancion(motivo, "La descripción del incidente")
     sancion = _sancion_actual(sancion_id, revision)
+    categoria_motivo = sancion.categoria_motivo if categoria_motivo is None else _validar_categoria_motivo(categoria_motivo)
     if jugador is not None and jugador.pk != sancion.jugador_id:
         raise ValidationError("El jugador queda fijo después del registro.")
     antes = _foto_sancion(sancion)
@@ -580,7 +594,9 @@ def corregir_sancion(*, usuario, sancion_id, revision, fecha, motivo, justificac
     fecha = Sancion._meta.get_field("fecha").clean(fecha, sancion)
     if fecha != sancion.fecha and sancion.jugador.fecha_ingreso and fecha < sancion.jugador.fecha_ingreso:
         raise ValidationError({"fecha": "El incidente es anterior a la fecha de ingreso registrada."})
-    sancion.fecha, sancion.motivo = fecha, _rectificar_texto(sancion.motivo, motivo)
+    sancion.fecha = fecha
+    sancion.categoria_motivo = categoria_motivo
+    sancion.motivo = _rectificar_texto(sancion.motivo, motivo)
     if antes == _foto_sancion(sancion):
         raise ValidationError("Modifica al menos un dato del expediente antes de guardar la corrección.")
     return _guardar_sancion(sancion, usuario, "CORREGIDA", antes, justificacion)
