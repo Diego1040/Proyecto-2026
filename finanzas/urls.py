@@ -29,6 +29,11 @@ urlpatterns = [
     ),
 
     path(
+        "cuotas/pagar-varias/",
+        views.iniciar_pago_varias,
+        name="iniciar_pago_varias",
+    ),
+    path(
         "cuotas/<int:cuota_id>/pagar/",
         views.iniciar_pago,
         name="iniciar_pago",

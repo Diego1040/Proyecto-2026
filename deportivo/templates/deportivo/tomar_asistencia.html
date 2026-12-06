@@ -102,18 +102,33 @@ fieldset:disabled .opciones input:checked + label{opacity:1}
             {% if fila.corregido_por_otro %}
               <small>Registrado por {{ fila.registro.registrado_por.get_full_name|default:fila.registro.registrado_por.rut }} · {{ fila.registro.modificado_en|date:"d/m/Y H:i" }}</small>
             {% endif %}
-            <div class="opciones" role="radiogroup" aria-label="Asistencia de {{ j.nombres }}">
-              {% for valor, texto in estados %}
-                <input type="radio" id="e{{ j.pk }}{{ valor }}" name="estado_{{ j.pk }}" value="{{ valor }}" {% if fila.estado == valor %}checked{% endif %}>
-                <label for="e{{ j.pk }}{{ valor }}" class="{{ valor }}">{{ texto }}</label>
-              {% endfor %}
-            </div>
-            {% if fila.sugerido_por_licencia %}
-              <p class="pill esp" style="margin:8px 0 0;white-space:normal;display:inline-block;max-width:100%">Justificado por licencia validada. Cámbialo si el jugador vino.</p>
+            {% if fila.registro_historico_protegido %}
+              <div class="opciones" role="radiogroup" aria-label="Asistencia histórica de {{ j.nombres }}" data-restringido="true">
+                <input type="radio" id="e{{ j.pk }}HISTORICO" value="{{ fila.estado }}" checked disabled>
+                <label for="e{{ j.pk }}HISTORICO" class="{{ fila.estado }}">{{ fila.registro.get_estado_display }}</label>
+              </div>
+              <input type="hidden" name="estado_{{ j.pk }}" value="{{ fila.estado }}">
+              <input type="hidden" name="justificacion_{{ j.pk }}" value="{{ fila.justificacion }}">
+              <p class="pill esp" style="margin:8px 0 0;white-space:normal;display:inline-block;max-width:100%">Registro histórico conservado. La restricción validada posteriormente no modificará esta asistencia.</p>
+            {% elif fila.bloqueada_por_restriccion %}
+              <div class="opciones" role="radiogroup" aria-label="Asistencia restringida de {{ j.nombres }}" data-restringido="true">
+                <input type="radio" id="e{{ j.pk }}JUSTIFICADO" value="JUSTIFICADO" checked disabled>
+                <label for="e{{ j.pk }}JUSTIFICADO" class="JUSTIFICADO">Justificado</label>
+              </div>
+              <input type="hidden" name="estado_{{ j.pk }}" value="JUSTIFICADO">
+              <input type="hidden" name="justificacion_{{ j.pk }}" value="{{ fila.justificacion }}">
+              <p class="pill esp" style="margin:8px 0 0;white-space:normal;display:inline-block;max-width:100%">Restricción validada vigente para esta fecha. La asistencia queda fijada como Justificado.</p>
+            {% else %}
+              <div class="opciones" role="radiogroup" aria-label="Asistencia de {{ j.nombres }}" data-restringido="false">
+                {% for valor, texto in estados %}
+                  <input type="radio" id="e{{ j.pk }}{{ valor }}" name="estado_{{ j.pk }}" value="{{ valor }}" {% if fila.estado == valor %}checked{% endif %}>
+                  <label for="e{{ j.pk }}{{ valor }}" class="{{ valor }}">{{ texto }}</label>
+                {% endfor %}
+              </div>
+              <label class="campo justif">Justificación
+                <input type="text" name="justificacion_{{ j.pk }}" value="{{ fila.justificacion }}" maxlength="{{ largo_justificacion }}" placeholder="Ej: certificado médico, viaje familiar">
+              </label>
             {% endif %}
-            <label class="campo justif">Justificación
-              <input type="text" name="justificacion_{{ j.pk }}" value="{{ fila.justificacion }}" maxlength="{{ largo_justificacion }}" placeholder="Ej: certificado médico, viaje familiar">
-            </label>
           </div>
           {% endwith %}
         {% empty %}
@@ -158,7 +173,7 @@ fieldset:disabled .opciones input:checked + label{opacity:1}
   var todos = document.getElementById("todos-presentes");
   if (todos) {
     todos.addEventListener("click", function () {
-      form.querySelectorAll('input[type="radio"][value="PRESENTE"]').forEach(function (r) { r.checked = true; });
+      form.querySelectorAll('.opciones[data-restringido="false"] input[type="radio"][value="PRESENTE"]').forEach(function (r) { r.checked = true; });
       actualizar();
     });
   }
