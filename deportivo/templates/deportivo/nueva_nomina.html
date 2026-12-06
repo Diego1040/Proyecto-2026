@@ -24,7 +24,7 @@
 .guardar{position:sticky;bottom:0;background:var(--blanco);border-top:1px solid var(--linea);padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .seleccion{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
 /* RF-010: buscador, filtros, orden y páginas de la lista de jugadores */
-.herramientas-nomina{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end;background:var(--blanco);border:1px solid var(--linea);border-radius:10px;padding:14px 16px;margin:0 0 12px}
+.herramientas-nomina{display:grid;grid-template-columns:minmax(200px,2fr) minmax(170px,1fr) minmax(190px,1fr) auto;gap:12px;align-items:end;background:var(--blanco);border:1px solid var(--linea);border-radius:10px;padding:14px 16px;margin:0 0 12px}
 .herramientas-nomina .campo{margin:0}
 .buscador{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:1px solid #bcb6b0;border-radius:6px;background:var(--blanco);color:var(--gris)}
 .buscador:focus-within{outline:2px solid var(--naranja);outline-offset:1px}
@@ -42,6 +42,8 @@
 .sin-resultados{padding:18px 16px;color:var(--gris);margin:0}
 #contador.lleno{color:var(--verde);font-weight:700}
 #contador.fuera{color:var(--rojo);font-weight:700}
+.herramientas-nomina select{width:100%;min-width:0;padding-right:28px}
+@media(max-width:960px){.herramientas-nomina{grid-template-columns:1fr 1fr}.herramientas-nomina .campo:first-child{grid-column:1/-1}}
 @media(max-width:700px){.herramientas-nomina{grid-template-columns:1fr 1fr}.herramientas-nomina .campo:first-child{grid-column:1/-1}.resultado-lista{margin-left:0;width:100%}}
 .alerta-salud{display:inline-block;margin:4px 6px 0 0;padding:2px 8px;border-radius:4px;background:var(--rojo-fondo);color:var(--rojo);font-weight:600;font-size:.8rem}
 .jug-bloqueado{opacity:.75;cursor:not-allowed}
