@@ -233,7 +233,7 @@
                 <p><strong>Cuotas pendientes actualmente:</strong> {{ pendientes|length }}</p>
                 <ul>
                   {% for cuota_pendiente in pendientes %}
-                    <li>{{ cuota_pendiente.periodo|date:"F Y" }} · ${{ cuota_pendiente.monto|floatformat:0 }} · vence {{ cuota_pendiente.fecha_vencimiento|date:"d/m/Y" }}</li>
+                    <li>{{ cuota_pendiente.periodo|date:"F Y" }} · ${{ cuota_pendiente.monto|floatformat:"0g" }} · vence {{ cuota_pendiente.fecha_vencimiento|date:"d/m/Y" }}</li>
                   {% endfor %}
                 </ul>
               {% else %}
