@@ -516,11 +516,20 @@ def _leer_evento(request, usuario):
         errores = [e for e in errores if e not in errores_campo.get("lugar_tipo", [])]
         errores.insert(0, error_lugar)
         errores_campo["lugar_tipo"] = [error_lugar]
-    return categoria, datos, request.POST.get("descripcion", "").strip(), errores, errores_campo
+    descripcion = request.POST.get("descripcion", "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    return categoria, datos, descripcion, errores, errores_campo
 
 
 def _contexto_form_evento(usuario, previo=None, evento=None):
     """Valores para el formulario de evento (crear o editar)."""
+    originales = {}
+    if evento is not None:
+        originales = {
+            "tipo": evento.tipo, "categoria_id": str(evento.categoria_id or ""),
+            "titulo": evento.titulo, "fecha": evento.fecha.isoformat(),
+            "hora": evento.hora.isoformat() if evento.hora else "",
+            "descripcion": evento.descripcion, "lugar": evento.lugar,
+        }
     if previo is not None:
         if "lugar_tipo" in previo:
             lugar_actual = previo.get("lugar_otro") if previo.get("lugar_tipo") == LUGAR_OTRO else previo.get("lugar_tipo", "")
@@ -532,17 +541,13 @@ def _contexto_form_evento(usuario, previo=None, evento=None):
             "hora": previo.get("hora", ""), "descripcion": previo.get("descripcion", ""),
             "lugar": lugar_actual or "",
         }
-    elif evento is not None:
-        valores = {
-            "tipo": evento.tipo, "categoria_id": str(evento.categoria_id or ""),
-            "titulo": evento.titulo, "fecha": evento.fecha.isoformat(),
-            "hora": evento.hora.strftime("%H:%M") if evento.hora else "",
-            "descripcion": evento.descripcion, "lugar": evento.lugar,
-        }
     else:
-        valores = {}
+        valores = originales
     return {
         "valores": valores,
+        "originales_evento": originales,
+        "zona_evento": timezone.get_current_timezone_name(),
+        "form_evento_enviado": previo is not None,
         "categorias_publicar": categorias_visibles(usuario),
         "es_admin": es_administracion(usuario),
         "tipos": Evento.Tipo.choices,
@@ -668,10 +673,21 @@ def editar_evento(request, pk):
     errores = []
     errores_campo = {}
     previo = None
+    sin_cambios = False
 
     if request.method == "POST":
         categoria, datos, descripcion, errores, errores_campo = _leer_evento(request, usuario)
         if not errores:
+            descripcion_original = evento.descripcion.replace("\r\n", "\n").replace("\r", "\n").strip()
+            originales = {
+                "tipo": evento.tipo, "titulo": evento.titulo.strip(), "fecha": evento.fecha,
+                "hora": evento.hora, "lugar": " ".join(evento.lugar.split()),
+                "categoria_id": evento.categoria_id, "descripcion": descripcion_original,
+            }
+            sin_cambios = originales == {
+                **datos, "categoria_id": categoria.pk if categoria else None, "descripcion": descripcion,
+            }
+        if not errores and not sin_cambios:
             antes = {"titulo": evento.titulo, "fecha": str(evento.fecha), "hora": str(evento.hora), "lugar": evento.lugar}
             for campo, valor in datos.items():
                 setattr(evento, campo, valor)
@@ -688,10 +704,14 @@ def editar_evento(request, pk):
             messages.success(request, f"Evento \"{evento.titulo}\" actualizado.")
             return redirect("deportivo:calendario")
         previo = request.POST
-        messages.error(request, AVISO_REVISAR_CAMPOS)
+        if errores:
+            messages.error(request, AVISO_REVISAR_CAMPOS)
 
     contexto = _contexto_form_evento(usuario, previo=previo, evento=evento)
-    contexto.update({"evento": evento, "errores": errores, "errores_campo": errores_campo, "nominas_asociadas": evento.nominas.count() if hasattr(evento, "nominas") else 0})
+    contexto.update({
+        "evento": evento, "errores": errores, "errores_campo": errores_campo,
+        "sin_cambios": sin_cambios, "nominas_asociadas": evento.nominas.count(),
+    })
     return render(request, "deportivo/editar_evento.html", contexto)
 
 
@@ -703,7 +723,9 @@ def eliminar_evento(request, pk):
         return redirect("deportivo:calendario")
 
     if request.method != "POST":
-        return render(request, "deportivo/confirmar_eliminar_evento.html", {"evento": evento})
+        return render(request, "deportivo/confirmar_eliminar_evento.html", {
+            "evento": evento, "nominas_asociadas": evento.nominas.count(),
+        })
 
     registrar_auditoria(
         usuario=request.user,

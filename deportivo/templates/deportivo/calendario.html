@@ -1,8 +1,10 @@
 {% extends "base.html" %}
+{% load static %}
  
 {% block titulo %}Calendario deportivo — Ayllu Basket{% endblock %}
  
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/evento-calendario.css' %}">
 <style>
 .eventos{padding:0;margin-top:20px}
 .evento{display:flex;gap:14px;align-items:flex-start;padding:16px;border-top:1px solid var(--linea)}
@@ -18,7 +20,6 @@
 .evento form{margin:0}
 .form-evento select,.form-evento textarea,#filtro{width:100%;background:var(--blanco);border:1px solid var(--linea);border-radius:4px;padding:10px;font:inherit}
 .form-evento textarea{min-height:70px;resize:vertical}
-.form-evento button[disabled]{opacity:.5;cursor:not-allowed}
 .fecha-texto{display:block;font-size:.84rem;color:var(--gris);margin-top:4px}
 .filtros-cal{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
 .filtros-cal input,.filtros-cal select{width:100%;background:var(--blanco);border:1px solid var(--linea);border-radius:4px;padding:10px;font:inherit}
@@ -43,10 +44,13 @@
  
     {% if puede_publicar %}
       <details class="desplegable"{% if errores %} open{% endif %}><summary>Publicar evento</summary>
-      <form method="post" class="tarjeta formulario-ayllu form-evento" novalidate style="padding:20px;margin-top:20px">
+      <form method="post" class="tarjeta formulario-ayllu form-evento" novalidate
+            data-titulo="Publicar evento" data-lugar-otro="{{ lugar_otro }}"
+            data-zona="{{ zona_evento }}" {% if form_evento_enviado %}data-enviado{% endif %}
+            style="padding:20px;margin-top:20px">
         {% csrf_token %}
         {% include "deportivo/_form_evento.html" %}
-        <button class="boton" type="submit">Publicar evento</button>
+        <button class="boton" type="submit" aria-describedby="estado-evento">Publicar evento</button>
       </form>
       </details>
     {% endif %}
@@ -80,9 +84,9 @@
           <input id="filtro-hasta" type="date" name="hasta" min="{{ hoy|date:'Y-m-d' }}" value="{{ filtro_hasta|date:'Y-m-d' }}">
         </div>
       </div>
-      <div style="display:flex;gap:10px;margin-top:12px;align-items:center">
+      <div class="acciones-evento acciones-filtros-calendario">
         <button class="boton chico" type="submit">Filtrar</button>
-        {% if hay_filtros %}<a class="enlace" href="{% url 'deportivo:calendario' %}">Limpiar filtros</a>{% endif %}
+        <a class="boton-linea chico" href="{% url 'deportivo:calendario' %}">Limpiar filtros</a>
       </div>
     </form>
  
@@ -100,7 +104,7 @@
             <h3>{{ entrada.titulo }}</h3>
             <p>{{ actividad.fecha|date:"l d/m/Y" }} · {% if entrada.hora %}{{ entrada.hora|time:"H:i" }} hrs{% else %}Hora por definir{% endif %}</p>
             {% if entrada.es_entrenamiento %}
-              <a class="enlace" href="{% url 'deportivo:editar_planificacion' actividad.pk %}">Ver planificación</a>
+              <a class="boton-linea chico accion-planificacion" href="{% url 'deportivo:editar_planificacion' actividad.pk %}">Ver planificación</a>
             {% else %}
               <p>{{ actividad.lugar }}</p>
               {% if actividad.descripcion %}<p class="desc">{{ actividad.descripcion|linebreaksbr }}</p>{% endif %}
@@ -108,8 +112,8 @@
           </div>
           {% if entrada.puede_eliminar %}
             <div class="acciones-evento">
-              <a class="boton-linea" href="{% url 'deportivo:editar_evento' actividad.pk %}" style="padding:6px 14px">Editar</a>
-              <a class="boton-linea" href="{% url 'deportivo:eliminar_evento' actividad.pk %}" style="padding:6px 14px">Eliminar</a>
+              <a class="boton-linea chico" href="{% url 'deportivo:editar_evento' actividad.pk %}">Editar</a>
+              <a class="boton-linea chico accion-eliminar-evento" href="{% url 'deportivo:eliminar_evento' actividad.pk %}">Eliminar</a>
             </div>
           {% endif %}
         </article>
@@ -125,4 +129,7 @@
 </section>
 {% endblock %}
 
-{% block extra_js %}{% include "deportivo/_confirmar.html" %}{% endblock %}
+{% block extra_js %}{% if puede_publicar %}
+<script defer src="{% static 'js/evento-calendario.js' %}"></script>
+{% include "deportivo/_confirmar.html" %}
+{% endif %}{% endblock %}

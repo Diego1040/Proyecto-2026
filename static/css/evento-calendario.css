@@ -1,0 +1,14 @@
+#estado-evento { margin-block: 12px; }
+.form-evento button:disabled { opacity: .5; cursor: not-allowed; }
+.form-evento .yerro { color: var(--rojo, #a12b24); }
+.form-evento [aria-invalid="true"] { border-color: var(--rojo, #a12b24); }
+.form-evento [hidden] { display: none; }
+.acciones-filtros-calendario { margin-top: 12px; align-items: center; }
+.acciones-evento .boton-linea, .accion-planificacion { padding: 8px 12px; font-size: .92rem; }
+.accion-planificacion { margin-top: 8px; }
+a.boton-linea.accion-eliminar-evento { border-color: var(--rojo, #a12b24); color: var(--rojo, #a12b24); }
+a.boton-linea.accion-eliminar-evento:hover,
+button.accion-eliminar-evento,
+[data-dialogo-confirmar] button.destructiva { background: var(--rojo, #a12b24); color: white; }
+[data-dialogo-confirmar] p { white-space: pre-line; overflow-wrap: anywhere; }
+[data-dialogo-confirmar] { max-height: 85dvh; overflow: auto; }
