@@ -428,22 +428,31 @@ def validar_planificacion(*, categoria, nombre, fecha, hora_inicio, duracion, ob
     elif categoria is not None and not responsables_posibles(categoria).filter(pk=responsable.pk).exists():
         agregar("responsable_id", "El responsable debe ser un entrenador de esa categoría.")
 
-    # Dos entrenamientos de la misma categoría no pueden cruzarse en el horario
-    if not errores and _choca_con_otro_entrenamiento(categoria, fecha, hora_inicio, duracion, excluir_pk):
+    if errores:
+        return errores
+
+    sesiones = Entrenamiento.objects.filter(fecha=fecha, hora_inicio__isnull=False)
+    if excluir_pk is not None:
+        sesiones = sesiones.exclude(pk=excluir_pk)
+
+    if _choca_con_otro_entrenamiento(
+        sesiones.filter(categoria=categoria), fecha, hora_inicio, duracion,
+    ):
         agregar("hora_inicio", "Esa categoría ya tiene un entrenamiento que se cruza con ese horario.")
+    elif _choca_con_otro_entrenamiento(
+        sesiones.filter(responsable=responsable), fecha, hora_inicio, duracion,
+    ):
+        agregar("hora_inicio", "El entrenador ya tiene un entrenamiento que se cruza con ese horario.")
 
     return errores
 
 
-def _choca_con_otro_entrenamiento(categoria, fecha, hora_inicio, duracion, excluir_pk=None):
+def _choca_con_otro_entrenamiento(sesiones, fecha, hora_inicio, duracion):
     inicio = datetime.combine(fecha, hora_inicio)
     fin = inicio + timedelta(minutes=duracion)
-    otros = Entrenamiento.objects.filter(categoria=categoria, fecha=fecha).exclude(hora_inicio=None)
-    if excluir_pk:
-        otros = otros.exclude(pk=excluir_pk)
-    for otro in otros:
-        otro_inicio = datetime.combine(fecha, otro.hora_inicio)
-        otro_fin = otro_inicio + timedelta(minutes=otro.duracion)
+    for hora, minutos in sesiones.values_list("hora_inicio", "duracion"):
+        otro_inicio = datetime.combine(fecha, hora)
+        otro_fin = otro_inicio + timedelta(minutes=minutos)
         if inicio < otro_fin and otro_inicio < fin:
             return True
     return False
