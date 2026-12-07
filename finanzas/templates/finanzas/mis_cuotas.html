@@ -868,7 +868,7 @@
               {% for cuota in grupo.cuotas %}
                 {% with pago=cuota.pagos_confirmados.0 %}
                 <tr>
-                  <td><strong>{{ cuota.periodo|date:"F Y"|capfirst }}</strong>{% if cuota.concepto and cuota.concepto|slice:":11" != "Mensualidad" %}<span class="concepto-cuota">{{ cuota.concepto }}</span>{% endif %}</td>
+                  <td><strong>{{ cuota.periodo|date:"F Y"|capfirst }}</strong>{% if cuota.concepto and cuota.concepto != "Mensualidad" %}<span class="concepto-cuota">{{ cuota.concepto }}</span>{% endif %}</td>
                   <td>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</td>
                   <td class="monto-celda">${{ cuota.monto|floatformat:"0g" }}</td>
                   <td>
