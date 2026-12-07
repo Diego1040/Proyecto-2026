@@ -191,8 +191,8 @@ class FiltrosActasForm(forms.Form):
 
 
 class FiltroFechasDisciplina(forms.Form):
-    desde = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
-    hasta = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    desde = forms.DateField(label="Fecha del incidente desde", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    hasta = forms.DateField(label="Fecha del incidente hasta", required=False, widget=forms.DateInput(attrs={"type": "date"}))
 
     def clean(self):
         datos = super().clean()
@@ -210,7 +210,6 @@ class DatosIncidenteForm(forms.Form):
     )
     motivo = forms.CharField(
         label="Descripción del incidente", min_length=10,
-        help_text="Describe los hechos con al menos 10 caracteres. La descripción es obligatoria también cuando seleccionas «Otro».",
         widget=forms.Textarea(attrs={"rows": 4}),
     )
 
@@ -237,8 +236,10 @@ class SelectorJugadorDisciplina(forms.Select):
     def create_option(self, name, value, *args, **kwargs):
         option = super().create_option(name, value, *args, **kwargs)
         jugador = getattr(value, "instance", None)
-        if jugador and jugador.fecha_ingreso:
-            option["attrs"]["data-ingreso"] = jugador.fecha_ingreso.isoformat()
+        if jugador:
+            option["attrs"]["data-busqueda"] = f"{jugador.nombres} {jugador.apellidos} {jugador.rut}"
+            if jugador.fecha_ingreso:
+                option["attrs"]["data-ingreso"] = jugador.fecha_ingreso.isoformat()
         return option
 
 

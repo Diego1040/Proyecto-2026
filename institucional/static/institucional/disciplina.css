@@ -1,5 +1,5 @@
 @media (min-width: 950px) {
-  .institucional form.filtros-expedientes { grid-template-columns: 1.4fr 1fr 1fr 1fr; }
+  .institucional form.filtros-expedientes { grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr)); }
 }
 .institucional .pill.estado-registrada { color: #754700; background: #ffedba; }
 .institucional .pill.estado-anulada { color: #46484a; background: #e9eaeb; }
@@ -16,3 +16,16 @@
 #resultados-jugador { margin: 0; padding: 0; border: 1px solid var(--linea); max-height: 14rem; overflow: auto; list-style: none; }
 #resultados-jugador li { padding: .6rem; cursor: pointer; }
 #resultados-jugador li[aria-selected=true], #resultados-jugador li:hover { background: #f1e7dd; }
+
+.controles-jugador { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+#form-disciplina .controles-jugador input { flex: 1 1 15rem; width: auto; min-width: 0; }
+#jugador-seleccionado { padding: .6rem .8rem; border-left: 3px solid var(--linea); font-weight: 600; }
+#form-disciplina .error-disciplina, #form-disciplina .errorlist { color: #91291d; }
+#form-disciplina .errorlist { background: #fff0ec; }
+#estado-disciplina { margin-block: 1rem; }
+.expediente-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 1rem; }
+.expediente-datos dt { font-weight: 700; }
+.expediente-datos dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
+.expediente-seccion, .evento-disciplinario + .evento-disciplinario { border-top: 1px solid var(--linea); padding-top: 1rem; margin-top: 1rem; }
+.evento-disciplinario h3 { font-size: 1rem; margin: 0; }
+.evento-meta { color: var(--gris); margin: .3rem 0 .7rem; }
