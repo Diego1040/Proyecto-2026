@@ -1,4 +1,5 @@
 {# Formulario de evento (publicar o editar). Requiere: valores, tipos, categorias_publicar, es_admin, lugares, lugar_otro, hoy, fecha_maxima. #}
+{{ originales_evento|json_script:"originales-evento" }}
 <p class="texto-secundario" style="margin:0 0 12px">Los campos marcados con <b>*</b> son obligatorios.</p>
 <div class="rejilla-form">
   <div class="campo">
@@ -44,7 +45,7 @@
   </div>
   <div class="campo">
     <label for="hora">Hora *</label>
-    <input id="hora" type="time" name="hora" value="{{ valores.hora|default:'' }}" required>
+    <input id="hora" type="time" name="hora" step="any" value="{{ valores.hora|default:'' }}" required>
     {% for error in errores_campo.hora %}<span class="yerro">{{ error }}</span>{% endfor %}
   </div>
 </div>
@@ -52,27 +53,7 @@
   <label for="descripcion">Descripción (opcional)</label>
   <textarea id="descripcion" name="descripcion" placeholder="Citación 30 minutos antes, llevar uniforme oficial.">{{ valores.descripcion|default:'' }}</textarea>
 </div>
-<script>
-(function () {
-  var form = document.getElementById("lugar-tipo").form;
-  var lugar = document.getElementById("lugar-tipo");
-  var otro = document.getElementById("lugar-otro");
-  var fecha = document.getElementById("fecha");
-  var formato = new Intl.DateTimeFormat("es-CL", {weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});
-  function actualizar() {
-    var esOtro = lugar.value === "{{ lugar_otro }}";
-    otro.hidden = !esOtro;
-    otro.required = esOtro;
-    var texto = form.querySelector('[data-fecha-de="fecha"]');
-    if (texto) { texto.textContent = fecha.value ? formato.format(new Date(fecha.value + "T00:00:00Z")) : ""; }
-    // El botón se activa solo cuando están todos los datos obligatorios
-    var boton = form.querySelector('button[type="submit"]');
-    if (boton) { boton.disabled = !form.checkValidity(); }
-  }
-  form.addEventListener("input", actualizar);
-  form.addEventListener("change", actualizar);
-  // El botón está después de este bloque: se revisa cuando la página termina de cargar
-  document.addEventListener("DOMContentLoaded", actualizar);
-  actualizar();
-})();
-</script>
+<p id="estado-evento" role="status" class="{% if errores %}yerro{% else %}texto-secundario{% endif %}">
+  {% if errores %}Revisa los datos marcados antes de continuar.{% elif evento %}Todavía no hay cambios para guardar.{% else %}Completa los campos obligatorios para publicar.{% endif %}
+</p>
+<p id="cambios-evento" role="status" class="aviso warning" hidden>Hay cambios sin guardar.</p>

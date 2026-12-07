@@ -220,7 +220,7 @@ class DisciplinaTest(BaseInstitucionalTest):
         with self.assertRaises(ValidationError):
             services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk,
                                     revision=1, justificacion="x")
-    def test_lista_filtra_por_nombre_rut_estado_y_pagina_de_veinte(self):
+    def test_lista_filtra_por_nombre_rut_estado_y_pagina_de_quince(self):
         for numero in range(21):
             services.registrar_sancion(
                 usuario=self.comite, jugador=self.jugador, fecha=timezone.localdate(),
@@ -232,14 +232,24 @@ class DisciplinaTest(BaseInstitucionalTest):
         primera = self.client.get(url, {"q": "Deportista"})
         self.assertEqual(primera.status_code, 200)
         self.assertEqual(primera.context["pagina"].paginator.count, 21)
-        self.assertEqual(len(primera.context["pagina"].object_list), 20)
+        self.assertEqual(len(primera.context["pagina"].object_list), 15)
         self.assertTrue(primera.context["pagina"].has_next())
         self.assertIn("q=Deportista", primera.context["parametros"])
         self.assertContains(primera, "Registrar expediente")
 
         segunda = self.client.get(url, {"q": "Deportista", "pagina": "2"})
-        self.assertEqual(len(segunda.context["pagina"].object_list), 1)
+        self.assertEqual(len(segunda.context["pagina"].object_list), 6)
         self.assertEqual(segunda.context["pagina"].number, 2)
+        ascendente = self.client.get(url, {"orden": "folio", "categoria": "CONDUCTA_ANTIDEPORTIVA"})
+        descendente = self.client.get(url, {"orden": "-folio"})
+        self.assertEqual(ascendente.context["sanciones"][0].pk, Sancion.objects.earliest("pk").pk)
+        self.assertEqual(descendente.context["sanciones"][0].pk, Sancion.objects.latest("pk").pk)
+        self.assertContains(ascendente, 'aria-sort="ascending"')
+        historico = Sancion.objects.earliest("pk")
+        Sancion.objects.filter(pk=historico.pk).update(categoria_motivo="")
+        sin_clasificar = self.client.get(url, {"categoria": "historica"})
+        self.assertEqual(list(sin_clasificar.context["sanciones"]), [historico])
+
 
         por_rut = self.client.get(url, {"q": self.jugador.rut})
         self.assertEqual(por_rut.context["pagina"].paginator.count, 21)

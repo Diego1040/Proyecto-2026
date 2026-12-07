@@ -2,29 +2,30 @@
 {% block acta %}
 <header class="cab-institucional">
   <div><p class="etiqueta-seccion">Secretaría del club</p><h1>Actas y acuerdos</h1>
-  <p>{% if institucional_accesos.gestionar_actas %}Gestiona los borradores, publicaciones y correcciones del club.{% else %}Consulta los acuerdos vigentes de las reuniones del club.{% endif %}</p></div>
+  <p>{% if institucional_accesos.gestionar_actas %}Gestiona los borradores, publicaciones y correcciones del club.{% else %}Consulta las actas finalizadas y los acuerdos de cada reunión.{% endif %}</p></div>
   {% if institucional_accesos.gestionar_actas %}<a class="boton" href="{% url 'institucional:acta_nueva' %}{% querystring %}">Nueva acta</a>{% endif %}
 </header>
 <form class="tarjeta formulario-institucional filtros-acta" method="get">
+  <input type="hidden" name="orden" value="{{ orden }}">
   {% for campo in filtros %}<div>{% include "institucional/campo_formulario.html" %}</div>{% endfor %}
-  <div class="acciones-filtro"><button class="boton">Filtrar</button><a class="enlace" href="{% url 'institucional:actas' %}">Limpiar filtros</a></div>
+  <div class="acciones-filtro"><button class="boton">Filtrar</button><a class="boton boton-secundario" href="{% url 'institucional:actas' %}">Limpiar filtros</a></div>
 </form>
 <section class="tarjeta tarjeta-tabla">
-  <div class="cab-institucional"><h2>{{ pagina.paginator.count }} acta{{ pagina.paginator.count|pluralize:"s" }}</h2><small>Por fecha de reunión, de más reciente a más antigua</small></div>
+  <div class="cab-institucional"><h2>{{ pagina.paginator.count }} acta{{ pagina.paginator.count|pluralize:"s" }}</h2></div>
   {% if pagina %}
   <div class="tabla-contenedor" tabindex="0" role="region" aria-label="Resultados de actas">
-    <table class="tabla-ayllu"><thead><tr><th scope="col">Acta</th><th scope="col">Fecha de reunión</th><th scope="col">Versión</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead><tbody>
-    {% for v in pagina %}<tr><td><small>{{ v.acta.codigo }}</small><strong>{{ v.titulo }}</strong></td>
+    <table class="tabla-ayllu lista-rf018"><thead><tr>{% for etiqueta, siguiente, direccion in cabeceras %}<th scope="col"{% if direccion %} aria-sort="{{ direccion }}"{% endif %}><a href="{% querystring orden=siguiente page=None %}">{{ etiqueta }} <span aria-hidden="true">{% if direccion == "ascending" %}↑{% elif direccion == "descending" %}↓{% else %}↕{% endif %}</span></a></th>{% endfor %}<th scope="col">Versión</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead><tbody>
+    {% for v in pagina %}<tr><td>{{ v.acta.codigo }}</td><td><strong>{{ v.titulo }}</strong></td>
       <td>{{ v.fecha_reunion|date:"d/m/Y" }}</td><td>V{{ v.numero }}{% if v.numero_borrador and v.estado == 'PUBLICADA' %}<small>V{{ v.numero_borrador }} en borrador</small>{% endif %}</td>
-      <td>{% if v.estado == 'BORRADOR' %}<span class="pill estado-borrador">Borrador</span>{% elif v.numero_borrador %}<span class="pill estado-pendiente">Vigente con corrección pendiente</span><small>V{{ v.numero }} sigue vigente</small>{% else %}<span class="pill estado-vigente">Vigente</span>{% endif %}</td>
-      <td><a class="enlace" href="{% url 'institucional:acta_detalle' v.acta_id %}{% querystring %}">{% if v.estado == 'BORRADOR' %}Ver borrador{% else %}Consultar{% endif %}</a></td></tr>{% endfor %}
+      <td>{% if v.estado == 'BORRADOR' %}<span class="pill estado-borrador">Borrador</span>{% elif v.numero_borrador %}<span class="pill estado-pendiente">Finalizada con corrección pendiente</span>{% else %}<span class="pill estado-vigente">Finalizada</span>{% endif %}</td>
+      <td><a class="boton boton-secundario" href="{% url 'institucional:acta_detalle' v.acta_id %}{% querystring %}">{% if v.estado == 'BORRADOR' %}Ver borrador{% else %}Consultar{% endif %}</a></td></tr>{% endfor %}
     </tbody></table>
   </div>
   {% if pagina.has_other_pages %}<nav class="paginacion-actas" aria-label="Páginas de actas">
     {% if pagina.has_previous %}<a class="enlace" href="{% querystring page=pagina.previous_page_number %}">← Anterior</a>{% endif %}
-    <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+    {% for n in numeros %}{% if n == pagina.number %}<strong aria-current="page">{{ n }}</strong>{% elif n == pagina.paginator.ELLIPSIS %}…{% else %}<a href="{% querystring page=n %}" aria-label="Página {{ n }}">{{ n }}</a>{% endif %}{% endfor %}
     {% if pagina.has_next %}<a class="enlace" href="{% querystring page=pagina.next_page_number %}">Siguiente →</a>{% endif %}
   </nav>{% endif %}
-  {% else %}<p>No se encontraron actas con estos filtros.</p>{% endif %}
+  {% else %}<p>No se encontraron actas con estos filtros. Puedes elegir «Todos los años» para ampliar la consulta.</p>{% endif %}
 </section>
 {% endblock %}

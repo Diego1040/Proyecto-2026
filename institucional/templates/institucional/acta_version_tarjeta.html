@@ -1,16 +1,17 @@
 <article class="tarjeta ficha-acta {% if es_borrador %}ficha-borrador{% if vigente %} ficha-pendiente{% endif %}{% else %}ficha-vigente{% endif %}">
-<header><span class="pill {% if es_borrador %}{% if vigente %}estado-pendiente{% else %}estado-borrador{% endif %}{% else %}estado-vigente{% endif %}">{% if es_borrador %}{% if vigente %}Corrección pendiente{% else %}Borrador inicial{% endif %}{% else %}Vigente{% endif %} · V{{ v.numero }}</span>
+<header><span class="pill {% if es_borrador %}{% if vigente %}estado-pendiente{% else %}estado-borrador{% endif %}{% else %}estado-vigente{% endif %}">{% if es_borrador %}{% if vigente %}Corrección pendiente{% else %}Borrador inicial{% endif %}{% else %}Finalizada{% endif %} · V{{ v.numero }}</span>
 <h2>{{ v.titulo }}</h2></header>
-{% if es_borrador %}<p class="nota-institucional">{% if vigente %}La versión V{{ vigente.numero }} continúa vigente mientras preparas esta corrección.{% else %}Solo Secretaría puede consultar este borrador.{% endif %}</p>{% endif %}
+{% if es_borrador %}<p class="nota-institucional">{% if vigente %}La versión V{{ vigente.numero }} sigue disponible mientras preparas esta corrección.{% else %}Solo Secretaría puede consultar este borrador.{% endif %}</p>{% endif %}
 {% include "institucional/acta_contenido.html" %}
 {% if es_borrador %}
+{% if bloqueo %}<p class="advertencia-acta" id="motivo-bloqueo">{{ bloqueo }}</p>{% endif %}
 <div class="acciones-borrador">
-{% if institucional_accesos.publicar_actas %}<form method="post" action="{% url 'institucional:acta_publicar' borrador.pk %}{% querystring %}" data-titulo="Publicar acta" data-confirmar="Los miembros autorizados podrán consultar esta versión y descargar su PDF. Los cambios posteriores requerirán una nueva versión.">
-{% csrf_token %}<button class="boton" {% if bloqueo %}disabled aria-describedby="motivo-bloqueo"{% endif %}>{% if vigente %}Publicar corrección{% else %}Publicar acta{% endif %}</button></form>
+{% if institucional_accesos.publicar_actas %}<form method="post" action="{% url 'institucional:acta_publicar' borrador.pk %}{% querystring %}" data-titulo="{% if vigente %}Finalizar y publicar corrección{% else %}Finalizar y publicar acta{% endif %}" data-confirmar="Los miembros autorizados podrán consultar esta versión y descargar su PDF. Los cambios posteriores requerirán una nueva versión.">
+{% csrf_token %}<button class="boton" {% if bloqueo %}disabled aria-describedby="motivo-bloqueo"{% endif %}>{% if vigente %}Finalizar y publicar corrección{% else %}Finalizar y publicar acta{% endif %}</button></form>
 {% endif %}
 <a class="boton boton-secundario" href="{% url 'institucional:acta_editar' borrador.pk %}{% querystring %}">Editar borrador</a>
-<form method="post" action="{% url 'institucional:acta_descartar' borrador.pk %}{% querystring %}" data-titulo="Descartar borrador" data-destructiva data-confirmar="{% if vigente %}Se eliminará el borrador de corrección. La publicación vigente y su documento se conservarán.{% else %}Se eliminará este borrador. Su número quedará reservado.{% endif %}">
+<form method="post" action="{% url 'institucional:acta_descartar' borrador.pk %}{% querystring %}" data-titulo="Descartar borrador" data-destructiva data-confirmar="{% if vigente %}Se eliminará el borrador de corrección. La versión finalizada y su documento se conservarán.{% else %}Se eliminará este borrador. Su número quedará reservado.{% endif %}">
 {% csrf_token %}<button class="boton boton-secundario destructiva" name="confirmar" value="si">Descartar borrador</button></form>
-</div>{% if bloqueo %}<p class="advertencia-acta" id="motivo-bloqueo">{{ bloqueo }}</p>{% endif %}
+</div>
 
 {% endif %}</article>

@@ -49,6 +49,8 @@ class CalendarioObservacionesTest(TestCase):
         confirmar = self.client.get(url)
         self.assertContains(confirmar, "¿Eliminar este evento?")
         self.assertContains(confirmar, "Partido a confirmar")
+        self.assertContains(confirmar, 'data-titulo="Eliminar evento" data-destructiva')
+        self.assertContains(confirmar, "data-dialogo-confirmar")
         self.assertTrue(Evento.objects.filter(pk=evento.pk).exists())
         self.client.post(url)
         self.assertFalse(Evento.objects.filter(pk=evento.pk).exists())
@@ -82,6 +84,7 @@ class CalendarioObservacionesTest(TestCase):
         self.client.force_login(self.secretaria)
         respuesta = self.client.get(self.url, {"tipo": "VIAJE"})
         self.assertEqual([e["titulo"] for e in respuesta.context["entradas"]], ["Viaje a Iquique"])
+        self.assertContains(respuesta, f'href="{self.url}">Limpiar filtros</a>')
         respuesta = self.client.get(self.url, {"desde": (hoy + timedelta(days=5)).isoformat(),
                                                "hasta": (hoy + timedelta(days=6)).isoformat()})
         self.assertEqual([e["titulo"] for e in respuesta.context["entradas"]], ["Partido 04", "Partido 05"])
@@ -101,6 +104,8 @@ class CalendarioObservacionesTest(TestCase):
         url = reverse("deportivo:editar_evento", args=[evento.pk])
         formulario = self.client.get(url)
         self.assertContains(formulario, 'value="Ayllu vs Arica"')
+        self.assertContains(formulario, 'data-titulo="Guardar cambios del evento"')
+        self.assertContains(formulario, "data-dialogo-confirmar")
         self.client.post(url, self.datos(titulo="Ayllu vs Arica (cambio de hora)", hora="12:30",
                                          lugar_tipo=LUGAR_OTRO, lugar_otro="Cancha Tucapel"))
         evento.refresh_from_db()
@@ -113,12 +118,36 @@ class CalendarioObservacionesTest(TestCase):
         self.assertEqual(evento.titulo, "Ayllu vs Arica (cambio de hora)")
         self.assertContains(respuesta, "El título es obligatorio")
 
+    def test_edicion_sin_cambios_rechaza_post_sin_crear_auditoria(self):
+        self.client.force_login(self.entrenador)
+        descripcion = "Primera indicación.\nSegunda indicación."
+        self.client.post(self.url, self.datos(descripcion=descripcion))
+        evento = Evento.objects.get()
+        Nomina.objects.create(evento=evento, categoria=self.u15, titulo=evento.titulo,
+                              fecha=evento.fecha, creado_por=self.entrenador)
+        url = reverse("deportivo:editar_evento", args=[evento.pk])
+        mismos_datos = self.datos(titulo=f"  {evento.titulo}  ", descripcion=descripcion.replace("\n", "\r\n"))
+        with mock.patch.object(Evento, "save", autospec=True) as guardar:
+            respuesta = self.client.post(url, mismos_datos)
+        guardar.assert_not_called()
+        self.assertContains(respuesta, "Todavía no hay cambios para guardar.")
+        self.assertContains(respuesta, "Este evento tiene 1 nómina asociada.")
+        self.assertFalse(Auditoria.objects.filter(accion="EVENTO_EDITADO", entidad_id=evento.pk).exists())
+
+        self.assertRedirects(self.client.post(url, {**mismos_datos, "descripcion": "Descripción nueva."}), self.url)
+        evento.refresh_from_db()
+        self.assertEqual(evento.descripcion, "Descripción nueva.")
+        self.assertEqual(evento.nominas.count(), 1)
+        self.assertEqual(Auditoria.objects.filter(accion="EVENTO_EDITADO", entidad_id=evento.pk).count(), 1)
+
     # H11-06 y lugar estandarizado
     def test_formulario_marca_obligatorios_y_lugar_estandarizado(self):
         self.client.force_login(self.entrenador)
         respuesta = self.client.get(self.url)
         self.assertContains(respuesta, "Título *")
-        self.assertContains(respuesta, "boton.disabled = !form.checkValidity()")
+        self.assertContains(respuesta, "Completa los campos obligatorios para publicar.")
+        self.assertContains(respuesta, 'data-titulo="Publicar evento"')
+        self.assertContains(respuesta, "data-dialogo-confirmar")
         self.assertContains(respuesta, f'<option value="{LUGARES_PARTIDO[0]}"')
         self.client.post(self.url, self.datos(lugar_tipo=LUGAR_OTRO, lugar_otro=""))
         self.assertFalse(Evento.objects.exists())

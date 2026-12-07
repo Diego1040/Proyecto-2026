@@ -359,7 +359,7 @@ def nueva_version_acta(*, usuario, acta_id, datos, archivo=None, conservar_pdf=F
         if not anterior:
             raise ValidationError("La corrección requiere una versión publicada.")
         if origen_id is not None and str(anterior.pk) != str(origen_id):
-            raise ValidationError("Se publicó otra versión mientras preparabas la corrección. Vuelve al acta y revisa la vigente.")
+            raise ValidationError("Se publicó otra versión mientras preparabas la corrección. Vuelve al acta y revisa la última versión finalizada.")
         version = VersionActa(acta_id=acta_id, numero=anterior.numero + 1, creada_por=usuario, **_contenido_acta(datos))
         if len(version.motivo_cambio.strip()) < 10:
             raise ValidationError({"motivo_cambio": "Justifica la corrección con al menos 10 caracteres."})
@@ -381,7 +381,7 @@ def _conservar_pdf(version, anterior, archivo):
 def _bloquear_borrador(version_id):
     borradores = VersionActa.objects.filter(pk=version_id, estado=VersionActa.Estado.BORRADOR)
     if not borradores.update(numero=F("numero")):
-        raise ValidationError("Este borrador ya no está disponible. Consulta la versión vigente.")
+        raise ValidationError("Este borrador ya no está disponible. Consulta la versión finalizada.")
     return borradores.get()
 
 

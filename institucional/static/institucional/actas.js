@@ -90,7 +90,8 @@
     const real = !["corregir", "actualizar"].includes(modo) || contenido || archivo;
     confirmar.disabled = enviando || !valido || !pendiente || !real || (modo === "editar" && !(contenido || cambio("motivo_cambio") || archivo || quitar || (conservar && !compartido)));
     const estado = form.querySelector(".estado-form");
-    estado.classList.toggle("advertencia-acta", !normativa && confirmar.disabled && (!valido || !real));
+    estado.classList.toggle("advertencia-acta", !normativa && pendiente && valido && real);
+    estado.classList.toggle("error-acta", !normativa && pendiente && !valido);
     estado.textContent = opciones > 1 ? "Elige una sola acción para el PDF."
       : reconfirmar ? "Confirma el uso del PDF vigente para la nueva visibilidad o selecciona otro archivo."
       : !valido ? "Completa los campos obligatorios y revisa sus valores."
