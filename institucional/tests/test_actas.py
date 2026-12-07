@@ -300,7 +300,15 @@ class ActasTest(BaseInstitucionalTest):
         self.client.force_login(self.secretaria)
         v = self.crear()
         url = reverse("institucional:acta_pdf", args=[v.pk])
+        detalle = reverse("institucional:acta_detalle", args=[v.acta_id])
+        bloqueo = 'disabled aria-describedby="motivo-bloqueo"'
+        html = self.client.get(detalle).content.decode()
+        self.assertLess(html.index('id="motivo-bloqueo"'), html.index('class="acciones-borrador"'))
+        self.assertIn(bloqueo, html)
         self.client.post(url, {"archivo": pdf("vigente.pdf")})
+        respuesta = self.client.get(detalle)
+        self.assertNotContains(respuesta, 'id="motivo-bloqueo"')
+        self.assertNotContains(respuesta, bloqueo)
         services.publicar_acta(usuario=self.secretaria, version_id=v.pk)
         v.refresh_from_db()
         self.assertEqual(self.client.post(url, {"accion": "quitar"}).status_code, 404)
@@ -309,6 +317,7 @@ class ActasTest(BaseInstitucionalTest):
         with self.captureOnCommitCallbacks(execute=True):
             self.client.post(reverse("institucional:acta_pdf", args=[b.pk]), {"accion": "quitar"})
         b.refresh_from_db()
+        self.assertContains(self.client.get(detalle), bloqueo)
         self.assertFalse(b.archivo)
         self.assertTrue(v.archivo.storage.exists(v.archivo.name))
         self.client.post(reverse("institucional:acta_descartar", args=[b.pk]), {"confirmar": "si"})
@@ -339,14 +348,27 @@ class ActasTest(BaseInstitucionalTest):
         services.nueva_version_acta(usuario=self.secretaria, acta_id=v.acta_id,
                                     datos=self.datos(titulo="Borrador reservado", motivo_cambio="Ajustar el título"))
         url = reverse("institucional:actas")
-        self.assertEqual(self.client.get(url).context["pagina"].paginator.count, 10)
+        self.assertEqual(self.client.get(url).context["pagina"].paginator.count, 1)
+        self.assertEqual(self.client.get(url, {"anio": ""}).context["pagina"].paginator.count, 10)
         for estado in ("vigente", "pendiente"):
             pagina = self.client.get(url, {"estado": estado, "q": v.acta.codigo}).context["pagina"]
             self.assertEqual([fila.pk for fila in pagina], [v.pk])
-        params = {"q": "Jornada", "estado": "borrador", "desde": "2020-01-02", "hasta": "2020-01-02", "page": "2"}
+        params = {"anio": "2020", "orden": "-codigo", "q": "Jornada", "estado": "borrador", "desde": "2020-01-02", "hasta": "2020-01-02", "page": "2"}
         respuesta = self.client.get(url, params)
         pagina = respuesta.context["pagina"]
         self.assertEqual((pagina.paginator.count, len(pagina), pagina.number), (9, 1, 2))
         detalle = self.client.get(reverse("institucional:acta_detalle", args=[pagina[0].acta_id]), params)
-        self.assertContains(detalle, "q=Jornada&amp;estado=borrador&amp;desde=2020-01-02&amp;hasta=2020-01-02&amp;page=2")
+        self.assertContains(detalle, "anio=2020&amp;orden=-codigo&amp;q=Jornada&amp;estado=borrador&amp;desde=2020-01-02&amp;hasta=2020-01-02&amp;page=2")
         self.assertIn("hasta", self.client.get(url, {"desde":"2020-02-01", "hasta":"2020-01-01"}).context["filtros"].errors)
+
+    def test_orden_numerico_y_titulo_en_ambas_direcciones(self):
+        self.client.force_login(self.secretaria)
+        primero = self.crear()
+        segundo = services.crear_acta(usuario=self.secretaria, datos=self.datos(titulo="Acuerdos"))
+        Acta.objects.filter(pk=primero.acta_id).update(codigo="ACT-999")
+        Acta.objects.filter(pk=segundo.acta_id).update(codigo="ACT-1000")
+        for orden, esperado in (("codigo", primero), ("-codigo", segundo),
+                                ("titulo", segundo), ("-titulo", primero)):
+            with self.subTest(orden=orden):
+                respuesta = self.client.get(reverse("institucional:actas"), {"orden": orden})
+                self.assertEqual(respuesta.context["pagina"][0].pk, esperado.pk)
