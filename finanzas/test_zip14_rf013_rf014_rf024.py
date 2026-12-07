@@ -86,6 +86,17 @@ class EstadoCuentaTests(BaseInterfazFinanzas):
         respuesta = self.client.get(reverse("finanzas:comprobante_pago", args=[pago.pk]))
         self.assertContains(respuesta, "Matrícula 2026")
 
+    def test_muestra_concepto_completo_en_el_historial_de_cuotas(self):
+        pago = self.pago(3)
+        concepto = "Mensualidad de Torneo"
+        pago.cuota.concepto = concepto
+        pago.cuota.save(update_fields=["concepto"])
+
+        respuesta = self.client.get(
+            reverse("finanzas:mis_cuotas"),
+            {"estado": "PAGADA"},
+        )
+        self.assertContains(respuesta, concepto)
 
 class AvisosApoderadoSinCuentaTests(BaseInterfazFinanzas):
     def setUp(self):
