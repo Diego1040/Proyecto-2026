@@ -34,11 +34,14 @@ class JustificacionVersionMixin:
 
 
 class OpcionesPDFMixin:
+    version_pdf = "vigente"
+    error_reutilizacion = "La reutilización del PDF vigente requiere confirmación expresa."
+
     def configurar_pdf(self, actual, permite_conservar):
         base = "actual" if actual else "sin_pdf"
         opciones = [(base, "Conservar PDF actual del borrador" if actual else "Continuar sin PDF")]
         if permite_conservar:
-            opciones.append(("reutilizar", "Reutilizar PDF de la versión vigente"))
+            opciones.append(("reutilizar", f"Reutilizar PDF de la versión {self.version_pdf}"))
         opciones.append(("adjuntar", "Reemplazar PDF" if actual else "Adjuntar PDF"))
         if actual:
             opciones.append(("quitar", "Quitar PDF del borrador"))
@@ -57,7 +60,7 @@ class OpcionesPDFMixin:
         if (accion == "adjuntar") != bool(datos.get("archivo")) and "archivo" not in self.errors:
             self.add_error("archivo", "Selecciona un PDF y la opción de adjuntarlo o reemplazarlo.")
         if (accion == "reutilizar") != bool(datos.get("conservar_pdf")):
-            self.add_error("accion_pdf", "La reutilización del PDF vigente requiere confirmación expresa.")
+            self.add_error("accion_pdf", self.error_reutilizacion)
         datos["quitar_pdf"] = accion == "quitar"
         return datos
 
@@ -134,12 +137,14 @@ class MiembroForm(forms.Form):
 
 
 class VersionActaForm(OpcionesPDFMixin, JustificacionVersionMixin, forms.Form):
+    version_pdf = "finalizada"
+    error_reutilizacion = "Confirma que el PDF de la versión finalizada sirve para esta corrección."
     fecha_reunion = forms.DateField(label="Fecha de reunión", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     titulo = forms.CharField(label="Título de la reunión", max_length=200)
     acuerdos = forms.CharField(min_length=10, label="Acuerdos de la reunión", widget=forms.Textarea(attrs={"rows": 5}))
     archivo = forms.FileField(label="Documento PDF del acta", required=False, widget=forms.FileInput(attrs={"accept": ".pdf,application/pdf"}),
                               help_text="Opcional para guardar un borrador. Obligatorio para publicar. Hasta 5 MiB y 200 páginas.")
-    conservar_pdf = forms.BooleanField(label="Confirmo que el PDF vigente sigue siendo válido para esta corrección", required=False)
+    conservar_pdf = forms.BooleanField(label="Confirmo que el PDF de la versión finalizada sigue siendo válido para esta corrección", required=False)
     accion_pdf = forms.ChoiceField(label="Documento PDF", widget=forms.RadioSelect)
     motivo_cambio = forms.CharField(label="Justificación de la corrección", min_length=10, required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
@@ -170,9 +175,10 @@ class VersionActaForm(OpcionesPDFMixin, JustificacionVersionMixin, forms.Form):
 
 
 class FiltrosActasForm(forms.Form):
+    anio = forms.ChoiceField(label="Año de reunión", required=False)
     q = forms.CharField(label="Buscar acta", required=False, max_length=200,
                         widget=forms.TextInput(attrs={"placeholder": "Número o título"}))
-    estado = forms.ChoiceField(required=False, choices=[("", "Todos"), ("vigente", "Vigente"),
+    estado = forms.ChoiceField(required=False, choices=[("", "Todos"), ("vigente", "Finalizada"),
         ("borrador", "Borrador"), ("pendiente", "Corrección pendiente")])
     desde = forms.DateField(label="Reunión desde", required=False, widget=forms.DateInput(attrs={"type": "date"}))
     hasta = forms.DateField(label="Reunión hasta", required=False, widget=forms.DateInput(attrs={"type": "date"}))
@@ -185,8 +191,8 @@ class FiltrosActasForm(forms.Form):
 
 
 class FiltroFechasDisciplina(forms.Form):
-    desde = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
-    hasta = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    desde = forms.DateField(label="Fecha del incidente desde", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    hasta = forms.DateField(label="Fecha del incidente hasta", required=False, widget=forms.DateInput(attrs={"type": "date"}))
 
     def clean(self):
         datos = super().clean()
@@ -204,7 +210,6 @@ class DatosIncidenteForm(forms.Form):
     )
     motivo = forms.CharField(
         label="Descripción del incidente", min_length=10,
-        help_text="Describe los hechos con al menos 10 caracteres. La descripción es obligatoria también cuando seleccionas «Otro».",
         widget=forms.Textarea(attrs={"rows": 4}),
     )
 
@@ -231,8 +236,10 @@ class SelectorJugadorDisciplina(forms.Select):
     def create_option(self, name, value, *args, **kwargs):
         option = super().create_option(name, value, *args, **kwargs)
         jugador = getattr(value, "instance", None)
-        if jugador and jugador.fecha_ingreso:
-            option["attrs"]["data-ingreso"] = jugador.fecha_ingreso.isoformat()
+        if jugador:
+            option["attrs"]["data-busqueda"] = f"{jugador.nombres} {jugador.apellidos} {jugador.rut}"
+            if jugador.fecha_ingreso:
+                option["attrs"]["data-ingreso"] = jugador.fecha_ingreso.isoformat()
         return option
 
 

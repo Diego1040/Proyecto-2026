@@ -1,27 +1,33 @@
 {% extends "institucional/disciplina_base.html" %}
 {% load static %}
 {% block institucional %}
+<div class="rf-documental" data-area-confirmar>
 <p class="etiqueta-seccion">Comité de Disciplina · Confidencial</p><h1>{{ titulo }}</h1>
 {% if expediente %}<section class="contexto-formulario"><h2>{{ expediente.folio }}</h2>
 <dl class="datos-detalle"><dt>Jugador</dt><dd>{{ expediente.jugador }}</dd>
 <dt>Fecha del incidente</dt><dd>{{ expediente.fecha|date:"d/m/Y" }}</dd>
 <dt>Estado actual</dt><dd>{{ expediente.get_estado_display }}</dd></dl>
 {% if accion == "corregir" %}<p>Si registraste a otra persona, anula este expediente con justificación y abre uno nuevo.</p>{% endif %}</section>{% endif %}
-<form method="post" class="tarjeta formulario-institucional" id="form-disciplina" data-accion="{{ accion }}" data-hoy="{% now 'Y-m-d' %}" data-ingreso="{{ expediente.jugador.fecha_ingreso|date:'Y-m-d' }}">
+<form method="post" class="tarjeta formulario-institucional" id="form-disciplina" data-accion="{{ accion }}" data-hoy="{% now 'Y-m-d' %}" data-ingreso="{{ expediente.jugador.fecha_ingreso|date:'Y-m-d' }}" data-titulo="{{ titulo }}"
+      data-mensaje="{% if accion == 'registrar' %}El incidente se guardará como expediente registrado y se incorporará a la bitácora privada.{% elif accion == 'corregir' %}Se guardarán los datos corregidos y la justificación en la bitácora. El estado del expediente se conserva.{% elif accion == 'resolver' %}La resolución y su responsable quedarán registrados en la bitácora del expediente.{% else %}El expediente quedará disponible solo para consulta. Su bitácora y cualquier resolución anterior se conservarán.{% endif %}"
+      {% if accion == "anular" %}data-destructiva{% endif %}>
   {% csrf_token %}{{ form.non_field_errors }}
   {% for campo in form.hidden_fields %}{{ campo }}{{ campo.errors }}{% endfor %}
-  {% if accion == "anular" %}<p>La anulación deja el expediente en solo consulta y conserva la resolución y la bitácora.</p>
-  {% elif accion == "resolver" %}<p>La decisión quedará registrada a tu nombre. Una rectificación posterior exigirá justificación.</p>{% endif %}
   <p>Los campos con asterisco (*) son obligatorios.</p>
   {% for campo in form.visible_fields %}
     {% if campo.name == 'jugador' %}
     <div class="campo-institucional" id="buscador-jugador" hidden><label for="buscar-jugador">Buscar jugador por nombre, apellido o RUT</label>
-    <input type="search" id="buscar-jugador" role="combobox" aria-expanded="false" aria-controls="resultados-jugador" aria-autocomplete="list" autocomplete="off" placeholder="Nombre, apellido o RUT">
-    <button type="button" id="limpiar-jugador">Limpiar selección</button><ul id="resultados-jugador" role="listbox" aria-label="Jugadores elegibles" hidden></ul><small role="status" id="resultado-busqueda"></small></div>{% endif %}
-    {% if campo.name != 'confirmar' or form.mostrar_aviso %}<div class="campo-institucional{% if campo.name == 'confirmar' %} aviso-coincidencia{% endif %}">{% include "institucional/campo_formulario.html" %}{% if campo.name == "fecha" %}<small id="fecha-disciplina-ayuda" role="status"></small>{% endif %}</div>{% endif %}
+    <div class="controles-jugador"><input type="search" id="buscar-jugador" role="combobox" aria-expanded="false" aria-controls="resultados-jugador" aria-autocomplete="list" autocomplete="off" placeholder="Nombre, apellido o RUT">
+    <button class="boton boton-secundario" type="button" id="limpiar-jugador">Limpiar selección</button></div>
+    <p id="jugador-seleccionado" hidden></p><ul id="resultados-jugador" role="listbox" aria-label="Jugadores elegibles" hidden></ul><small role="status" id="resultado-busqueda"></small></div>{% endif %}
+    {% if campo.name != 'confirmar' or form.mostrar_aviso %}<div class="campo-institucional{% if campo.name == 'confirmar' %} aviso-coincidencia{% endif %}">{% include "institucional/campo_formulario.html" %}</div>{% endif %}
   {% endfor %}
-  <div class="acciones-form"><button class="boton{% if accion == 'anular' %} destructiva{% endif %}" type="submit">{{ texto_boton }}</button><a class="enlace" href="{{ volver_url }}">{{ volver_texto }}</a></div>
+  <p id="estado-disciplina" role="status" hidden></p>
+  <div class="acciones-form"><button class="boton{% if accion == 'anular' %} destructiva{% endif %}" type="submit">{{ texto_boton }}</button><a class="boton boton-secundario" data-volver-disciplina href="{{ volver_url }}">{{ volver_texto }}</a></div>
 </form>
 {% if accion == "corregir" %}{{ originales|json_script:"originales-disciplina" }}{% endif %}
+{% include "institucional/dialogo_confirmar.html" %}
 <script defer src="{% static 'institucional/disciplina.js' %}"></script>
+<script defer src="{% static 'institucional/confirmacion.js' %}"></script>
+</div>
 {% endblock %}

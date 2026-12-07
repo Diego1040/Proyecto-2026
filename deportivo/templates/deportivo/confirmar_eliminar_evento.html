@@ -1,5 +1,7 @@
 {% extends "base.html" %}
+{% load static %}
 {% block titulo %}Eliminar evento — Ayllu Basket{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/evento-calendario.css' %}">{% endblock %}
 {% block contenido %}
 <section class="seccion">
   <div class="wrap" style="max-width:640px">
@@ -13,9 +15,11 @@
       <p style="margin:0">{{ evento.lugar }}</p>
     </div>
     <p class="texto-secundario">Las familias dejarán de verlo en su calendario. Esta acción no se puede deshacer.</p>
-    <form method="post" style="display:flex;gap:10px;flex-wrap:wrap">
+    {% if nominas_asociadas %}<p class="aviso warning" role="note">Este evento tiene {{ nominas_asociadas }} nómina{{ nominas_asociadas|pluralize }} asociada{{ nominas_asociadas|pluralize }}. Las nóminas se conservarán sin vínculo con el evento.</p>{% endif %}
+    <form method="post" data-titulo="Eliminar evento" data-destructiva
+          data-confirmar="El evento «{{ evento.titulo }}» dejará de aparecer en el calendario.{% if nominas_asociadas %} Las nóminas asociadas se conservarán sin vínculo con el evento.{% endif %} Esta acción no se puede deshacer." style="display:flex;gap:10px;flex-wrap:wrap">
       {% csrf_token %}
-      <button class="boton" type="submit">Sí, eliminar</button>
+      <button class="boton accion-eliminar-evento" type="submit">Eliminar evento</button>
       <a class="boton-linea" href="{% url 'deportivo:calendario' %}" style="padding:10px 18px">Cancelar</a>
     </form>
   </div>

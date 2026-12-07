@@ -3,8 +3,8 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import OuterRef, Q, Subquery, Value
-from django.db.models.functions import Replace
+from django.db.models import BigIntegerField, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Cast, Lower, Replace, Substr
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError
 from django.http import FileResponse, Http404
@@ -310,7 +310,10 @@ def _volver_acta(request, acta_id=None):
 @require_GET
 def actas(request):
     gestion = permisos.puede_gestionar_actas(request.user)
-    filtros = FiltrosActasForm(request.GET)
+    actual = timezone.localdate().year
+    parametros = request.GET.copy()
+    parametros.setdefault("anio", str(actual))
+    filtros = FiltrosActasForm(parametros)
     candidatas = VersionActa.objects.filter(acta_id=OuterRef("acta_id"))
     if not gestion:
         del filtros.fields["estado"]
@@ -318,11 +321,15 @@ def actas(request):
     # PUBLICADA precede a BORRADOR en orden descendente. En cada grupo gana la última versión.
     principal = candidatas.order_by("-estado", "-numero").values("pk")[:1]
     filas = VersionActa.objects.filter(pk=Subquery(principal)).select_related("acta")
+    anios = {actual, *(fecha.year for fecha in filas.dates("fecha_reunion", "year"))}
+    filtros.fields["anio"].choices = [("", "Todos los años"), *((str(a), str(a)) for a in sorted(anios, reverse=True))]
     if gestion:
         borradores = candidatas.filter(estado=VersionActa.Estado.BORRADOR)
         filas = filas.annotate(numero_borrador=Subquery(borradores.values("numero")[:1]))
     if filtros.is_valid():
         datos = filtros.cleaned_data
+        if datos["anio"]:
+            filas = filas.filter(fecha_reunion__year=int(datos["anio"]))
         if datos["q"]:
             filas = filas.filter(Q(acta__codigo__icontains=datos["q"]) | Q(titulo__icontains=datos["q"]))
         if datos.get("estado") == "borrador":
@@ -337,8 +344,23 @@ def actas(request):
             filas = filas.filter(fecha_reunion__lte=datos["hasta"])
     else:
         filas = filas.none()
-    pagina = Paginator(filas.order_by("-fecha_reunion", "-acta_id"), 8).get_page(request.GET.get("page"))
-    return render(request, "institucional/actas_lista.html", {"pagina": pagina, "filtros": filtros})
+    columnas = {"codigo": "codigo_numerico", "titulo": "titulo_normalizado", "fecha": "fecha_reunion"}
+    orden = request.GET.get("orden", "-fecha")
+    if orden not in {*columnas, *("-" + clave for clave in columnas)}:
+        orden = "-fecha"
+    filas = filas.alias(codigo_numerico=Cast(Substr("acta__codigo", 5), BigIntegerField()),
+                        titulo_normalizado=Lower("titulo"))
+    campo = columnas[orden.lstrip("-")]
+    filas = filas.order_by(("-" if orden.startswith("-") else "") + campo, "-acta_id")
+    pagina = Paginator(filas, 8).get_page(request.GET.get("page"))
+    cabeceras = []
+    for clave, etiqueta in (("codigo", "Código"), ("titulo", "Título"), ("fecha", "Fecha de reunión")):
+        direccion = "ascending" if clave == orden else "descending" if orden == "-" + clave else ""
+        cabeceras.append((etiqueta, "-" + clave if clave == orden else clave, direccion))
+    return render(request, "institucional/actas_lista.html", {
+        "pagina": pagina, "filtros": filtros, "orden": orden, "cabeceras": cabeceras,
+        "numeros": pagina.paginator.get_elided_page_range(pagina.number),
+    })
 
 
 @acceso_requerido(permisos.puede_consultar_actas)
@@ -367,7 +389,7 @@ def acta_detalle(request, pk):
         registros = Auditoria.objects.filter(Q(detalle__despues__acta_id=pk) | Q(entidad_id__in=[v.pk for v in lista]),
                                              entidad="VersionActa").select_related("usuario").order_by("-fecha", "-pk")
         numeros = {v.pk: v.numero for v in lista}
-        acciones = {"ACTA_BORRADOR_CREADO": "Borrador creado", "ACTA_PUBLICADA": "Versión publicada",
+        acciones = {"ACTA_BORRADOR_CREADO": "Borrador creado", "ACTA_PUBLICADA": "Versión finalizada y publicada",
                     "ACTA_BORRADOR_MODIFICADO": "Borrador modificado", "ACTA_BORRADOR_DESCARTADO": "Borrador descartado"}
         for registro in registros:
             detalle = registro.detalle or {}
@@ -437,7 +459,7 @@ def acta_publicar(request, version_id):
     except ValidationError as error:
         messages.error(request, " ".join(error.messages))
     else:
-        messages.success(request, "Acta publicada.")
+        messages.success(request, "Acta finalizada y publicada.")
     return redirect(_volver_acta(request, version.acta_id))
 
 
@@ -509,6 +531,14 @@ def sanciones(request):
     if estado in estados_validos:
         queryset = queryset.filter(estado=estado)
 
+    categoria = request.GET.get("categoria", "")
+    if categoria == "historica":
+        queryset = queryset.filter(categoria_motivo="")
+    elif categoria in Sancion.CategoriaMotivo.values:
+        queryset = queryset.filter(categoria_motivo=categoria)
+    else:
+        categoria = ""
+
     fechas = FiltroFechasDisciplina(request.GET)
     if fechas.is_valid():
         for campo, operador in (("desde", "gte"), ("hasta", "lte")):
@@ -516,14 +546,38 @@ def sanciones(request):
                 queryset = queryset.filter(**{f"fecha__{operador}": valor})
     else:
         queryset = queryset.none()
-    pagina = Paginator(queryset.order_by("-fecha", "-pk"), 20).get_page(request.GET.get("pagina"))
+    encabezados = {
+        "folio": ("Folio", ("pk",)),
+        "jugador": ("Jugador", ("apellidos_orden", "nombres_orden")),
+        "incidente": ("Fecha del incidente", ("fecha",)),
+        "registro": ("Fecha de registro", ("creada_en",)),
+    }
+    orden = request.GET.get("orden", "-incidente")
+    if orden.lstrip("-") not in encabezados or orden.startswith("--"):
+        orden = "-incidente"
+    campo = orden.lstrip("-")
+    prefijo = "-" if orden.startswith("-") else ""
+    if campo == "jugador":
+        queryset = queryset.alias(apellidos_orden=Lower("jugador__apellidos"), nombres_orden=Lower("jugador__nombres"))
+    criterios = [prefijo + campo_orden for campo_orden in encabezados[campo][1]]
+    if campo != "folio":
+        criterios.append("-pk")
+    pagina = Paginator(queryset.order_by(*criterios), 15).get_page(request.GET.get("pagina"))
+    pagina.rango = pagina.paginator.get_elided_page_range(pagina.number)
+    cabeceras = [
+        (etiqueta, "-" + clave if orden == clave else clave,
+         "ascending" if orden == clave else "descending" if orden == "-" + clave else "")
+        for clave, (etiqueta, _) in encabezados.items()
+    ]
     parametros = request.GET.copy()
     parametros.pop("pagina", None)
     return render(request, "institucional/sanciones_lista.html", {
         "sanciones": pagina.object_list,
         "pagina": pagina,
         "parametros": parametros.urlencode(),
-        "busqueda": busqueda, "fechas": fechas,
+        "busqueda": busqueda, "fechas": fechas, "orden": orden, "cabeceras": cabeceras,
+        "categoria_seleccionada": categoria,
+        "categorias": [*Sancion.CategoriaMotivo.choices, ("historica", "Sin clasificar (históricos)")],
         "estado_seleccionado": estado if estado in estados_validos else "",
         "estados": Sancion.Estado.choices,
     })
@@ -554,7 +608,7 @@ def sancion_nueva(request):
                 messages.success(request, f"Expediente {sancion.folio} registrado correctamente.")
             return redirect(reverse("institucional:sancion_detalle", args=[sancion.pk], query=request.GET))
     return render(request, "institucional/sancion_form.html", {
-        "form": form, "titulo": "Registrar expediente", "texto_boton": "Registrar expediente",
+        "form": form, "accion": "registrar", "titulo": "Registrar expediente", "texto_boton": "Registrar expediente",
         "volver_url": reverse("institucional:sanciones", query=request.GET), "volver_texto": "Cancelar y volver a expedientes",
     })
 
@@ -587,7 +641,7 @@ def sancion_accion(request, pk, accion):
         else:
             messages.success(request, "Cambio registrado en la bitácora privada.")
             return redirect(reverse("institucional:sancion_detalle", args=[pk], query=request.GET))
-    titulos = {"corregir": "Corregir expediente", "resolver": "Resolver expediente", "anular": "Anular expediente"}
+    titulos = {"corregir": "Corregir datos", "resolver": "Resolver expediente", "anular": "Anular expediente"}
     botones = {"corregir": "Guardar corrección", "resolver": "Resolver expediente", "anular": "Anular expediente"}
     return render(request, "institucional/sancion_form.html", {
         "originales": {"fecha": sancion.fecha.isoformat(), "categoria_motivo": sancion.categoria_motivo,

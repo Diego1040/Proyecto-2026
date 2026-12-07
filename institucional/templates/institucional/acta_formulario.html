@@ -2,7 +2,7 @@
 {% block acta %}
 <a class="boton boton-secundario" href="{{ volver }}">← Volver</a>
 <header class="cab-institucional"><div><p class="etiqueta-seccion">Secretaría del club</p><h1>{% if modo == 'crear' %}Nueva acta{% elif modo == 'editar' %}Editar borrador{% else %}Crear corrección{% endif %}</h1></div></header>
-{% if modo == 'corregir' %}<p class="nota-institucional">La versión V{{ vigente.numero }} seguirá disponible para los miembros hasta publicar esta corrección.</p>{% endif %}
+{% if modo == 'corregir' %}<p class="nota-institucional">La versión V{{ vigente.numero }} seguirá disponible para los miembros hasta finalizar y publicar esta corrección.</p>{% endif %}
 <form method="post" enctype="multipart/form-data" class="tarjeta formulario-institucional form-acta" data-modo="{{ modo }}">
 {% csrf_token %}{% if modo == 'corregir' %}<input type="hidden" name="origen_id" value="{{ vigente.pk }}">{% endif %}{{ form.non_field_errors }}{% for campo in form.hidden_fields %}{{ campo }}{% endfor %}
 <p class="ayuda-formulario">Los campos con asterisco (*) son obligatorios.</p>
@@ -10,7 +10,7 @@
 <div><strong>Número de acta</strong><div class="numero-acta">{{ codigo }}</div><small>{% if acta %}Se conserva en todas las versiones.{% else %}Número referencial. El definitivo se asigna al guardar.{% endif %}</small></div>
 {% for campo in form.visible_fields %}<div {% if campo.name == "archivo" %}data-control-pdf="adjuntar"{% elif campo.name == "conservar_pdf" %}data-control-pdf="reutilizar"{% endif %} class="{% if campo.name != 'fecha_reunion' %}campo-amplio{% endif %}">
 {% if campo.name == 'accion_pdf' %}<fieldset id="gestion-pdf"><legend>{{ campo.label }}</legend>{{ campo }}{{ campo.errors }}
-{% if vigente.archivo %}<a class="boton boton-secundario" target="_blank" rel="noopener" href="{% url 'institucional:acta_visualizar' vigente.pk %}">{% include "institucional/icono_pdf.html" only %} Visualizar PDF vigente</a>{% endif %}</fieldset>
+{% if vigente.archivo %}<a class="boton boton-secundario" target="_blank" rel="noopener" href="{% url 'institucional:acta_visualizar' vigente.pk %}">{% include "institucional/icono_pdf.html" only %} Visualizar PDF de la versión finalizada</a>{% endif %}</fieldset>
 {% elif campo.name == 'conservar_pdf' %}<label class="opcion-pdf">{{ campo }} {{ campo.label }}</label>{{ campo.errors }}
 
 {% else %}{% include "institucional/campo_formulario.html" %}{% endif %}

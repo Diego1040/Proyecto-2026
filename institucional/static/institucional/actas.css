@@ -39,3 +39,12 @@
   .rf-actas .tabla-ayllu td:first-child { width: 100%; }
   .rf-actas .tabla-ayllu td:last-child { margin-left: auto; }
 }
+
+.estado-form.error-acta { color: #a32a20; }
+.ficha-acta #motivo-bloqueo { margin-bottom: 1rem; }
+
+@media (max-width: 760px) {
+  .rf-actas .lista-rf018 thead { position: static; width: auto; height: auto; clip-path: none; overflow: visible; }
+  .rf-actas .lista-rf018 th:not(:has(a)) { display: none; }
+  .rf-actas .lista-rf018 th { padding: .4rem 0; }
+}
