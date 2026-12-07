@@ -363,6 +363,59 @@ class PlanificacionTest(TestCase):
         self.client.post(reverse("deportivo:entrenamientos"), self.datos(hora_inicio="20:00"))
         self.assertEqual(Entrenamiento.objects.count(), 2)
 
+    def test_no_se_cruzan_dos_categorias_del_mismo_entrenador(self):
+        self.crear()
+        PerfilEntrenador.objects.get(usuario=self.entrenador).categorias.add(self.u13)
+        self.client.force_login(self.entrenador)
+        url = reverse("deportivo:entrenamientos")
+
+        respuesta = self.client.post(
+            url, self.datos(categoria_id=self.u13.pk, hora_inicio="19:00"), follow=True,
+        )
+        self.assertIn(
+            "El entrenador ya tiene un entrenamiento que se cruza con ese horario.",
+            respuesta.context["errores_campo"]["hora_inicio"],
+        )
+        self.assertEqual(respuesta.context["previo"]["hora_inicio"], "19:00")
+        self.assertEqual(Entrenamiento.objects.count(), 1)
+
+        self.client.post(url, self.datos(categoria_id=self.u13.pk, hora_inicio="20:00"))
+        self.assertTrue(Entrenamiento.objects.filter(
+            categoria=self.u13, responsable=self.entrenador, hora_inicio="20:00",
+        ).exists())
+
+    def test_editar_no_permite_cruce_con_otra_categoria_del_mismo_entrenador(self):
+        primera = self.crear()
+        PerfilEntrenador.objects.get(usuario=self.entrenador).categorias.add(self.u13)
+        self.client.force_login(self.entrenador)
+        self.client.post(
+            reverse("deportivo:entrenamientos"),
+            self.datos(categoria_id=self.u13.pk, hora_inicio="20:00"),
+        )
+        segunda = Entrenamiento.objects.get(categoria=self.u13, fecha=primera.fecha)
+
+        respuesta = self.client.post(
+            reverse("deportivo:editar_planificacion", args=[segunda.pk]),
+            self.datos(hora_inicio="19:00"),
+        )
+        self.assertIn(
+            "El entrenador ya tiene un entrenamiento que se cruza con ese horario.",
+            respuesta.context["errores_campo"]["hora_inicio"],
+        )
+        segunda.refresh_from_db()
+        self.assertEqual(segunda.hora_inicio.strftime("%H:%M"), "20:00")
+
+    def test_permite_mismo_horario_para_categorias_y_entrenadores_distintos(self):
+        self.crear()
+        self.client.force_login(self.otro_entrenador)
+        self.client.post(
+            reverse("deportivo:entrenamientos"),
+            self.datos(categoria_id=self.u13.pk, responsable_id=self.otro_entrenador.pk),
+        )
+        self.assertTrue(Entrenamiento.objects.filter(
+            categoria=self.u13, responsable=self.otro_entrenador, hora_inicio="18:30",
+        ).exists())
+
     def test_editar_no_choca_consigo_mismo_y_valida_duracion(self):
         e = self.crear()
         self.client.force_login(self.entrenador)
