@@ -21,3 +21,74 @@
 
 .ct .ct-error {color:var(--rojo)}
 @media(max-width:440px){.ct .ct-datos {grid-template-columns:1fr}}
+
+/* Confirmacion modal para retirar integrantes del cuerpo tecnico. */
+.ct-modal {
+  width: min(92vw, 540px);
+  max-width: 540px;
+  padding: 0;
+  border: 1px solid var(--linea);
+  border-radius: 12px;
+  background: var(--blanco);
+  color: var(--tinta);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .28);
+}
+.ct-modal::backdrop {
+  background: rgba(18, 18, 20, .68);
+  backdrop-filter: blur(2px);
+}
+.ct-modal-contenido { padding: 26px; }
+.ct-modal h2 { margin: 0 0 14px; font-size: clamp(1.7rem, 4vw, 2.2rem); }
+.ct-modal p { line-height: 1.55; }
+.ct-modal .ct-modal-acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 24px 0 0;
+}
+.ct-modal button { cursor: pointer; }
+@media(max-width:520px) {
+  .ct-modal-contenido { padding: 20px; }
+  .ct-modal .ct-modal-acciones { flex-direction: column-reverse; }
+  .ct-modal .ct-modal-acciones button { width: 100%; }
+}
+
+/* Estandarización visual del modal de retiro: patrón RF-015. */
+.ct .ct-modal {
+  width: min(92vw, 560px) !important;
+  max-width: 560px !important;
+  max-height: 90vh !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 16px !important;
+  background: #fff !important;
+  color: #202938 !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .28) !important;
+}
+.ct .ct-modal::backdrop { background: rgba(15, 23, 42, .64); backdrop-filter: blur(3px); }
+.ct .ct-modal__contenido { padding: clamp(20px, 4vw, 30px); }
+.ct .ct-modal__etiqueta { display:inline-block; margin-bottom:9px; color:#9b3434; font-size:.78rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+.ct .ct-modal__encabezado h2 { margin:0 0 10px; color:#202938; font-size:1.45rem; line-height:1.2; }
+.ct .ct-modal__encabezado p { margin:0 0 22px; color:#4b5563; line-height:1.55; }
+.ct .ct-modal__acciones { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:24px; }
+.ct .ct-modal__confirmar { border:1px solid #922b2b !important; background:#a83232 !important; color:#fff !important; }
+.ct .ct-modal__confirmar:hover { background:#872626 !important; }
+@media(max-width:480px) { .ct .ct-modal__acciones { flex-direction:column-reverse; } .ct .ct-modal__acciones button { width:100%; } }
+
+
+/* Jerarquía del encabezado del modal de retiro. */
+/* Evita que el estilo global '.ct header' distribuya etiqueta y título en fila. */
+.ct .ct-modal__encabezado {
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.ct .ct-modal__etiqueta {
+  display: block !important;
+  width: fit-content;
+  margin: 0 0 9px !important;
+}
+.ct .ct-modal__encabezado h2 {
+  display: block;
+  margin: 0 0 10px !important;
+}

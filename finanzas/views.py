@@ -371,6 +371,28 @@ def mis_cuotas(request):
         request.GET.get("pendientes")
     )
 
+    # RF-012: agrupar las cuotas pendientes por jugador antes de paginar.
+    # Así, todas las mensualidades de un jugador permanecen juntas en una página.
+    grupos_pendientes_por_jugador = {}
+    for cuota in cuotas_por_pagar:
+        grupo = grupos_pendientes_por_jugador.get(cuota.jugador_id)
+        if grupo is None:
+            grupo = {
+                "jugador": cuota.jugador,
+                "cuotas": [],
+                "cantidad": 0,
+                "total": Decimal("0"),
+            }
+            grupos_pendientes_por_jugador[cuota.jugador_id] = grupo
+        grupo["cuotas"].append(cuota)
+        grupo["cantidad"] += 1
+        grupo["total"] += cuota.monto
+
+    grupos_pendientes = list(grupos_pendientes_por_jugador.values())
+    pagina_grupos_pendientes = Paginator(grupos_pendientes, 10).get_page(
+        request.GET.get("pendientes")
+    )
+
     # Se conserva el contexto "cuotas" y el listado completo de grupos para no
     # romper pruebas ni consumidores existentes. La plantilla utiliza la página.
     return render(
@@ -393,6 +415,7 @@ def mis_cuotas(request):
             "pendiente_por_vencer_total": pendiente_por_vencer_total,
             "alertas_morosidad": alertas_morosidad,
             "pagina_pendientes": pagina_pendientes,
+            "pagina_grupos_pendientes": pagina_grupos_pendientes,
             "cuotas_pagables": cuotas_pagables,
             "total_pagable": sum(
                 (c.monto for c in cuotas_pagables), Decimal("0")

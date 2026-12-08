@@ -111,6 +111,37 @@ class GestionCuerpoTecnicoTest(TestCase):
         self.assertEqual(actuales.get(categoria=self.u7).funcion, "ENTRENADOR_PRINCIPAL")
         self.assertEqual(actuales.get(categoria=self.u13v).funcion, "ASISTENTE")
 
+    def test_detalle_muestra_modal_y_no_retira_al_abrirlo(self):
+        usuario = Usuario.objects.create_user(rut="17888999-0", password="Clave.Existente2026!")
+        usuario.groups.add(self.trainer_group)
+        perfil = PerfilEntrenador.objects.create(usuario=usuario)
+        perfil.categorias.add(self.u7)
+        asignacion = AsignacionCuerpoTecnico.objects.create(
+            perfil=perfil, categoria=self.u7, funcion="ASISTENTE"
+        )
+
+        respuesta = self.client.get(reverse("deportivo:detalle_cuerpo_tecnico", args=[usuario.pk]))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, '<dialog class="ct-modal"', html=False)
+        self.assertContains(respuesta, "data-abrir-retiro", html=False)
+        self.assertContains(respuesta, "data-cerrar-retiro", html=False)
+        self.assertContains(respuesta, "Confirmación de acción sensible")
+        self.assertContains(respuesta, '<h2 id="ct-modal-retiro-titulo">Retirar del cuerpo técnico</h2>', html=False)
+        html_modal = respuesta.content
+        inicio_modal = html_modal.index(b'<dialog class="ct-modal"')
+        etiqueta = html_modal.index("Confirmación de acción sensible".encode("utf-8"), inicio_modal)
+        titulo = html_modal.index("Retirar del cuerpo técnico".encode("utf-8"), inicio_modal)
+        self.assertLess(etiqueta, titulo, "La etiqueta de acción sensible debe aparecer antes del título.")
+        self.assertContains(respuesta, "ct-modal__contenido", html=False)
+        self.assertContains(respuesta, "estilo-modal-retiro-cuerpo-tecnico", html=False)
+        self.assertContains(respuesta, "Sí, retirar del cuerpo técnico")
+        self.assertContains(respuesta, "js/modal-retiro-cuerpo-tecnico.js")
+        usuario.refresh_from_db()
+        asignacion.refresh_from_db()
+        self.assertTrue(usuario.groups.filter(name="Entrenador").exists())
+        self.assertTrue(asignacion.activa)
+
     def test_retirar_no_elimina_otros_roles_ni_historial(self):
         usuario = Usuario.objects.create_user(rut="17888999-0", password="Clave.Existente2026!")
         usuario.groups.add(self.trainer_group)
