@@ -335,8 +335,8 @@ class PanelCuotasPorPagarTests(BasePagoVariasCuotas):
         # Primero todas las de Sofía y luego las de Tomás, cada una de la más
         # antigua a la más nueva.
         self.assertEqual(list(pagina), [self.c_sofia_nov, self.c_tomas_oct, self.c_tomas_dic])
-        self.assertContains(respuesta, "1 cuota por pagar · $15.000")
-        self.assertContains(respuesta, "2 cuotas por pagar · $40.000")
+        self.assertContains(respuesta, "1 cuota pendiente · $15.000")
+        self.assertContains(respuesta, "2 cuotas pendientes · $40.000")
         self.assertContains(respuesta, 'data-marcar-jugador="%s"' % self.tomas.pk)
         self.assertContains(respuesta, "Marcar todas las cuotas de Tomás Morales Díaz")
         self.assertTrue(pagina[0].esta_vencida)
@@ -344,8 +344,13 @@ class PanelCuotasPorPagarTests(BasePagoVariasCuotas):
         self.assertFalse(pagina[2].esta_vencida)
         self.assertContains(respuesta, "Cuotas por pagar")
         self.assertContains(respuesta, "Vencida · 50 días")
-        self.assertContains(respuesta, "Pagar todas (3 · $55.000)")
+        self.assertNotContains(respuesta, "Pagar todas (")
         self.assertContains(respuesta, 'id="form-pagar-varias"')
+        self.assertContains(respuesta, 'data-marcar-pagina')
+        grupos_pendientes = respuesta.context["pagina_grupos_pendientes"]
+        grupo_tomas = next(g for g in grupos_pendientes if g["jugador"].pk == self.tomas.pk)
+        self.assertEqual(len(grupo_tomas["cuotas"]), 2)
+        self.assertContains(respuesta, "Pagar seleccionadas con Webpay")
         self.assertEqual(respuesta.context["cantidad_vencidas"], 2)
         self.assertEqual(respuesta.context["cantidad_por_vencer"], 1)
 
@@ -361,7 +366,12 @@ class PanelCuotasPorPagarTests(BasePagoVariasCuotas):
         url = reverse("finanzas:mis_cuotas")
         respuesta = self.client.get(url, {"jugador": self.tomas.pk})
         self.assertEqual(len(respuesta.context["pagina_pendientes"]), 10)
-        self.assertContains(respuesta, f"jugador={self.tomas.pk}&amp;pendientes=2")
+        grupos_pendientes = respuesta.context["pagina_grupos_pendientes"]
+        self.assertEqual(len(grupos_pendientes), 1)
+        grupo_tomas = next(g for g in grupos_pendientes if g["jugador"].pk == self.tomas.pk)
+        # Las 13 cuotas de Tomás permanecen juntas en el mismo grupo/página.
+        self.assertEqual(len(grupo_tomas["cuotas"]), 13)
+        self.assertNotContains(respuesta, f"jugador={self.tomas.pk}&amp;pendientes=2")
         segunda = self.client.get(url, {"jugador": self.tomas.pk, "pendientes": 2})
         self.assertEqual(len(segunda.context["pagina_pendientes"]), 3)
 
@@ -373,8 +383,7 @@ class PanelCuotasPorPagarTests(BasePagoVariasCuotas):
             [c.pk for c in respuesta.context["cuotas_pagables"]],
             [self.c_tomas_oct.pk, self.c_tomas_dic.pk],
         )
-        self.assertContains(respuesta, "Pagar todas (2 · $40.000)")
-
+        self.assertNotContains(respuesta, "Pagar todas (")
     def test_sin_cuotas_pendientes_no_muestra_el_panel(self):
         Cuota.objects.update(estado=Cuota.Estado.PAGADA)
         respuesta = self.client.get(reverse("finanzas:mis_cuotas"))

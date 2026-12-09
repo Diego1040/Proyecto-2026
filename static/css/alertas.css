@@ -1,0 +1,162 @@
+/* RF-011: sistema visual unificado de alertas */
+:root {
+  --alerta-info-fondo: #eaf2fb;
+  --alerta-info-borde: #356b9a;
+  --alerta-info-texto: #214d73;
+  --alerta-ok-fondo: #e7f4ec;
+  --alerta-ok-borde: #28764b;
+  --alerta-ok-texto: #205b3b;
+  --alerta-warn-fondo: #fff5dc;
+  --alerta-warn-borde: #a56a12;
+  --alerta-warn-texto: #70490d;
+  --alerta-error-fondo: #fbe9e7;
+  --alerta-error-borde: #a12b24;
+  --alerta-error-texto: #7e241f;
+}
+
+/* Mensajes Django: éxito, información, advertencia y error comparten
+   estructura, espaciado, iconografía y comportamiento adaptable. */
+.avisos .aviso {
+  position: relative;
+  display: block;
+  margin: 0 0 10px;
+  padding: 12px 16px 12px 46px;
+  border: 1px solid #d9d6d1;
+  border-inline-start: 4px solid #68727d;
+  border-radius: 8px;
+  background: #f1f3f5;
+  color: #38414a;
+  box-shadow: 0 2px 6px rgb(28 24 20 / 5%);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.avisos .aviso::before,
+.alerta-visual::before {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 14px;
+  display: grid;
+  width: 21px;
+  height: 21px;
+  place-items: center;
+  border-radius: 50%;
+  font: 800 .82rem/1 "Barlow", system-ui, sans-serif;
+  content: "i";
+  background: #dce2e8;
+  color: #38414a;
+}
+.avisos .aviso.info {
+  border-color: #b9cfe3;
+  border-inline-start-color: var(--alerta-info-borde);
+  background: var(--alerta-info-fondo);
+  color: var(--alerta-info-texto);
+}
+.avisos .aviso.info::before { content: "i"; background: #d1e2f2; color: var(--alerta-info-texto); }
+.avisos .aviso.success {
+  border-color: #b8d9c5;
+  border-inline-start-color: var(--alerta-ok-borde);
+  background: var(--alerta-ok-fondo);
+  color: var(--alerta-ok-texto);
+}
+.avisos .aviso.success::before { content: "✓"; background: #cbe8d6; color: var(--alerta-ok-texto); }
+.avisos .aviso.warning {
+  border-color: #ead29c;
+  border-inline-start-color: var(--alerta-warn-borde);
+  background: var(--alerta-warn-fondo);
+  color: var(--alerta-warn-texto);
+}
+.avisos .aviso.warning::before { content: "!"; background: #f5e2b5; color: var(--alerta-warn-texto); }
+.avisos .aviso.error {
+  border-color: #e5b8b4;
+  border-inline-start-color: var(--alerta-error-borde);
+  background: var(--alerta-error-fondo);
+  color: var(--alerta-error-texto);
+}
+.avisos .aviso.error::before { content: "×"; background: #f2cfcc; color: var(--alerta-error-texto); font-size: 1.05rem; }
+
+/* Alertas contextuales reutilizan la misma escala semántica. */
+.alerta-visual {
+  position: relative;
+  padding: 12px 16px 12px 46px;
+  border: 1px solid #d9d6d1;
+  border-inline-start: 4px solid #68727d;
+  border-radius: 8px;
+  background: #f1f3f5;
+  color: #38414a;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.alerta-visual--info { border-color: #b9cfe3; border-inline-start-color: var(--alerta-info-borde); background: var(--alerta-info-fondo); color: var(--alerta-info-texto); }
+.alerta-visual--success { border-color: #b8d9c5; border-inline-start-color: var(--alerta-ok-borde); background: var(--alerta-ok-fondo); color: var(--alerta-ok-texto); }
+.alerta-visual--warning { border-color: #ead29c; border-inline-start-color: var(--alerta-warn-borde); background: var(--alerta-warn-fondo); color: var(--alerta-warn-texto); }
+.alerta-visual--error { border-color: #e5b8b4; border-inline-start-color: var(--alerta-error-borde); background: var(--alerta-error-fondo); color: var(--alerta-error-texto); }
+.alerta-visual--info::before { content: "i"; background: #d1e2f2; color: var(--alerta-info-texto); }
+.alerta-visual--success::before { content: "✓"; background: #cbe8d6; color: var(--alerta-ok-texto); }
+.alerta-visual--warning::before { content: "!"; background: #f5e2b5; color: var(--alerta-warn-texto); }
+.alerta-visual--error::before { content: "×"; background: #f2cfcc; color: var(--alerta-error-texto); font-size: 1.05rem; }
+
+/* Alertas existentes de inactividad, morosidad y salud conservan su
+   estructura específica, pero comparten colores y contraste semánticos. */
+.sesion-club .cat-aviso {
+  border: 1px solid #ead29c;
+  border-inline-start: 4px solid var(--alerta-warn-borde);
+  border-radius: 8px;
+  background: var(--alerta-warn-fondo);
+  color: var(--alerta-warn-texto);
+  padding: 12px 16px;
+}
+.sesion-club .tarjeta.alerta-convocatoria {
+  border-color: #e5b8b4;
+  border-inline-start: 4px solid var(--alerta-error-borde);
+  border-radius: 8px;
+  background: var(--alerta-error-fondo);
+  color: var(--alerta-error-texto);
+}
+.sesion-club .alerta-salud,
+.sesion-club .cuidado .alerta {
+  border: 1px solid #e5b8b4;
+  background: var(--alerta-error-fondo);
+  color: var(--alerta-error-texto);
+}
+
+@media (max-width: 480px) {
+  .avisos .aviso, .alerta-visual { padding: 11px 12px 11px 42px; }
+  .avisos .aviso::before, .alerta-visual::before { inset-inline-start: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .avisos .aviso, .alerta-visual { scroll-behavior: auto; }
+}
+
+
+/* Aviso de morosidad descartable solo en la vista actual. */
+.alerta-convocatoria {
+  position: relative;
+  padding-inline-end: 52px !important;
+}
+.alerta-convocatoria__cerrar {
+  position: absolute;
+  inset-block-start: 9px;
+  inset-inline-end: 9px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 8%);
+  color: inherit;
+  font: 700 1.2rem/1 "Barlow", system-ui, sans-serif;
+  cursor: pointer;
+  opacity: .85;
+}
+.alerta-convocatoria__cerrar:hover {
+  background: rgb(255 255 255 / 16%);
+  opacity: 1;
+}
+.alerta-convocatoria__cerrar:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+/* La X interactiva está a la derecha; el icono izquierdo indica advertencia. */
+.alerta-convocatoria::before { content: "!"; }

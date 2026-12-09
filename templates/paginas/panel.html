@@ -11,6 +11,137 @@
     <div class="cancha" aria-hidden="true"><i></i></div>
   </header>
 
+
+<!-- BEGIN RF-016 panel alert inline styles -->
+<style id="rf016-alerta-panel-estilos">
+.tablero .alerta-morosidad-panel {
+  display: grid !important;
+  grid-template-columns: 32px minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: 9px 12px !important;
+  width: 100% !important;
+  margin: 0 0 18px !important;
+  padding: 10px 14px !important;
+  border: 1px solid #684638 !important;
+  border-left: 4px solid #e8552a !important;
+  border-radius: 10px !important;
+  background: #2b211e !important;
+  color: #f5eee9 !important;
+  box-shadow: none !important;
+}
+.tablero .alerta-morosidad-panel__icono {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 29px !important;
+  height: 29px !important;
+  border-radius: 50% !important;
+  background: #563229 !important;
+  color: #ff986f !important;
+  flex: 0 0 29px !important;
+}
+.tablero .alerta-morosidad-panel__contenido {
+  min-width: 0 !important;
+  display: grid !important;
+  gap: 3px !important;
+}
+.tablero .alerta-morosidad-panel__titulo {
+  margin: 0 !important;
+  color: #ffb092 !important;
+  font-size: .92rem !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+}
+.tablero .alerta-morosidad-panel__jugadores {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 3px 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  list-style: none !important;
+  color: #f5eee9 !important;
+  font-size: .84rem !important;
+  line-height: 1.35 !important;
+}
+.tablero .alerta-morosidad-panel__jugadores li { margin: 0 !important; }
+.tablero .alerta-morosidad-panel__jugadores strong { color: #fff !important; }
+.tablero .alerta-morosidad-panel__nota {
+  margin: 0 !important;
+  color: #d1c1ba !important;
+  font-size: .76rem !important;
+  line-height: 1.3 !important;
+}
+.tablero .alerta-morosidad-panel__accion {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  padding: 7px 11px !important;
+  border: 1px solid #a9573b !important;
+  border-radius: 7px !important;
+  background: #422920 !important;
+  color: #ffb092 !important;
+  font-size: .8rem !important;
+  font-weight: 750 !important;
+  line-height: 1.2 !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
+}
+.tablero .alerta-morosidad-panel__accion:hover {
+  background: #593326 !important;
+  border-color: #e8552a !important;
+  color: #fff !important;
+}
+.tablero .alerta-morosidad-panel__accion:focus-visible {
+  outline: 2px solid #ff986f !important;
+  outline-offset: 3px !important;
+}
+@media (max-width: 640px) {
+  .tablero .alerta-morosidad-panel {
+    grid-template-columns: 29px minmax(0, 1fr) !important;
+    gap: 8px 10px !important;
+    padding: 10px 11px !important;
+  }
+  .tablero .alerta-morosidad-panel__accion {
+    grid-column: 2 !important;
+    justify-self: start !important;
+  }
+  .tablero .alerta-morosidad-panel__jugadores {
+    display: grid !important;
+    gap: 2px !important;
+  }
+}
+</style>
+<!-- END RF-016 panel alert inline styles -->
+
+  {% if alertas_panel_morosidad %}
+    <section class="alerta-morosidad-panel"
+             aria-labelledby="titulo-alertas-morosidad-panel"
+             aria-live="polite">
+      <span class="alerta-morosidad-panel__icono" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3l-7.5-13.1a2 2 0 0 0-3.4 0Z"/>
+          <path d="M12 9v4m0 4h.01"/>
+        </svg>
+      </span>
+      <div class="alerta-morosidad-panel__contenido">
+        <p class="alerta-morosidad-panel__titulo" id="titulo-alertas-morosidad-panel">
+          Cuotas vencidas que requieren atención
+        </p>
+        <ul class="alerta-morosidad-panel__jugadores">
+          {% for alerta in alertas_panel_morosidad %}
+            <li><strong>{{ alerta.jugador.nombres }} {{ alerta.jugador.apellidos }}</strong> · {{ alerta.meses_impagos }} mensualidades vencidas</li>
+          {% endfor %}
+        </ul>
+        <p class="alerta-morosidad-panel__nota">
+          La morosidad impide la convocatoria a partidos, pero no la asistencia a entrenamientos.
+        </p>
+      </div>
+      <a class="alerta-morosidad-panel__accion" href="{% url 'finanzas:mis_cuotas' %}">
+        Ver cuotas <span aria-hidden="true">→</span>
+      </a>
+    </section>
+  {% endif %}
   {% if avisos_panel_no_leidos %}
     <section class="grupo-tareas avisos-panel" style="margin-bottom:20px" aria-labelledby="titulo-avisos-panel">
       <h2 id="titulo-avisos-panel">

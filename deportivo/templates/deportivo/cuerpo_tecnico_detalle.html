@@ -1,9 +1,103 @@
-{% extends "deportivo/ct_base.html" %}{% block tecnico %}
+{% extends "deportivo/ct_base.html" %}{% load static %}{% block tecnico %}
 <a href="{% url 'deportivo:cuerpo_tecnico' %}{% querystring %}">← Volver al cuerpo técnico</a>
 <header><h1>{{ persona.get_full_name|default:persona.rut }}</h1><span class="estado {{ codigo }}">{{ estado }}</span></header>
 <section class="tarjeta pad"><h2>Datos de la cuenta</h2>{% include "deportivo/ct_identidad.html" %}{% if puede_reenviar %}<form method="post" action="{% url 'deportivo:reenviar_invitacion_cuerpo_tecnico' persona.pk %}{% querystring %}">{% csrf_token %}<button class="btn gris">Reenviar invitación</button></form>{% endif %}</section>
 <section class="tarjeta pad"><header><h2>Asignaciones deportivas</h2><a class="btn" href="{% url 'deportivo:editar_cuerpo_tecnico' persona.pk %}{% querystring %}">Editar asignaciones</a></header>
 {% for c,f in asignaciones %}<p class="ct-linea"><strong>{{ c }}</strong> · {{ f.label }}</p>{% empty %}<p>Sin asignaciones.</p>{% endfor %}</section>
 <details class="tarjeta pad"><summary>Historial de asignaciones</summary>{% for h in historial %}<div class="ct-linea"><strong>{{ h.categoria }}</strong> · {{ h.get_funcion_display }}<small>Desde {{ h.fecha_asignacion|date:"d/m/Y H:i" }}{% if h.fecha_retiro %} hasta {{ h.fecha_retiro|date:"d/m/Y H:i" }}{% endif %}{% if h.asignada_por %} · Asignó {{ h.asignada_por.get_full_name|default:h.asignada_por.rut }}{% endif %}</small></div>{% empty %}<p>No hay movimientos registrados.</p>{% endfor %}</details>
-<details class="tarjeta pad"><summary>Retirar del cuerpo técnico</summary><p>Se cerrarán sus asignaciones y perderá el rol Entrenador. Conservará su cuenta, sus otros roles y su historial.</p><form method="post" action="{% url 'deportivo:retirar_cuerpo_tecnico' persona.pk %}{% querystring %}">{% csrf_token %}<button class="btn gris">Confirmar retiro</button></form></details>
-{% endblock %}
+<details class="tarjeta pad"><summary>Retirar del cuerpo técnico</summary><p>Se cerrarán sus asignaciones y perderá el rol Entrenador. Conservará su cuenta, sus otros roles y su historial.</p><button class="btn gris" type="button" data-abrir-retiro>Confirmar retiro</button></details>
+<dialog class="ct-modal" data-modal-retiro aria-labelledby="ct-modal-retiro-titulo" aria-describedby="ct-modal-retiro-descripcion">
+  <section class="ct-modal__contenido">
+    <header class="ct-modal__encabezado">
+      <span class="ct-modal__etiqueta">Confirmación de acción sensible</span>
+      <h2 id="ct-modal-retiro-titulo">Retirar del cuerpo técnico</h2>
+      <p id="ct-modal-retiro-descripcion">Vas a retirar a <strong>{{ persona.get_full_name|default:persona.rut }}</strong> del cuerpo técnico. Se cerrarán sus asignaciones y perderá el rol Entrenador. Esta acción quedará registrada en el historial. Su cuenta y sus otros roles se conservarán.</p>
+    </header>
+    <form class="ct-modal__form" method="post" action="{% url 'deportivo:retirar_cuerpo_tecnico' persona.pk %}{% querystring %}">
+      {% csrf_token %}
+      <div class="ct-modal__acciones">
+        <button class="btn gris" type="button" data-cerrar-retiro autofocus>Cancelar</button>
+        <button class="btn ct-modal__confirmar" type="submit">Sí, retirar del cuerpo técnico</button>
+      </div>
+    </form>
+  </section>
+</dialog>
+<style id="estilo-modal-retiro-cuerpo-tecnico">
+  /* Mismo patrón visual de confirmación que RF-015 (finalizar beca). */
+  dialog.ct-modal {
+    position: fixed !important;
+    inset: 0 !important;
+    margin: auto !important;
+    width: min(92vw, 560px) !important;
+    max-width: 560px !important;
+    max-height: 90vh !important;
+    overflow: auto;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 16px !important;
+    color: #202938 !important;
+    background: #fff !important;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .28) !important;
+  }
+  dialog.ct-modal::backdrop {
+    background: rgba(15, 23, 42, .64);
+    backdrop-filter: blur(3px);
+  }
+  .ct-modal__contenido { padding: clamp(20px, 4vw, 30px); }
+  .ct-modal__etiqueta {
+    display: inline-block;
+    margin-bottom: 9px;
+    color: #9b3434;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .ct-modal__encabezado h2 {
+    margin: 0 0 10px;
+    color: #202938;
+    font-size: 1.45rem;
+    line-height: 1.2;
+  }
+  .ct-modal__encabezado p {
+    margin: 0 0 22px;
+    color: #4b5563;
+    line-height: 1.55;
+  }
+  .ct-modal__acciones {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 24px;
+  }
+  .ct-modal__confirmar {
+    border: 1px solid #922b2b !important;
+    background: #a83232 !important;
+    color: #fff !important;
+  }
+  .ct-modal__confirmar:hover { background: #872626 !important; }
+  @media (max-width: 480px) {
+    .ct-modal__acciones { flex-direction: column-reverse; }
+    .ct-modal__acciones button { width: 100%; }
+  }
+
+
+/* Jerarquía del encabezado del modal de retiro. */
+/* Evita que el estilo global '.ct header' distribuya etiqueta y título en fila. */
+.ct .ct-modal__encabezado {
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.ct .ct-modal__etiqueta {
+  display: block !important;
+  width: fit-content;
+  margin: 0 0 9px !important;
+}
+.ct .ct-modal__encabezado h2 {
+  display: block;
+  margin: 0 0 10px !important;
+}
+</style>
+{% endblock %}{% block extra_js %}<script src="{% static 'js/modal-retiro-cuerpo-tecnico.js' %}"></script>{% endblock %}

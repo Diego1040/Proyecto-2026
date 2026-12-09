@@ -50,13 +50,13 @@ fieldset:disabled .opciones input:checked + label{opacity:1}
   </div>
 
   {% if futuro %}
-    <div class="aviso">
+    <div class="alerta-visual alerta-visual--info">
       Este entrenamiento todavía no ocurre. Podrás pasar lista desde el {{ entrenamiento.fecha|date:"d/m/Y" }}.
     </div>
   {% endif %}
 
   {% if antiguo %}
-    <div class="aviso">
+    <div class="alerta-visual alerta-visual--warning">
       {% if puede_modificar %}
         Pasaron más de {{ plazo_horas }} horas desde este entrenamiento. Para modificarlo debes indicar un motivo.
       {% else %}

@@ -131,7 +131,7 @@
       <h2>Jugadores disponibles</h2>
       <p class="sub" style="margin:-4px 0 12px">Asistencia de los últimos {{ dias_asistencia }} días. Mínimo {{ min_jugadores }} y máximo {{ max_jugadores }} jugadores.</p>
       {% if errores_campo.jugadores %}
-      <div class="campo" role="alert" style="margin:0 0 12px">
+      <div class="campo alerta-visual alerta-visual--error" role="alert" style="margin:0 0 12px">
         {% for error in errores_campo.jugadores %}<span class="yerro">{{ error }}</span>{% endfor %}
       </div>
       {% endif %}

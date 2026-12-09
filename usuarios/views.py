@@ -8,6 +8,7 @@ from django.core.paginator import Paginator
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.html import format_html
 from deportivo.permisos import es_administracion, es_entrenador  # NUEVO (HU-07)
 from deportivo.services import resumen_asistencia_mes  # NUEVO (HU-07)
@@ -85,6 +86,7 @@ def panel(request):
     # Se consultan únicamente para cuentas de jugador o apoderado.
     avisos_panel = []
     avisos_panel_no_leidos = 0
+    alertas_panel_morosidad = []
     if tiene_jugador or tiene_apoderado:
         from finanzas.models import AvisoCobranza
 
@@ -100,6 +102,32 @@ def panel(request):
         # El panel conserva una altura contenida: presenta como máximo dos avisos.
         avisos_panel = list(avisos_pendientes[:2])
 
+        # Alertas de morosidad: solo jugadores propios o vinculados
+        # mediante una relación activa que permita gestión al apoderado.
+        from finanzas.services import obtener_resumen_morosidad
+
+        jugadores_autorizados = Jugador.objects.filter(
+            Q(usuario_id=usuario.pk)
+            | Q(
+                vinculos_apoderados__apoderado__usuario_id=usuario.pk,
+                vinculos_apoderados__activo=True,
+                vinculos_apoderados__puede_gestionar=True,
+            )
+        ).distinct()
+
+        jugadores_autorizados_ids = set(
+            jugadores_autorizados.values_list("pk", flat=True)
+        )
+
+        if jugadores_autorizados_ids:
+            alertas_panel_morosidad = [
+                registro
+                for registro in obtener_resumen_morosidad(
+                    fecha=timezone.localdate()
+                )
+                if registro["jugador"].pk in jugadores_autorizados_ids
+            ]
+
     # Compatibilidad con los formularios del panel anterior.
     if request.method == "POST" and request.POST.get("accion") == "contacto":
         return perfil_apoderado(request)
@@ -113,6 +141,7 @@ def panel(request):
         "es_entrenador": entrenador,
         "avisos_panel": avisos_panel,
         "avisos_panel_no_leidos": avisos_panel_no_leidos,
+        "alertas_panel_morosidad": alertas_panel_morosidad,
     })
 
 

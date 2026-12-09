@@ -389,3 +389,115 @@ label.campo { display: grid; gap: 5px; margin: 0; color: #514c47; font-weight: 6
     font-size: .88rem;
   }
 }
+
+/* BEGIN RF-016 compact panel alert */
+.alerta-morosidad-panel {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  margin: 0 0 16px;
+  padding: 10px 13px;
+  border: 1px solid rgba(232, 85, 42, .28);
+  border-left: 4px solid #E8552A;
+  border-radius: 11px;
+  background: rgba(232, 85, 42, .075);
+  color: inherit;
+}
+
+.alerta-morosidad-panel__icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(232, 85, 42, .15);
+  color: #E8552A;
+  font-weight: 800;
+  font-size: 1rem;
+}
+
+.alerta-morosidad-panel__contenido {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.alerta-morosidad-panel__titulo {
+  margin: 0;
+  font-size: .9rem;
+  line-height: 1.25;
+  font-weight: 800;
+}
+
+.alerta-morosidad-panel__jugadores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: .86rem;
+  line-height: 1.35;
+}
+
+.alerta-morosidad-panel__jugadores li {
+  margin: 0;
+}
+
+.alerta-morosidad-panel__nota {
+  margin: 0;
+  font-size: .78rem;
+  line-height: 1.35;
+  opacity: .78;
+}
+
+.alerta-morosidad-panel__accion {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid rgba(232, 85, 42, .45);
+  border-radius: 8px;
+  background: rgba(232, 85, 42, .11);
+  color: #E87550;
+  font-size: .83rem;
+  font-weight: 750;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+
+.alerta-morosidad-panel__accion:hover {
+  background: rgba(232, 85, 42, .2);
+  border-color: #E8552A;
+  transform: translateY(-1px);
+}
+
+.alerta-morosidad-panel__accion:focus-visible {
+  outline: 2px solid #E8552A;
+  outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  .alerta-morosidad-panel {
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 10px 11px;
+  }
+
+  .alerta-morosidad-panel__accion {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: 2px;
+  }
+
+  .alerta-morosidad-panel__jugadores {
+    display: grid;
+    gap: 2px;
+  }
+}
+/* END RF-016 compact panel alert */
