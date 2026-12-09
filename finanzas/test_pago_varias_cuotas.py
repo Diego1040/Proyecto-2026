@@ -327,6 +327,41 @@ class RetornoPagoVariasCuotasTests(BasePagoVariasCuotas):
         self.assertContains(respuesta, "$55.000")
 
 
+class PrivacidadComprobanteAgrupadoTests(BasePagoVariasCuotas):
+    def test_comprobante_resume_solo_cuotas_autorizadas_aunque_se_revoque_la_principal(self):
+        principal = Pago.objects.create(
+            cuota=self.c_sofia_nov, usuario=self.usuario, monto=self.c_sofia_nov.monto,
+            estado=Pago.Estado.CONFIRMADO,
+        )
+        visibles = [
+            Pago.objects.create(
+                cuota=cuota, usuario=self.usuario, monto=cuota.monto,
+                estado=Pago.Estado.CONFIRMADO, pago_principal=principal,
+            )
+            for cuota in (self.c_tomas_oct, self.c_tomas_dic)
+        ]
+        comprobante = reverse("finanzas:comprobante_pago", args=[visibles[0].pk])
+        self.assertContains(self.client.get(comprobante), "Con 2 cuotas más · total $55.000")
+
+        ApoderadoJugador.objects.filter(jugador=self.sofia, apoderado__usuario=self.usuario).update(
+            puede_gestionar=False,
+        )
+        respuesta = self.client.get(comprobante)
+        self.assertContains(respuesta, "Con 1 cuota más · total $40.000 en cuotas visibles")
+        self.assertNotContains(respuesta, "$55.000")
+        self.assertNotContains(respuesta, "Sofía")
+        self.assertEqual(respuesta.context["pagos_grupo"], visibles)
+        for ruta in ("comprobante_pago", "descargar_comprobante_pdf"):
+            url = reverse(f"finanzas:{ruta}", args=[principal.pk])
+            self.assertEqual(self.client.get(url).status_code, 404)
+        pdf = self.client.get(reverse("finanzas:descargar_comprobante_pdf", args=[visibles[0].pk]))
+        self.assertEqual(pdf["Content-Type"], "application/pdf")
+        self.assertEqual(principal.pagos_de_la_transaccion(), [principal, *visibles])
+
+        ApoderadoJugador.objects.filter(jugador=self.tomas, apoderado__usuario=self.usuario).update(activo=False)
+        self.assertEqual(self.client.get(comprobante).status_code, 404)
+
+
 class PanelCuotasPorPagarTests(BasePagoVariasCuotas):
     def test_muestra_solo_pendientes_agrupadas_por_jugador(self):
         self.crear_cuota(self.sofia, date(2026, 9, 1), date(2026, 9, 10), "15000", estado=Cuota.Estado.PAGADA)

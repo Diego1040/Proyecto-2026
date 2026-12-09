@@ -189,16 +189,30 @@ def nombre_destinatario_cobranza(usuario):
     return nombre or getattr(usuario, "rut", str(usuario))
 
 
+def _jugadores_autorizados_para_cuotas(usuario):
+    return Jugador.objects.filter(
+        Q(usuario_id=usuario.pk)
+        | Q(
+            vinculos_apoderados__apoderado__usuario_id=usuario.pk,
+            vinculos_apoderados__activo=True,
+            vinculos_apoderados__puede_gestionar=True,
+        )
+    ).distinct()
+
+
 def avisos_cobranza_para_usuario(usuario):
-    """Obtiene solo los avisos dirigidos a la cuenta autenticada."""
+    """Conserva los avisos del destinatario y limita los saldos al acceso vigente."""
+    jugadores_autorizados = _jugadores_autorizados_para_cuotas(usuario)
     return (
         AvisoCobranza.objects.filter(usuario_destinatario=usuario)
+        .annotate(acceso_cuotas_actuales=Exists(jugadores_autorizados.filter(pk=OuterRef("jugador_id"))))
         .select_related("jugador", "responsable")
         .prefetch_related(
             Prefetch(
                 "jugador__cuotas",
                 queryset=Cuota.objects.filter(
                     estado=Cuota.Estado.PENDIENTE,
+                    jugador__in=jugadores_autorizados,
                 ).order_by("-periodo"),
                 to_attr="cuotas_pendientes_aviso",
             )
@@ -232,16 +246,8 @@ def mis_cuotas(request):
                 to_attr="pagos_confirmados",
             )
         )
-        .filter(
-            Q(jugador__usuario_id=request.user.pk)
-            | Q(
-                jugador__vinculos_apoderados__apoderado__usuario_id=request.user.pk,
-                jugador__vinculos_apoderados__activo=True,
-                jugador__vinculos_apoderados__puede_gestionar=True,
-            )
-        )
+        .filter(jugador__in=_jugadores_autorizados_para_cuotas(request.user))
         .annotate(pago_en_curso=Exists(pago_en_curso))
-        .distinct()
     )
 
     # Los importes se calculan sobre todas las cuotas autorizadas, sin depender
@@ -442,7 +448,11 @@ def historial_avisos_cobranza(request):
     for aviso in todos_los_avisos:
         grupo = grupos_por_jugador.setdefault(
             aviso.jugador_id,
-            {"jugador": aviso.jugador, "avisos": []},
+            {
+                "jugador": aviso.jugador,
+                "avisos": [],
+                "acceso_cuotas_actuales": aviso.acceso_cuotas_actuales,
+            },
         )
         grupo["avisos"].append(aviso)
 
@@ -509,16 +519,8 @@ def comprobante_pago(request, pago_id):
         Pago.objects.filter(
             estado=Pago.Estado.CONFIRMADO,
         )
-        .filter(
-            Q(cuota__jugador__usuario_id=request.user.pk)
-            | Q(
-                cuota__jugador__vinculos_apoderados__apoderado__usuario_id=request.user.pk,
-                cuota__jugador__vinculos_apoderados__activo=True,
-                cuota__jugador__vinculos_apoderados__puede_gestionar=True,
-            )
-        )
+        .filter(cuota__jugador__in=_jugadores_autorizados_para_cuotas(request.user))
         .select_related("cuota", "cuota__jugador", "usuario")
-        .distinct()
     )
 
     pago = get_object_or_404(
@@ -526,10 +528,14 @@ def comprobante_pago(request, pago_id):
         pk=pago_id,
     )
 
+    principal_id = pago.pago_principal_id or pago.pk
+    grupo_autorizado = list(
+        pagos_autorizados.filter(Q(pk=principal_id) | Q(pago_principal_id=principal_id)).order_by("pk")
+    )
     return render(
         request,
         "finanzas/comprobante_pago.html",
-        {"pago": pago, **_contexto_grupo(pago.pagos_de_la_transaccion())},
+        {"pago": pago, **_contexto_grupo(grupo_autorizado)},
     )
 
 
@@ -541,16 +547,8 @@ def descargar_comprobante_pdf(request, pago_id):
         Pago.objects.filter(
             estado=Pago.Estado.CONFIRMADO,
         )
-        .filter(
-            Q(cuota__jugador__usuario_id=request.user.pk)
-            | Q(
-                cuota__jugador__vinculos_apoderados__apoderado__usuario_id=request.user.pk,
-                cuota__jugador__vinculos_apoderados__activo=True,
-                cuota__jugador__vinculos_apoderados__puede_gestionar=True,
-            )
-        )
+        .filter(cuota__jugador__in=_jugadores_autorizados_para_cuotas(request.user))
         .select_related("cuota", "cuota__jugador")
-        .distinct()
     )
 
     pago = get_object_or_404(

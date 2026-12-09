@@ -776,6 +776,11 @@ def crear_nomina(*, usuario, categoria, titulo, fecha, lugar="", evento=None, ju
     Lanza ValidationError con los errores por campo (titulo, fecha, lugar_tipo,
     observaciones, jugadores); "categoria" y "evento" no tienen campo propio.
     """
+    if evento is not None:
+        if fecha != evento.fecha:
+            raise ValidationError({"fecha": "La fecha de la nómina debe coincidir con la del partido del calendario."})
+        fecha = evento.fecha
+
     errores = {}
 
     def agregar(campo, mensaje):
