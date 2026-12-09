@@ -24,6 +24,7 @@ def accesos_institucionales(request):
     usuario_encabezado = request.user
     roles_encabezado = []
     solicitudes_menu_total = 0
+    reportes_salud_menu_total = 0
     if getattr(usuario_encabezado, "is_authenticated", False):
         from deportivo.permisos import es_administracion, es_entrenador
 
@@ -43,7 +44,13 @@ def accesos_institucionales(request):
             )
             solicitudes_menu_total = SolicitudInscripcion.objects.filter(estado__in=estados_abiertos).count()
         if es_entrenador(usuario_encabezado):
+            from deportivo.models import ReporteLesion
+            from deportivo.services import reportes_para_validar
+
             roles_encabezado.append("Entrenador")
+            reportes_salud_menu_total = reportes_para_validar(usuario_encabezado).filter(
+                estado=ReporteLesion.Estado.PENDIENTE,
+            ).count()
 
         # Secretaría y Comité provienen del mismo mapa de accesos institucional.
         roles_encabezado.extend(perfiles)
@@ -58,4 +65,5 @@ def accesos_institucionales(request):
             "institucional_perfiles": perfiles,
             "roles_encabezado": roles_encabezado,
             "solicitudes_menu_total": solicitudes_menu_total,
+            "reportes_salud_menu_total": reportes_salud_menu_total,
             "institucional_acceso_tesoreria": disponible and request.user.groups.filter(name="Tesorería").exists()}
