@@ -863,8 +863,13 @@ class NominaTest(TestCase):
         respuesta = self.client.get(reverse("deportivo:nueva_nomina"), {"evento": partido.pk})
         self.assertContains(respuesta, 'value="Ayllu vs Tacna"')
 
-        self.client.post(reverse("deportivo:nueva_nomina"), self.datos(evento=partido.pk, titulo="Ayllu vs Tacna"))
-        self.assertEqual(Nomina.objects.get().evento, partido)
+        respuesta = self.client.post(
+            reverse("deportivo:nueva_nomina"),
+            self.datos(evento=partido.pk, titulo=partido.titulo, fecha=partido.fecha.isoformat()),
+        )
+        nomina = Nomina.objects.get()
+        self.assertRedirects(respuesta, reverse("deportivo:ver_nomina", args=[nomina.pk]))
+        self.assertEqual((nomina.evento, nomina.fecha), (partido, partido.fecha))
 
     def test_pdf_de_la_nomina(self):
         self.client.force_login(self.entrenador)

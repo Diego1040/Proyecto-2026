@@ -49,7 +49,7 @@
       {% with grupos=user.groups.all %}
         {% for grupo in grupos %}
           {% if grupo.name == "Administración" %}
-            {% include "componentes/enlace_menu.html" with destino="solicitudes_administracion" texto="Solicitudes" %}
+            {% include "componentes/enlace_menu.html" with destino="solicitudes_administracion" texto="Solicitudes" contador_seccion_menu=solicitudes_menu_total etiqueta_contador_menu="por resolver" %}
             {% include "componentes/enlace_menu.html" with destino="categorias_jugadores" texto="Categorías" %}
             {% include "componentes/enlace_menu.html" with destino="deportivo:cuerpo_tecnico" texto="Cuerpo técnico" %}
           {% endif %}
@@ -60,7 +60,7 @@
             {% ifchanged %}
               {% include "componentes/enlace_menu.html" with destino="deportivo:entrenamientos" texto="Entrenamientos" %}
               {% include "componentes/enlace_menu.html" with destino="deportivo:nominas" texto="Nóminas" %}
-              {% include "componentes/enlace_menu.html" with destino="deportivo:revisar_lesiones" texto="Salud y restricciones" %}
+              {% include "componentes/enlace_menu.html" with destino="deportivo:revisar_lesiones" texto="Salud y restricciones" contador_seccion_menu=reportes_salud_menu_total etiqueta_contador_menu="por revisar" %}
             {% endifchanged %}
           {% endif %}
         {% endfor %}

@@ -43,6 +43,21 @@ class PermisoValidarSaludTest(TestCase):
         self.assertNotContains(respuesta, f'name="reporte_id" value="{self.ajeno.pk}"')
         self.assertContains(respuesta, "Solo el entrenador de")
 
+    def test_contador_salud_solo_cuenta_reportes_que_el_entrenador_puede_validar(self):
+        indicador = 'aria-label="1 por revisar"'
+        for usuario in (self.entrenador, self.mixto):
+            with self.subTest(usuario=usuario.pk):
+                self.client.force_login(usuario)
+                self.assertContains(self.client.get(self.url), indicador)
+
+        self.client.post(self.url, {"reporte_id": self.propio.pk, "decision": "VALIDADO"})
+        self.assertNotContains(self.client.get(self.url), ' por revisar"')
+
+        self.client.force_login(self.mama)
+        panel = self.client.get(reverse("panel"))
+        self.assertNotContains(panel, indicador)
+        self.assertEqual(panel.context["reportes_salud_menu_total"], 0)
+
     def test_no_puede_validar_categoria_ajena_por_post(self):
         self.client.post(self.url, {"reporte_id": self.ajeno.pk, "decision": "VALIDADO"})
         self.ajeno.refresh_from_db()
