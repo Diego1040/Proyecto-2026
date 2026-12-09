@@ -79,6 +79,35 @@ class EstadoCuentaTests(BaseInterfazFinanzas):
         self.assertNotContains(respuesta, "✓ Al día")
         self.assertContains(respuesta, "1 vencida")
 
+    def test_filtro_de_estado_solo_recorta_las_filas_del_historial(self):
+        hoy = timezone.localdate()
+        pagada = self.pago(3).cuota
+        vencida = Cuota.objects.create(
+            jugador=self.jugador, concepto="Cuota de prueba vencida", periodo=date(2026, 4, 1),
+            monto=Decimal("17000"), fecha_vencimiento=hoy - timedelta(days=1),
+            estado=Cuota.Estado.PENDIENTE,
+        )
+        por_vencer = Cuota.objects.create(
+            jugador=self.jugador, concepto="Cuota de prueba por vencer", periodo=date(2026, 5, 1),
+            monto=Decimal("13000"), fecha_vencimiento=hoy + timedelta(days=1),
+            estado=Cuota.Estado.PENDIENTE,
+        )
+        for estado, cuota_visible in (
+            ("PAGADA", pagada), ("VENCIDA", vencida), ("PENDIENTE", por_vencer),
+        ):
+            with self.subTest(estado=estado):
+                respuesta = self.client.get(reverse("finanzas:mis_cuotas"), {"estado": estado})
+                self.assertContains(respuesta, "3 cuotas registradas")
+                self.assertContains(respuesta, "1 vencida")
+                self.assertContains(respuesta, "1 por vencer")
+                self.assertContains(respuesta, "Total sin pagar: $30.000")
+                self.assertNotContains(respuesta, "✓ Al día")
+                grupo = respuesta.context["pagina_jugadores"][0]
+                self.assertEqual([cuota.pk for cuota in grupo["cuotas"]], [cuota_visible.pk])
+                self.assertEqual(respuesta.context["deuda_vencida_total"], Decimal("17000"))
+                self.assertEqual(respuesta.context["pendiente_por_vencer_total"], Decimal("13000"))
+                self.assertEqual(respuesta.context["pagado_total"], Decimal("20000"))
+
     def test_comprobante_muestra_el_concepto_real_de_la_cuota(self):
         pago = self.pago(3)
         pago.cuota.concepto = "Matrícula 2026"

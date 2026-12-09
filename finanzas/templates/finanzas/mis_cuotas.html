@@ -872,10 +872,10 @@
             <span class="grupo-cuotas__nombre">
               <strong>{{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}</strong>
               <span class="grupo-cuotas__indicadores">
-                <span>{{ grupo.cuotas|length }} cuota{{ grupo.cuotas|length|pluralize }} registrada{{ grupo.cuotas|length|pluralize }}</span>
-                {% if grupo.cuotas_vencidas %}<span class="con-deuda">{{ grupo.cuotas_vencidas|length }} vencida{{ grupo.cuotas_vencidas|length|pluralize }}</span>{% endif %}
-                {% if grupo.cuotas_por_vencer %}<span>{{ grupo.cuotas_por_vencer|length }} por vencer</span>{% endif %}
-                {% if grupo.total_pendiente %}<span>Total sin pagar: ${{ grupo.total_pendiente|floatformat:"0g" }}</span>{% else %}<span class="al-dia">✓ Al día</span>{% endif %}
+                <span>{{ grupo.resumen.cantidad }} cuota{{ grupo.resumen.cantidad|pluralize }} registrada{{ grupo.resumen.cantidad|pluralize }}</span>
+                {% if grupo.resumen.vencidas %}<span class="con-deuda">{{ grupo.resumen.vencidas }} vencida{{ grupo.resumen.vencidas|pluralize }}</span>{% endif %}
+                {% if grupo.resumen.por_vencer %}<span>{{ grupo.resumen.por_vencer }} por vencer</span>{% endif %}
+                {% if grupo.resumen.vencidas or grupo.resumen.por_vencer %}<span>Total sin pagar: ${{ grupo.resumen.total_pendiente|floatformat:"0g" }}</span>{% else %}<span class="al-dia">✓ Al día</span>{% endif %}
               </span>
             </span>
             <span class="grupo-cuotas__toggle">
