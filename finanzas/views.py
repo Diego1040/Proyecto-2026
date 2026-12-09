@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -302,6 +302,7 @@ def mis_cuotas(request):
 
     filtro_jugador = request.GET.get("jugador", "").strip()
     filtro_estado = request.GET.get("estado", "").strip()
+    cuotas_autorizadas = cuotas
 
     if filtro_jugador.isdigit():
         cuotas = cuotas.filter(jugador_id=int(filtro_jugador))
@@ -333,6 +334,21 @@ def mis_cuotas(request):
         ),
         fecha=hoy,
     )
+    # El filtro de estado solo cambia las filas del historial del jugador.
+    pendientes = Q(estado=Cuota.Estado.PENDIENTE)
+    resumen_historial_por_jugador = {
+        resumen["jugador_id"]: resumen
+        for resumen in cuotas_autorizadas.filter(
+            jugador_id__in=[grupo["jugador"].pk for grupo in jugadores_agrupados]
+        ).order_by().values("jugador_id").annotate(
+            cantidad=Count("pk"),
+            vencidas=Count("pk", filter=pendientes & Q(fecha_vencimiento__lt=hoy)),
+            por_vencer=Count("pk", filter=pendientes & Q(fecha_vencimiento__gte=hoy)),
+            total_pendiente=Sum("monto", filter=pendientes, default=Decimal("0")),
+        )
+    }
+    for grupo in jugadores_agrupados:
+        grupo["resumen"] = resumen_historial_por_jugador[grupo["jugador"].pk]
     pagina_jugadores = Paginator(jugadores_agrupados, 20).get_page(
         request.GET.get("page")
     )
