@@ -109,8 +109,13 @@
             {% for error in errores_campo.titulo %}<span class="yerro">{{ error }}</span>{% endfor %}
           </label>
           <label class="campo">Fecha del partido
-            <input type="date" name="fecha" id="fecha-partido" required min="{{ hoy|date:'Y-m-d' }}" max="{{ fecha_maxima|date:'Y-m-d' }}" value="{{ fecha_partido|date:'Y-m-d' }}">
-            <small>Al cambiar la fecha se actualizan los jugadores disponibles.</small>
+            {% if evento %}
+              <input type="date" name="fecha" id="fecha-partido" readonly aria-describedby="ayuda-fecha-partido" value="{{ fecha_partido|date:'Y-m-d' }}">
+              <small id="ayuda-fecha-partido">La fecha se toma del partido vinculado en el calendario.</small>
+            {% else %}
+              <input type="date" name="fecha" id="fecha-partido" required min="{{ hoy|date:'Y-m-d' }}" max="{{ fecha_maxima|date:'Y-m-d' }}" value="{{ fecha_partido|date:'Y-m-d' }}">
+              <small>Al cambiar la fecha se actualizan los jugadores disponibles.</small>
+            {% endif %}
             {% for error in errores_campo.fecha %}<span class="yerro">{{ error }}</span>{% endfor %}
           </label>
         </div>
@@ -396,7 +401,7 @@
 
       // Al cambiar la fecha se recalculan los disponibles (lesiones vigentes ese día)
       var fecha = document.getElementById('fecha-partido');
-      if (fecha) {
+      if (fecha && !fecha.readOnly) {
         fecha.addEventListener('change', function () {
           if (!fecha.value) { return; }
           var form = fecha.form;

@@ -227,20 +227,22 @@
             </article>
           {% endfor %}
 
-          {% with pendientes=grupo.jugador.cuotas_pendientes_aviso %}
-            <div class="aviso-alumno__pendientes">
-              {% if pendientes %}
-                <p><strong>Cuotas pendientes actualmente:</strong> {{ pendientes|length }}</p>
-                <ul>
-                  {% for cuota_pendiente in pendientes %}
-                    <li>{{ cuota_pendiente.periodo|date:"F Y" }} · ${{ cuota_pendiente.monto|floatformat:"0g" }} · vence {{ cuota_pendiente.fecha_vencimiento|date:"d/m/Y" }}</li>
-                  {% endfor %}
-                </ul>
-              {% else %}
-                <p class="sub">Actualmente no hay cuotas pendientes para este jugador.</p>
-              {% endif %}
-            </div>
-          {% endwith %}
+          {% if grupo.acceso_cuotas_actuales %}
+            {% with pendientes=grupo.jugador.cuotas_pendientes_aviso %}
+              <div class="aviso-alumno__pendientes">
+                {% if pendientes %}
+                  <p><strong>Cuotas pendientes actualmente:</strong> {{ pendientes|length }}</p>
+                  <ul>
+                    {% for cuota_pendiente in pendientes %}
+                      <li>{{ cuota_pendiente.periodo|date:"F Y" }} · ${{ cuota_pendiente.monto|floatformat:"0g" }} · vence {{ cuota_pendiente.fecha_vencimiento|date:"d/m/Y" }}</li>
+                    {% endfor %}
+                  </ul>
+                {% else %}
+                  <p class="sub">Actualmente no hay cuotas pendientes para este jugador.</p>
+                {% endif %}
+              </div>
+            {% endwith %}
+          {% endif %}
         </div>
       </details>
     {% empty %}

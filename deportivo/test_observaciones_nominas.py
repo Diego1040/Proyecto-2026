@@ -6,7 +6,7 @@ Observaciones del profe (1 de diciembre) sobre nóminas:
 - Botones para seleccionar todos / los primeros 12.
 - Lugar estandarizado con "Otro".
 """
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from usuarios.models import AlertaSalud, Categoria, Jugador
 
-from .models import Asistencia, Entrenamiento, Nomina, PerfilEntrenador, ReporteLesion
+from .models import Asistencia, Entrenamiento, Evento, Nomina, PerfilEntrenador, ReporteLesion
 from .services import LUGAR_OTRO, LUGARES_PARTIDO, candidatos_nomina
 
 RUTS = ["23100001-1", "23100002-K", "23100003-8", "23100004-6", "23100005-4", "23100006-2"]
@@ -98,6 +98,41 @@ class NominaObservacionesTest(TestCase):
         self.assertNotIn("Prueba0, Jugador0", disponibles)
         self.assertIn("Prueba0, Jugador0", no_disponibles)
         self.assertIn("Licencia médica", no_disponibles)
+
+    def test_partido_vinculado_fija_fecha_y_rechaza_discrepancia_antes_de_guardar(self):
+        partido = Evento.objects.create(
+            tipo=Evento.Tipo.PARTIDO, categoria=self.u15, titulo="Amistoso del calendario",
+            fecha=self.hoy + timedelta(days=3), hora=time(18), lugar=LUGARES_PARTIDO[0],
+            creado_por=self.entrenador,
+        )
+        self.lesion(inicio=self.hoy, fin=partido.fecha)
+        fecha_distinta = partido.fecha + timedelta(days=1)
+        url = reverse("deportivo:nueva_nomina")
+        consulta = self.client.get(url, {"evento": partido.pk, "fecha": fecha_distinta.isoformat()})
+        self.assertContains(consulta, 'id="fecha-partido" readonly')
+        self.assertContains(consulta, "La fecha se toma del partido vinculado")
+        self.assertEqual(consulta.context["fecha_partido"], partido.fecha)
+        candidato = next(c for c in consulta.context["candidatos"] if c["jugador"] == self.lesionado)
+        self.assertTrue(candidato["bloqueado_restriccion"])
+
+        respuesta = self.enviar(self.jugadores, fecha_distinta, evento=partido.pk)
+        self.assertIn("fecha", respuesta.context["errores_campo"])
+        self.assertContains(respuesta, "La fecha de la nómina debe coincidir con la del partido")
+        self.assertEqual(respuesta.context["fecha_partido"], partido.fecha)
+        self.assertFalse(Nomina.objects.exists())
+
+        self.enviar(self.jugadores[1:], partido.fecha, evento=partido.pk)
+        nomina = Nomina.objects.get()
+        self.assertEqual((nomina.evento_id, nomina.fecha), (partido.pk, partido.fecha))
+
+    def test_nomina_sin_partido_conserva_fecha_editable(self):
+        fecha = self.hoy + timedelta(days=4)
+        url = reverse("deportivo:nueva_nomina")
+        consulta = self.client.get(url, {"categoria": self.u15.pk, "fecha": fecha.isoformat()})
+        self.assertContains(consulta, 'id="fecha-partido" required')
+        self.enviar(self.jugadores, fecha)
+        nomina = Nomina.objects.get()
+        self.assertEqual((nomina.evento_id, nomina.fecha), (None, fecha))
 
     # ---------- Asistencia baja ----------
     @override_settings(AYLLU_ASISTENCIA_MINIMA_NOMINA=50)

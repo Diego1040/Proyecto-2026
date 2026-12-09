@@ -273,6 +273,33 @@ class SeguimientoCobranzaTests(TestCase):
 
 
 
+    def test_aviso_historico_no_muestra_cuotas_actuales_si_se_pierde_el_permiso(self):
+        hoy = timezone.localdate()
+        AvisoCobranza.objects.create(
+            jugador=self.jugador, responsable=self.tesorera, usuario_destinatario=self.admin,
+            fecha_aviso=hoy - timedelta(days=10), medio="Llamada telefónica",
+            destinatario="Apoderada Ejemplo", detalle="Gestión histórica de prueba",
+        )
+        Cuota.objects.create(
+            jugador=self.jugador, periodo=hoy.replace(day=1),
+            fecha_vencimiento=hoy + timedelta(days=5), monto=43789,
+        )
+        vinculo = ApoderadoJugador.objects.get(apoderado=self.apoderado, jugador=self.jugador)
+        self.client.force_login(self.admin)
+        url = reverse("finanzas:historial_avisos_cobranza")
+        self.assertContains(self.client.get(url), "$43.789")
+
+        for permisos in ({"activo": False, "puede_gestionar": True},
+                         {"activo": True, "puede_gestionar": False}):
+            with self.subTest(permisos=permisos):
+                ApoderadoJugador.objects.filter(pk=vinculo.pk).update(**permisos)
+                respuesta = self.client.get(url)
+                self.assertContains(respuesta, "Gestión histórica de prueba")
+                self.assertNotContains(respuesta, "Cuotas pendientes actualmente")
+                self.assertNotContains(respuesta, "$43.789")
+                grupo = respuesta.context["pagina_jugadores"][0]
+                self.assertEqual(grupo["jugador"].cuotas_pendientes_aviso, [])
+
     def test_reintento_no_duplica_y_otra_gestion_conserva_ambas_en_orden(self):
         for _ in range(2):
             self.assertRedirects(self.client.post(self.url, self.datos), self.url)

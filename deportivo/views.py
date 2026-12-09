@@ -829,12 +829,14 @@ def nueva_nomina(request):
 
     # Partido del calendario (opcional) y categoría elegida
     datos = request.POST if request.method == "POST" else request.GET
-    evento = partidos.filter(pk=_id(datos.get("evento"))).first()
+    evento_id = datos.get("evento")
+    evento = partidos.filter(pk=_id(evento_id)).first()
     categoria = evento.categoria if evento else categorias.filter(pk=_id(datos.get("categoria"))).first()
 
     # Fecha del partido: define qué lesiones siguen vigentes ese día
     hoy = timezone.localdate()
-    fecha_partido = _leer_fecha(datos.get("fecha") or "") or (evento.fecha if evento else hoy)
+    fecha_enviada = _leer_fecha(datos.get("fecha"))
+    fecha_partido = evento.fecha if evento else (fecha_enviada or hoy)
 
     # Lugar estandarizado (lista del club + "Otro")
     if "lugar_tipo" in datos:
@@ -846,6 +848,8 @@ def nueva_nomina(request):
     errores_campo = {}
     if request.method == "POST":
         try:
+            if evento_id and evento is None:
+                raise ValidationError({"evento": "El partido elegido ya no está disponible para esta nómina."})
             if error_lugar:
                 raise ValidationError({"lugar_tipo": [error_lugar]})
             nomina = crear_nomina(
@@ -853,7 +857,7 @@ def nueva_nomina(request):
                 categoria=categoria,
                 evento=evento,
                 titulo=request.POST.get("titulo", "").strip(),
-                fecha=_leer_fecha(request.POST.get("fecha")),
+                fecha=fecha_enviada,
                 lugar=lugar,
                 observaciones=request.POST.get("observaciones", "").strip(),
                 jugador_ids=request.POST.getlist("jugadores"),
