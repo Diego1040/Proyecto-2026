@@ -1,1 +1,3 @@
-<a href="{% url destino %}"{% if request.resolver_match.view_name == destino %} aria-current="page"{% endif %}>{{ texto }}</a>
+<a href="{% url destino %}"{% if request.resolver_match.view_name == destino %} aria-current="page"{% endif %}>{{ texto }}{% if contador_seccion_menu %}
+  <span class="menu-club__contador" aria-label="{{ contador_seccion_menu }} {{ etiqueta_contador_menu }}">({{ contador_seccion_menu }})</span>
+{% endif %}</a>

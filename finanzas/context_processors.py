@@ -11,4 +11,13 @@ def avisos_tesoreria_no_leidos(request):
         usuario_destinatario=usuario,
         fecha_lectura__isnull=True,
     ).count()
-    return {"avisos_tesoreria_no_leidos": cantidad}
+    casos_morosidad = 0
+    if usuario.groups.filter(name="Tesorería").exists():
+        from .services import obtener_resumen_morosidad
+
+        casos_morosidad = len(obtener_resumen_morosidad())
+
+    return {
+        "avisos_tesoreria_no_leidos": cantidad,
+        "morosidad_menu_total": casos_morosidad,
+    }
