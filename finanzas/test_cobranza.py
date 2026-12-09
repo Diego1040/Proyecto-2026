@@ -66,6 +66,7 @@ class SeguimientoCobranzaTests(TestCase):
         alertas = self.client.get(reverse("finanzas:morosidad_tesoreria"))
         # El nombre y apellido aparecen como nodos de texto separados en el HTML.
         self.assertContains(alertas, "Mario")
+        self.assertContains(alertas, 'aria-label="1 en morosidad crítica"')
         self.assertContains(alertas, "Ejemplo")
         self.assertNotContains(alertas, "Avisos de cobranza")
         self.assertNotContains(alertas, "Seguimiento de cobranza")
@@ -86,6 +87,7 @@ class SeguimientoCobranzaTests(TestCase):
         pagina_apoderada = cliente_apoderada.get(reverse("finanzas:mis_cuotas"))
         self.assertContains(pagina_apoderada, "Avisos")
         self.assertContains(pagina_apoderada, "(1)")
+        self.assertNotContains(pagina_apoderada, ' en morosidad crítica"')
         # Mario puede aparecer legítimamente en la alerta de morosidad de Mis cuotas.
         # El nombre puede aparecer en el aria-label del contador global del menú.
         # Comprobar que desapareció el bloque de avisos de la plantilla, no ese contador.
@@ -102,6 +104,7 @@ class SeguimientoCobranzaTests(TestCase):
         Cuota.objects.update(estado=Cuota.Estado.PAGADA)
         panel = self.client.get(reverse("finanzas:morosidad_tesoreria"))
         self.assertContains(panel, "No hay jugadores en morosidad crítica")
+        self.assertNotContains(panel, ' en morosidad crítica"')
         # El selector de seguimiento ahora vive en la opción Cobranza del menú,
         # no dentro de la página de alertas de Morosidad.
         self.assertNotContains(panel, "Seguimiento de cobranza")

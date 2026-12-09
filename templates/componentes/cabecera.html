@@ -6,7 +6,7 @@
     gap: 4px;
     white-space: nowrap;
   }
-  .menu-avisos-tesoreria__contador {
+  .menu-club__contador {
     color: #b42318;
     font-size: .82rem;
     font-weight: 800;
@@ -72,14 +72,14 @@
         <span class="menu-avisos-tesoreria">
           {% include "componentes/enlace_menu.html" with destino="finanzas:historial_avisos_cobranza" texto="Avisos" %}
           {% if avisos_tesoreria_no_leidos %}
-            <span class="menu-avisos-tesoreria__contador" aria-label="{{ avisos_tesoreria_no_leidos }} avisos de Tesorería sin leer">({{ avisos_tesoreria_no_leidos }})</span>
+            <span class="menu-club__contador" aria-label="{{ avisos_tesoreria_no_leidos }} avisos de Tesorería sin leer">({{ avisos_tesoreria_no_leidos }})</span>
           {% endif %}
         </span>
         {% include "componentes/enlace_lesion.html" with plantilla="componentes/enlace_menu.html" %}
       {% endif %}
       {% if institucional_acceso_tesoreria %}
         {% include "componentes/enlace_menu.html" with destino="finanzas:tesoreria" texto="Tesorería" %}
-        {% include "componentes/enlace_menu.html" with destino="finanzas:morosidad_tesoreria" texto="Morosidad" %}
+        {% include "componentes/enlace_menu.html" with destino="finanzas:morosidad_tesoreria" texto="Morosidad" contador_seccion_menu=morosidad_menu_total etiqueta_contador_menu="en morosidad crítica" %}
         {% include "componentes/enlace_menu.html" with destino="finanzas:cobranza_jugador" texto="Cobranza" %}
         {% include "componentes/enlace_menu.html" with destino="finanzas:listar_becas" texto="Gestionar becas" %}
       {% endif %}
