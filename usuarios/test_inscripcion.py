@@ -580,6 +580,31 @@ class GestionSolicitudesSprint2Test(TestCase):
         self.assertContains(listado, "Jugador En revisión")
         self.assertContains(detalle, "Solicitud #")
 
+    def test_contador_solicitudes_solo_administracion_y_hasta_resolver(self):
+        self.client.force_login(self.administracion)
+        url = reverse("solicitudes_administracion")
+        indicador = 'aria-label="1 por resolver"'
+        self.assertContains(self.client.get(url), indicador)
+
+        marcar_solicitud_en_revision(solicitud=self.solicitud, usuario=self.administracion)
+        self.assertContains(self.client.get(url), indicador)
+
+        rechazar_solicitud_inscripcion(
+            solicitud=self.solicitud,
+            usuario=self.administracion,
+            motivo="Se verifico la documentacion de prueba.",
+        )
+        self.assertNotContains(self.client.get(url), ' por resolver"')
+
+        SolicitudInscripcion.objects.filter(pk=self.solicitud.pk).update(
+            estado=SolicitudInscripcion.Estado.PENDIENTE,
+        )
+        self.client.force_login(self.usuario_sin_permiso)
+        self.usuario_sin_permiso.groups.add(Group.objects.get_or_create(name="Entrenador")[0])
+        panel = self.client.get(reverse("panel"))
+        self.assertNotContains(panel, indicador)
+        self.assertEqual(panel.context["solicitudes_menu_total"], 0)
+
     def test_usuario_sin_grupo_no_accede_ni_cambia_estado(self):
         self.client.force_login(self.usuario_sin_permiso)
 
