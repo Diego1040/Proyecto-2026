@@ -176,6 +176,21 @@ class Evento(models.Model):
     def __str__(self):
         return f"{self.get_tipo_display()} - {self.titulo} ({self.fecha:%d-%m-%Y})"
 
+class AvisoPartido(models.Model):
+    evento = models.ForeignKey(Evento, on_delete=models.CASCADE, related_name="avisos")
+    destinatario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="avisos_partidos",
+    )
+    leido_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["destinatario", "evento"], name="deportivo_aviso_partido_unico",
+            ),
+        ]
+
+
 class Nomina(models.Model):
     categoria = models.ForeignKey(
         Categoria,

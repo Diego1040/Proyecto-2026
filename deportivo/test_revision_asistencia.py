@@ -91,6 +91,23 @@ class RevisionAsistenciaTest(TestCase):
         respuesta = self.client.get(reverse("perfil_apoderado"))
         self.assertContains(respuesta, "solo inasistencias justificadas")
 
+    def test_alta_y_edicion_comparten_controles_y_justificacion(self):
+        e = self.lista(0, "JUSTIFICADO", "Viaje familiar")
+        nueva = Entrenamiento.objects.create(
+            categoria=self.u15, nombre="Sesión nueva", duracion=60,
+            fecha=self.hoy, creado_por=self.entrenador,
+        )
+        self.client.force_login(self.entrenador)
+        for sesion, accion in ((nueva, "Guardar asistencia"), (e, "Guardar cambios de la lista")):
+            with self.subTest(sesion=sesion.pk):
+                respuesta = self.client.get(reverse("deportivo:tomar_asistencia", args=[sesion.pk]))
+                self.assertContains(respuesta, 'class="identificacion"')
+                self.assertContains(respuesta, 'class="opciones" role="radiogroup"')
+                self.assertContains(respuesta, 'class="campo justif"')
+                self.assertContains(respuesta, accion)
+                self.assertContains(respuesta, 'data-cuenta="JUSTIFICADO"')
+        self.assertContains(respuesta, 'value="Viaje familiar"')
+
     def test_lista_cerrada_es_solo_lectura_y_registrado_por_una_vez(self):
         otro = Jugador.objects.create(
             rut="23100001-1", nombres="Lucas", apellidos="Saavedra",

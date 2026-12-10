@@ -6,7 +6,9 @@ navegador ("Completa este campo"). Observación del profe del 1 de diciembre.
 import re
 
 from django.template.loader import get_template
-from django.test import SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase
+
+from .models import Usuario
 
 FORMULARIOS = [
     # (plantilla, texto que identifica el formulario)
@@ -43,8 +45,19 @@ class SinAvisosDelNavegadorTest(SimpleTestCase):
         self.assertIn("Elige si apruebas o rechazas la solicitud.", fuente)
 
     def test_textos_de_cuotas_en_singular_y_plural(self):
+        solicitud = RequestFactory().get("/")
+        solicitud.user = Usuario(first_name="Tesorería")
         for plantilla in ("finanzas/mis_cuotas.html", "finanzas/pagos.html"):
-            with self.subTest(plantilla=plantilla):
-                fuente = get_template(plantilla).template.source
-                self.assertNotIn("}} cuotas registradas", fuente)
-                self.assertIn("registrada{{ grupo.cuotas|length|pluralize }}", fuente)
+            for cantidad, texto in ((1, "1 cuota registrada"), (2, "2 cuotas registradas")):
+                with self.subTest(plantilla=plantilla, cantidad=cantidad):
+                    # Mis cuotas conserva el total del jugador aunque solo se vea una fila.
+                    visibles = 1 if plantilla == "finanzas/mis_cuotas.html" else cantidad
+                    grupo = {
+                        "cuotas": [{"pk": pk, "estado": "PAGADA"} for pk in range(1, visibles + 1)],
+                        "resumen": {"cantidad": cantidad},
+                    }
+                    contenido = get_template(plantilla).render({
+                        "request": solicitud,
+                        "pagina_jugadores": [grupo],
+                    })
+                    self.assertIn(f"<span>{texto}</span>", contenido)

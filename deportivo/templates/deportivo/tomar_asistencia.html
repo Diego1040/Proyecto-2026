@@ -4,14 +4,16 @@
 <style>
 .volver{color:var(--gris);font-size:.9rem;text-decoration:none}
 .volver:hover{color:var(--tinta)}
-.jug{padding:16px;border-top:1px solid var(--linea)}
+.jug{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:16px;border-top:1px solid var(--linea)}
 .jug:first-child{border-top:0}
-.jug b{display:block;font-weight:600}
+.jug > *, .jug .justif input{min-width:0}
+.jug .identificacion > b{display:block;font-weight:600}
+.jug .identificacion{overflow-wrap:anywhere}
 .jug small{color:var(--gris);font-size:.84rem}
-/* Botones grandes, fáciles de tocar en el celular */
-.opciones{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;max-width:480px}
+.opciones{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:480px}
 .opciones input{position:absolute;opacity:0;width:1px;height:1px}
-.opciones label{display:block;text-align:center;padding:11px 4px;border:1px solid var(--linea);border-radius:5px;font-weight:600;font-size:.9rem;cursor:pointer;background:var(--blanco);color:var(--gris)}
+.opciones label{display:grid;place-items:center;min-height:44px;text-align:center;padding:8px 3px;border:1px solid var(--linea);border-radius:5px;font-weight:600;font-size:.9rem;overflow-wrap:anywhere;cursor:pointer;background:var(--blanco);color:var(--gris)}
+.opciones[data-restringido="true"]{grid-template-columns:minmax(0,max-content)}
 .opciones input:checked + label.PRESENTE{background:var(--verde-fondo);border-color:var(--verde);color:var(--verde)}
 .opciones input:checked + label.AUSENTE{background:var(--rojo-fondo);border-color:var(--rojo);color:var(--rojo)}
 .opciones input:checked + label.JUSTIFICADO{background:var(--ambar-fondo);border-color:var(--ambar);color:var(--ambar)}
@@ -23,9 +25,13 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
 .cuidado .alerta{display:inline-block;margin:0 6px 4px 0;padding:3px 8px;border-radius:4px;background:var(--rojo-fondo);color:var(--rojo);font-weight:600}
 .cuidado summary{cursor:pointer;color:var(--gris)}
 .cuidado p{margin:6px 0 0}
-.jug .justif{display:none;margin-top:10px;max-width:480px}
+.jug .justif{display:none;margin:0;max-width:480px}
 .jug .justif input{width:100%}
 .jug:has(input[value="JUSTIFICADO"]:checked) .justif{display:grid}
+.jug .nota-asistencia{margin:0;white-space:normal;overflow-wrap:anywhere;justify-self:start}
+@media(min-width:800px){
+  .jug{grid-template-columns:minmax(0,1fr) minmax(240px,1.2fr) minmax(0,1fr);gap:16px;align-items:start}
+}
 .resumen{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
 .resumen .pill{font-size:.85rem}
 .resumen .btn{margin-left:auto}
@@ -45,7 +51,7 @@ fieldset:disabled .opciones input:checked + label{opacity:1}
       <p class="sub">Guardada por {{ ultimo_registro.registrado_por.get_full_name|default:ultimo_registro.registrado_por.rut }} · {{ ultimo_registro.modificado_en|date:"d/m/Y H:i" }}</p>
     {% endif %}
     {% if filas and puede_modificar %}
-      <p class="sub">Marca a cada jugador. Si elige <b>Justificado</b>, escribe el motivo.{% if ya_registrada %} La lista ya se pasó: puedes corregirla y volver a guardar.{% endif %}</p>
+      <p class="sub">Marca a cada jugador. Si eliges <b>Justificado</b>, escribe el motivo.{% if ya_registrada %} La lista ya se pasó: puedes corregirla y volver a guardar.{% endif %}</p>
     {% endif %}
   </div>
 
@@ -82,6 +88,7 @@ fieldset:disabled .opciones input:checked + label{opacity:1}
         {% for fila in filas %}
           {% with j=fila.jugador %}
           <div class="jug">
+            <div class="identificacion">
             <b>{{ j.nombres }} {{ j.apellidos }}</b>
             {% with c=fila.cuidado %}
             {% if c.alertas or c.contacto %}
@@ -102,6 +109,7 @@ fieldset:disabled .opciones input:checked + label{opacity:1}
             {% if fila.corregido_por_otro %}
               <small>Registrado por {{ fila.registro.registrado_por.get_full_name|default:fila.registro.registrado_por.rut }} · {{ fila.registro.modificado_en|date:"d/m/Y H:i" }}</small>
             {% endif %}
+            </div>
             {% if fila.registro_historico_protegido %}
               <div class="opciones" role="radiogroup" aria-label="Asistencia histórica de {{ j.nombres }}" data-restringido="true">
                 <input type="radio" id="e{{ j.pk }}HISTORICO" value="{{ fila.estado }}" checked disabled>
@@ -109,7 +117,7 @@ fieldset:disabled .opciones input:checked + label{opacity:1}
               </div>
               <input type="hidden" name="estado_{{ j.pk }}" value="{{ fila.estado }}">
               <input type="hidden" name="justificacion_{{ j.pk }}" value="{{ fila.justificacion }}">
-              <p class="pill esp" style="margin:8px 0 0;white-space:normal;display:inline-block;max-width:100%">Registro histórico conservado. La restricción validada posteriormente no modificará esta asistencia.</p>
+              <p class="pill esp nota-asistencia">Registro histórico conservado. La restricción validada posteriormente no modificará esta asistencia.</p>
             {% elif fila.bloqueada_por_restriccion %}
               <div class="opciones" role="radiogroup" aria-label="Asistencia restringida de {{ j.nombres }}" data-restringido="true">
                 <input type="radio" id="e{{ j.pk }}JUSTIFICADO" value="JUSTIFICADO" checked disabled>
@@ -117,7 +125,7 @@ fieldset:disabled .opciones input:checked + label{opacity:1}
               </div>
               <input type="hidden" name="estado_{{ j.pk }}" value="JUSTIFICADO">
               <input type="hidden" name="justificacion_{{ j.pk }}" value="{{ fila.justificacion }}">
-              <p class="pill esp" style="margin:8px 0 0;white-space:normal;display:inline-block;max-width:100%">Restricción validada vigente para esta fecha. La asistencia queda fijada como Justificado.</p>
+              <p class="pill esp nota-asistencia">Restricción validada vigente para esta fecha. La asistencia queda fijada como Justificado.</p>
             {% else %}
               <div class="opciones" role="radiogroup" aria-label="Asistencia de {{ j.nombres }}" data-restringido="false">
                 {% for valor, texto in estados %}

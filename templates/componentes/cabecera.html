@@ -86,7 +86,7 @@
       {% if institucional_accesos.gestionar_actas %}{% include "componentes/enlace_menu.html" with destino="institucional:actas" texto="Actas" %}{% endif %}
       {% if institucional_accesos.comite %}{% include "componentes/enlace_menu.html" with destino="institucional:sanciones" texto="Disciplina" %}{% endif %}
       {% if institucional_disponible or user.jugador or user.apoderado %}
-        {% include "componentes/enlace_menu.html" with destino="deportivo:calendario" texto="Calendario" %}
+        {% include "componentes/enlace_menu.html" with destino="deportivo:calendario" texto="Calendario" contador_seccion_menu=avisos_deportivos_menu_total etiqueta_contador_menu=avisos_deportivos_menu_etiqueta %}
       {% endif %}
       {% if institucional_disponible %}{% include "componentes/enlace_menu.html" with destino="institucional:inicio" texto="Institucional" %}{% endif %}
       {% if perms.usuarios.view_periodoinactividad or perms.usuarios.change_periodoinactividad %}
