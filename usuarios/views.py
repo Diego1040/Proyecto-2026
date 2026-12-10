@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
+from deportivo.avisos import avisos_deportivos_panel
 from deportivo.permisos import es_administracion, es_entrenador  # NUEVO (HU-07)
 from deportivo.services import resumen_asistencia_mes  # NUEVO (HU-07)
 from institucional.permisos import puede_acceder as puede_acceder_institucional
@@ -142,6 +143,7 @@ def panel(request):
         "avisos_panel": avisos_panel,
         "avisos_panel_no_leidos": avisos_panel_no_leidos,
         "alertas_panel_morosidad": alertas_panel_morosidad,
+        "avisos_deportivos": avisos_deportivos_panel(usuario) if tiene_apoderado else [],
     })
 
 

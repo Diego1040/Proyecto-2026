@@ -163,7 +163,7 @@ class NominaObservacionesTest(TestCase):
     def test_botones_de_seleccion(self):
         respuesta = self.client.get(reverse("deportivo:nueva_nomina"), {"categoria": self.u15.pk})
         self.assertContains(respuesta, "Seleccionar todos")
-        self.assertContains(respuesta, "Primeros 12")
+        self.assertContains(respuesta, "Completar con los primeros resultados")
         self.assertContains(respuesta, "Quitar selección")
 
     # ---------- Lugar estandarizado ----------

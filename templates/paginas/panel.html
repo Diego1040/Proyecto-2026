@@ -164,6 +164,30 @@
     </section>
   {% endif %}
 
+  {% if tiene_perfil_apoderado %}
+    <section class="grupo-tareas avisos-panel" style="margin-bottom:20px" aria-labelledby="titulo-avisos-deportivos">
+      <h2 id="titulo-avisos-deportivos">Avisos deportivos</h2>
+      {% for aviso in avisos_deportivos %}
+        <article class="acceso-tarea" style="flex-wrap:wrap;overflow-wrap:anywhere">
+          <span>
+            <strong>{{ aviso.evento.titulo }}</strong>
+            <small>Partido publicado · {{ aviso.evento.categoria }}</small>
+            <small>{{ aviso.jugadores|join:", " }}</small>
+            <small>{{ aviso.evento.fecha|date:"d/m/Y" }} · {{ aviso.evento.hora|time:"H:i" }} · {{ aviso.evento.lugar }}</small>
+            <small>Este aviso informa una publicación en el calendario. La convocatoria oficial se gestiona por separado.</small>
+            <a class="enlace-area" href="{{ aviso.url_calendario }}">Ver en el calendario</a>
+          </span>
+          <form method="post" action="{% url 'deportivo:marcar_aviso_partido_leido' aviso.pk %}">
+            {% csrf_token %}
+            <button class="btn gris chico" type="submit">Marcar como leído</button>
+          </form>
+        </article>
+      {% empty %}
+        <p>No hay avisos deportivos sin leer.</p>
+      {% endfor %}
+    </section>
+  {% endif %}
+
   <div class="grupos-tareas">
     {% if es_administracion %}
       <section class="grupo-tareas">
