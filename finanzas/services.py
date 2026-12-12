@@ -8,7 +8,7 @@ from .models import (
     Beca, Cuota, NotificacionFinanciera, CorreoFinanzasVerificado,
 )
 
-from django.db.models import Count, Exists, OuterRef, Q, Sum
+from django.db.models import Count, Exists, F, OuterRef, Q, Sum
 from usuarios.models import Jugador, PeriodoInactividad
 
 
@@ -25,6 +25,9 @@ def jugadores_con_cobertura_mensual(periodo):
     ).filter(
         Q(estado__in=[Beca.Estado.ACTIVA, Beca.Estado.RENOVADA])
         | Q(estado=Beca.Estado.FINALIZADA, fecha_finalizacion__gt=fin)
+        # Cerrar después del término conserva la cobertura del período original,
+        # incluso si la decisión se registra en el mismo mes del término.
+        | Q(estado=Beca.Estado.FINALIZADA, fecha_finalizacion__gt=F("fecha_termino"))
     )
     inactividades = PeriodoInactividad.objects.filter(
         jugador_id=OuterRef("pk"), fecha_inicio__lte=fin,

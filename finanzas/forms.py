@@ -6,6 +6,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from usuarios.models import Apoderado, ApoderadoJugador, Jugador, Usuario
+from .becas import jugadores_elegibles, periodo_superpuesto, termino_beca
 from .models import AvisoCobranza, Beca, Cuota, sumar_meses
 
 from django.db.models import Q
@@ -357,108 +358,41 @@ class PagoManualForm(forms.Form):
 
 
 class BecaForm(forms.ModelForm):
-    jugador = forms.ModelChoiceField(
-        queryset=Jugador.objects.none(),
-        label="Jugador",
-        empty_label="Selecciona un jugador",
-    )
-
+    jugador = forms.ModelChoiceField(queryset=Jugador.objects.none(), widget=forms.HiddenInput)
     fecha_inicio = forms.DateField(
-        label="Fecha de inicio de la beca",
-        widget=forms.DateInput(
-            attrs={"type": "date"},
-        ),
+        label="Fecha de inicio", widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+    )
+    observaciones = forms.CharField(
+        label="Motivo de otorgamiento", min_length=10, max_length=500,
+        widget=forms.Textarea(attrs={"rows": 4}),
     )
 
     class Meta:
         model = Beca
-        fields = (
-            "jugador",
-            "fecha_inicio",
-            "observaciones",
-        )
-        labels = {
-            "observaciones": "Observaciones administrativas",
-        }
-        widgets = {
-            "observaciones": forms.Textarea(
-                attrs={
-                    "rows": 3,
-                    "placeholder": (
-                        "Motivo de la beca o antecedentes "
-                        "de la evaluación"
-                    ),
-                }
-            ),
-        }
+        fields = ("jugador", "fecha_inicio", "observaciones")
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, hoy=None, **kwargs):
         super().__init__(*args, **kwargs)
-
-        self.fields["jugador"].queryset = (
-            Jugador.objects.filter(
-                estado=Jugador.Estado.ACTIVO,
-            ).order_by(
-                "apellidos",
-                "nombres",
-            )
+        self.hoy = hoy or timezone.localdate()
+        self.fields["jugador"].queryset = jugadores_elegibles()
+        self.minimo = self.hoy - timedelta(days=365)
+        self.maximo = self.hoy + timedelta(days=365)
+        self.fields["fecha_inicio"].widget.attrs.update(
+            min=self.minimo.isoformat(), max=self.maximo.isoformat(),
         )
+
+    def clean_fecha_inicio(self):
+        inicio = self.cleaned_data["fecha_inicio"]
+        if inicio < self.minimo:
+            raise forms.ValidationError("La beca no puede comenzar hace más de un año.")
+        if inicio > self.maximo:
+            raise forms.ValidationError("La beca puede comenzar como máximo dentro de un año.")
+        return inicio
 
     def clean(self):
-        cleaned_data = super().clean()
-
-        jugador = cleaned_data.get("jugador")
-        fecha_inicio = cleaned_data.get("fecha_inicio")
-
-        if fecha_inicio:
-            hoy = timezone.localdate()
-            if fecha_inicio < hoy - timedelta(days=365):
-                self.add_error("fecha_inicio", "La beca no puede comenzar hace más de un año.")
-                return cleaned_data
-            if fecha_inicio > hoy + timedelta(days=365):
-                self.add_error("fecha_inicio", "La beca puede comenzar como máximo dentro de un año.")
-                return cleaned_data
-
-        if not jugador or not fecha_inicio:
-            return cleaned_data
-
-        fecha_termino = (
-            sumar_meses(fecha_inicio, 6)
-            - timedelta(days=1)
-        )
-
-        becas_superpuestas = Beca.objects.filter(
-             jugador=jugador,
-             fecha_inicio__lte=fecha_termino,
-             fecha_termino__gte=fecha_inicio,
-        ).filter(
-        Q(estado__in=[
-        Beca.Estado.ACTIVA,
-        Beca.Estado.RENOVADA,
-    ])
-    | Q(
-        estado=Beca.Estado.FINALIZADA,
-        fecha_finalizacion__isnull=True,
-    )
-    | Q(
-        estado=Beca.Estado.FINALIZADA,
-        fecha_finalizacion__gte=fecha_inicio,
-    )
-)
-
-
-        if self.instance.pk:
-            becas_superpuestas = becas_superpuestas.exclude(
-                pk=self.instance.pk,
-            )
-
-        if becas_superpuestas.exists():
-            self.add_error(
-                "jugador",
-                (
-                    "Este jugador ya tiene una beca activa "
-                    "que se superpone con el período seleccionado."
-                ),
-            )
-
-        return cleaned_data
+        datos = super().clean()
+        jugador = datos.get("jugador")
+        inicio = datos.get("fecha_inicio")
+        if jugador and inicio and periodo_superpuesto(jugador.becas.all(), inicio, termino_beca(inicio)):
+            self.add_error("fecha_inicio", "El período se superpone con otra beca de este jugador.")
+        return datos
