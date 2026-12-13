@@ -88,5 +88,5 @@
 {% endblock %}
 {% block extra_js %}
   {% if puede_operar and not abierto and not sin_fecha %}<script defer src="{% static 'institucional/confirmacion.js' %}"></script>{% endif %}
-  <script defer src="{% static 'js/inactividad.js' %}"></script>
+  <script defer src="{% static 'js/inactividad.js' %}?v=2"></script>
 {% endblock %}

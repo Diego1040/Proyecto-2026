@@ -44,7 +44,12 @@ class InactividadWebTest(TestCase):
         self.jugador.refresh_from_db()
         self.assertEqual((periodo.reactivado_por, periodo.fecha_reactivacion), (self.admin, timezone.localdate()))
         self.assertEqual(self.jugador.estado, "ACTIVO")
-        self.assertContains(self.client.get(self.url), "Receso de prueba")
+        ficha = self.client.get(self.url)
+        self.assertContains(ficha, f'data-rf017-abrir="periodo-{periodo.pk}"')
+        modal = ficha.content.decode().split(f'id="periodo-{periodo.pk}"', 1)[1].split("</dialog>", 1)[0]
+        for texto in ("Lesión", "Finalizado", "Justificación", "Receso de prueba", "01/03/2021", "15/03/2021",
+                      periodo.fecha_reactivacion.strftime("%d/%m/%Y"), "Registrado por", "Reincorporado por", "Cerrar"):
+            self.assertIn(texto, modal)
         self.assertContains(self.client.post(self.url, cierre, follow=True), "El período cambió")
         with patch("usuarios.views_inactividad.timezone.localdate", return_value=periodo.fecha_reactivacion + timedelta(days=1)):
             self.assertContains(self.client.post(self.url, {**self.alta, "revision": periodo.pk}), "superpone")

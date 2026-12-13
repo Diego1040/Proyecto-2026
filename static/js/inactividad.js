@@ -3,6 +3,18 @@ document.querySelectorAll("[data-rf017-abrir]").forEach(boton => {
   boton.addEventListener("click", () => modal.showModal());
   modal.addEventListener("close", () => boton.focus());
   modal.querySelector("[data-rf017-cerrar]")?.addEventListener("click", () => modal.close());
+  if (modal.hasAttribute("data-rf017-detalle")) {
+    const fuera = evento => {
+      const {left, right, top, bottom} = modal.getBoundingClientRect();
+      return evento.target === modal && (evento.clientX < left || evento.clientX >= right ||
+        evento.clientY < top || evento.clientY >= bottom);
+    };
+    let inicioFuera = false;
+    modal.addEventListener("pointerdown", evento => { inicioFuera = fuera(evento); });
+    modal.addEventListener("click", evento => {
+      if (inicioFuera && fuera(evento)) modal.close();
+    });
+  }
 });
 
 const reincorporar = document.querySelector("[data-rf017-reincorporar]");
