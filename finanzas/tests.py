@@ -950,21 +950,21 @@ class FiltrosMisCuotasTest(TestCase):
         self.assertEqual(len(alertas), 1)
         self.assertEqual(alertas[0]["jugador"].pk, self.tomas.pk)
         self.assertEqual(alertas[0]["meses_impagos"], 2)
-        self.assertContains(respuesta, "no puede ser convocado a partidos")
+        self.assertContains(respuesta, "La restricción impide la convocatoria a partidos")
 
-    def test_cuotas_de_cada_jugador_se_ordenan_vencidas_pendientes_y_pagadas(self):
-        respuesta = self.client.get(self.url)
+    def test_historial_ordena_por_periodo_descendente(self):
+        respuesta = self.client.get(self.url, {"vista": "historial", "anio": "todos"})
         grupo_tomas = next(
             grupo
             for grupo in respuesta.context["jugadores_agrupados"]
             if grupo["jugador"].pk == self.tomas.pk
         )
         self.assertEqual(
-            [cuota.estado_visual for cuota in grupo_tomas["cuotas"]],
-            ["VENCIDA", "VENCIDA", Cuota.Estado.PAGADA],
+            [cuota.periodo for cuota in grupo_tomas["cuotas"]],
+            sorted((c.periodo for c in grupo_tomas["cuotas"]), reverse=True),
         )
         self.assertEqual(
             respuesta.context["pagina_jugadores"].paginator.per_page,
-            20,
+            12,
         )
 

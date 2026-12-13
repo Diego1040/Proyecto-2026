@@ -115,28 +115,7 @@ def _agrupar_cuotas_por_jugador(cuotas, fecha=None):
                 grupo["cuotas_por_vencer"].append(cuota)
                 grupo["total_pendiente_por_vencer"] += cuota.monto
 
-    def prioridad(cuota):
-        if cuota.estado_visual == "VENCIDA":
-            return 0
-        if cuota.estado_visual == Cuota.Estado.PENDIENTE:
-            return 1
-        if cuota.estado_visual == Cuota.Estado.PAGADA:
-            return 2
-        return 3
-
     resultado = list(grupos.values())
-    for grupo in resultado:
-        grupo["cuotas"].sort(
-            key=lambda cuota: (prioridad(cuota), -cuota.periodo.toordinal())
-        )
-
-    resultado.sort(
-        key=lambda grupo: (
-            min(prioridad(cuota) for cuota in grupo["cuotas"]),
-            grupo["jugador"].apellidos.casefold(),
-            grupo["jugador"].nombres.casefold(),
-        )
-    )
     return resultado
 
 
@@ -307,7 +286,16 @@ def mis_cuotas(request):
     filtro_estado = request.GET.get("estado", "").strip()
     cuotas_autorizadas = cuotas
 
-    if filtro_jugador.isdigit():
+    historial = request.GET.get("vista") == "historial" or (
+        "vista" not in request.GET and any(k in request.GET for k in ("estado", "jugador", "anio", "page"))
+    )
+    anios = sorted({hoy.year, *(d.year for d in cuotas.dates("periodo", "year"))}, reverse=True)
+    anio = request.GET.get("anio", str(hoy.year))
+    if anio != "todos" and anio not in {str(a) for a in anios}:
+        anio = str(hoy.year)
+    if anio != "todos":
+        cuotas = cuotas.filter(periodo__year=int(anio))
+    if filtro_jugador.isascii() and filtro_jugador.isdigit() and len(filtro_jugador) < 19:
         cuotas = cuotas.filter(jugador_id=int(filtro_jugador))
     else:
         filtro_jugador = ""
@@ -329,14 +317,12 @@ def mis_cuotas(request):
     elif filtro_estado:
         cuotas = cuotas.filter(estado=filtro_estado)
 
+    jugadores_historial = jugadores_cuotas.filter(pk__in=cuotas.values("jugador_id")).order_by("apellidos", "nombres", "pk")
+    pagina_jugadores = con_numeros(Paginator(jugadores_historial, 12).get_page(request.GET.get("page")))
     jugadores_agrupados = _agrupar_cuotas_por_jugador(
-        cuotas.order_by(
-            "jugador__apellidos",
-            "jugador__nombres",
-            "-periodo",
-        ),
+        cuotas.filter(jugador__in=list(pagina_jugadores)).order_by("jugador__apellidos", "jugador__nombres", "jugador_id", "-periodo", "-pk"),
         fecha=hoy,
-    )
+    ) if historial else []
     # El filtro de estado solo cambia las filas del historial del jugador.
     pendientes = Q(estado=Cuota.Estado.PENDIENTE)
     resumen_historial_por_jugador = {
@@ -352,54 +338,15 @@ def mis_cuotas(request):
     }
     for grupo in jugadores_agrupados:
         grupo["resumen"] = resumen_historial_por_jugador[grupo["jugador"].pk]
-    pagina_jugadores = Paginator(jugadores_agrupados, 20).get_page(
-        request.GET.get("page")
-    )
-
-    filtros_query = urlencode(
-        {
-            clave: valor
-            for clave, valor in {
-                "jugador": filtro_jugador,
-                "estado": filtro_estado,
-            }.items()
-            if valor
-        }
-    )
-
-    # RF-012: panel con todas las cuotas por pagar (respetando los filtros),
-    # de la más antigua a la más nueva, para pagar una o varias juntas.
-    # Agrupadas por jugador y, dentro de cada jugador, de la más antigua a la
-    # más nueva.
-    cuotas_por_pagar = list(
-        cuotas.filter(estado=Cuota.Estado.PENDIENTE).order_by(
-            "jugador__nombres",
-            "jugador__apellidos",
-            "jugador_id",
-            "fecha_vencimiento",
-            "pk",
-        )
-    )
-    resumen_por_jugador = {}
+    pagina_jugadores.object_list = jugadores_agrupados
+    cuotas_por_pagar = cuotas_autorizadas.filter(estado=Cuota.Estado.PENDIENTE).prefetch_related(None).order_by(
+        "jugador__nombres", "jugador__apellidos", "jugador_id", "fecha_vencimiento", "pk",
+    ) if not historial else []
+    cuotas_pagables = [c for c in cuotas_por_pagar if not c.pago_en_curso]
+    grupos_pendientes_por_jugador = {}
     for cuota in cuotas_por_pagar:
         cuota.esta_vencida = cuota.fecha_vencimiento < hoy
         cuota.dias_atraso = (hoy - cuota.fecha_vencimiento).days
-        resumen = resumen_por_jugador.setdefault(
-            cuota.jugador_id, {"cantidad": 0, "total": Decimal("0")}
-        )
-        resumen["cantidad"] += 1
-        resumen["total"] += cuota.monto
-    for cuota in cuotas_por_pagar:
-        cuota.resumen_jugador = resumen_por_jugador[cuota.jugador_id]
-    cuotas_pagables = [c for c in cuotas_por_pagar if not c.pago_en_curso]
-    pagina_pendientes = Paginator(cuotas_por_pagar, 10).get_page(
-        request.GET.get("pendientes")
-    )
-
-    # RF-012: agrupar las cuotas pendientes por jugador antes de paginar.
-    # Así, todas las mensualidades de un jugador permanecen juntas en una página.
-    grupos_pendientes_por_jugador = {}
-    for cuota in cuotas_por_pagar:
         grupo = grupos_pendientes_por_jugador.get(cuota.jugador_id)
         if grupo is None:
             grupo = {
@@ -414,12 +361,24 @@ def mis_cuotas(request):
         grupo["total"] += cuota.monto
 
     grupos_pendientes = list(grupos_pendientes_por_jugador.values())
-    pagina_grupos_pendientes = Paginator(grupos_pendientes, 10).get_page(
-        request.GET.get("pendientes")
-    )
+    pagina_grupos_pendientes = con_numeros(Paginator(grupos_pendientes, 12).get_page(request.GET.get("pendientes")))
 
-    # Se conserva el contexto "cuotas" y el listado completo de grupos para no
-    # romper pruebas ni consumidores existentes. La plantilla utiliza la página.
+    def paginar_meses(grupos, prefijo):
+        for grupo in grupos:
+            jugador_id = grupo["jugador"].pk
+            parametro = f"{prefijo}_{jugador_id}"
+            grupo["pagina"] = con_numeros(Paginator(grupo["cuotas"], 12).get_page(request.GET.get(parametro)))
+            grupo["parametro"] = parametro
+            consulta = request.GET.copy()
+            consulta.pop(parametro, None)
+            consulta["abierto"] = jugador_id
+            grupo["consulta"] = consulta.urlencode()
+            grupo["abierto"] = request.GET.get("abierto") == str(jugador_id)
+
+    paginar_meses(pagina_jugadores if historial else pagina_grupos_pendientes, "hist" if historial else "pago")
+    parametros = request.GET.copy()
+    parametros.pop("page" if historial else "pendientes", None)
+    parametros.pop("abierto", None)
     return render(
         request,
         "finanzas/mis_cuotas.html",
@@ -432,14 +391,18 @@ def mis_cuotas(request):
             "estados_cuota": [("VENCIDA", "Vencida"), *Cuota.Estado.choices],
             "filtro_jugador": filtro_jugador,
             "filtro_estado": filtro_estado,
-            "filtros_query": filtros_query,
-            "hay_filtros": bool(filtro_jugador or filtro_estado),
+            "filtros_query": parametros.urlencode(),
+            "hay_filtros": bool(filtro_jugador or filtro_estado or anio != str(hoy.year)),
             "deuda_vencida_total": deuda_vencida_total,
             "pagado_total": pagado_total,
             "cantidad_pagadas": cantidad_pagadas,
             "pendiente_por_vencer_total": pendiente_por_vencer_total,
             "alertas_morosidad": alertas_morosidad,
-            "pagina_pendientes": pagina_pendientes,
+            "historial": historial, "anios": anios, "anio": anio,
+            "catalogo": [{
+                "id": str(c.pk), "jugador": c.jugador_id, "nombre": f"{c.jugador.nombres} {c.jugador.apellidos}",
+                "periodo": c.periodo.strftime("%m/%Y"), "concepto": c.concepto, "monto": int(c.monto),
+            } for c in cuotas_pagables] if not historial else [],
             "pagina_grupos_pendientes": pagina_grupos_pendientes,
             "cuotas_pagables": cuotas_pagables,
             "total_pagable": sum(

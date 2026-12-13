@@ -70,7 +70,7 @@ class EstadoCuentaTests(BaseInterfazFinanzas):
     def test_muestra_total_pagado_y_jugador_al_dia(self):
         self.pago(3)
         self.pago(4)
-        respuesta = self.client.get(reverse("finanzas:mis_cuotas"))
+        respuesta = self.client.get(reverse("finanzas:mis_cuotas"), {"vista": "historial", "anio": "todos"})
         self.assertContains(respuesta, "Total pagado")
         self.assertContains(respuesta, "$40.000")
         self.assertContains(respuesta, "2 cuotas pagadas")
@@ -81,7 +81,7 @@ class EstadoCuentaTests(BaseInterfazFinanzas):
             jugador=self.jugador, concepto="Mensualidad", periodo=date(2026, 1, 1),
             monto=Decimal("20000"), fecha_vencimiento=date(2026, 1, 10), estado=Cuota.Estado.PENDIENTE,
         )
-        respuesta = self.client.get(reverse("finanzas:mis_cuotas"))
+        respuesta = self.client.get(reverse("finanzas:mis_cuotas"), {"vista": "historial", "anio": "todos"})
         self.assertNotContains(respuesta, "✓ Al día")
         self.assertContains(respuesta, "1 vencida")
 

@@ -388,14 +388,14 @@ class PanelCuotasPorPagarTests(BasePagoVariasCuotas):
     def test_muestra_solo_pendientes_agrupadas_por_jugador(self):
         self.crear_cuota(self.sofia, date(2026, 9, 1), date(2026, 9, 10), "15000", estado=Cuota.Estado.PAGADA)
         respuesta = self.client.get(reverse("finanzas:mis_cuotas"))
-        pagina = respuesta.context["pagina_pendientes"]
+        pagina = [c for g in respuesta.context["pagina_grupos_pendientes"] for c in g["pagina"]]
         # Primero todas las de Sofía y luego las de Tomás, cada una de la más
         # antigua a la más nueva.
         self.assertEqual(list(pagina), [self.c_sofia_nov, self.c_tomas_oct, self.c_tomas_dic])
         self.assertContains(respuesta, "1 cuota pendiente · $15.000")
         self.assertContains(respuesta, "2 cuotas pendientes · $40.000")
         self.assertContains(respuesta, 'data-marcar-jugador="%s"' % self.tomas.pk)
-        self.assertContains(respuesta, "Marcar todas las cuotas de Tomás Morales Díaz")
+        self.assertContains(respuesta, "Marcar las cuotas de esta página de Tomás Morales Díaz")
         self.assertTrue(pagina[0].esta_vencida)
         self.assertTrue(pagina[1].esta_vencida)
         self.assertFalse(pagina[2].esta_vencida)
@@ -411,26 +411,31 @@ class PanelCuotasPorPagarTests(BasePagoVariasCuotas):
         self.assertEqual(respuesta.context["cantidad_vencidas"], 2)
         self.assertEqual(respuesta.context["cantidad_por_vencer"], 1)
 
-    def test_respeta_el_filtro_por_jugador(self):
-        respuesta = self.client.get(reverse("finanzas:mis_cuotas"), {"jugador": self.sofia.pk})
-        self.assertEqual(list(respuesta.context["pagina_pendientes"]), [self.c_sofia_nov])
-        # Con una sola cuota no se ofrece "Pagar todas".
-        self.assertNotContains(respuesta, "Pagar todas (")
+    def test_historial_filtra_por_anio_y_jugador_sin_ocultar_deuda(self):
+        antigua = self.crear_cuota(self.tomas, date(2025, 7, 1), date(2025, 7, 10), "20000")
+        url = reverse("finanzas:mis_cuotas")
+        actual = self.client.get(url, {"vista": "historial", "jugador": self.tomas.pk})
+        self.assertNotIn(antigua, actual.context["cuotas"])
+        todos = self.client.get(url, {"vista": "historial", "anio": "todos", "jugador": self.tomas.pk})
+        self.assertIn(antigua, todos.context["cuotas"])
+        self.assertNotIn(self.c_sofia_nov, todos.context["cuotas"])
+        self.assertEqual(actual.context["deuda_vencida_total"], todos.context["deuda_vencida_total"])
 
-    def test_pagina_de_a_diez_y_conserva_filtros(self):
+    def test_pagina_doce_mensualidades_por_jugador(self):
         for mes in range(1, 12):
             self.crear_cuota(self.tomas, date(2025, mes, 1), date(2025, mes, 10), "20000")
         url = reverse("finanzas:mis_cuotas")
-        respuesta = self.client.get(url, {"jugador": self.tomas.pk})
-        self.assertEqual(len(respuesta.context["pagina_pendientes"]), 10)
-        grupos_pendientes = respuesta.context["pagina_grupos_pendientes"]
-        self.assertEqual(len(grupos_pendientes), 1)
-        grupo_tomas = next(g for g in grupos_pendientes if g["jugador"].pk == self.tomas.pk)
-        # Las 13 cuotas de Tomás permanecen juntas en el mismo grupo/página.
-        self.assertEqual(len(grupo_tomas["cuotas"]), 13)
-        self.assertNotContains(respuesta, f"jugador={self.tomas.pk}&amp;pendientes=2")
-        segunda = self.client.get(url, {"jugador": self.tomas.pk, "pendientes": 2})
-        self.assertEqual(len(segunda.context["pagina_pendientes"]), 3)
+        for vista, prefijo, grupos in (("pagar", "pago", "pagina_grupos_pendientes"),
+                                        ("historial", "hist", "pagina_jugadores")):
+            params = {"vista": vista, "anio": "todos"}
+            primera = self.client.get(url, params)
+            tomas = next(g for g in primera.context[grupos] if g["jugador"] == self.tomas)
+            self.assertEqual(len(tomas["pagina"]), 12)
+            params[f"{prefijo}_{self.tomas.pk}"] = 2
+            segunda = self.client.get(url, params)
+            tomas = next(g for g in segunda.context[grupos] if g["jugador"] == self.tomas)
+            self.assertEqual(len(tomas["pagina"]), 1)
+            self.assertEqual(segunda.context[grupos].paginator.per_page, 12)
 
     def test_cuota_con_pago_en_curso_no_se_puede_marcar(self):
         Pago.objects.create(cuota=self.c_sofia_nov, usuario=self.usuario, monto=Decimal("15000"), token_ws="x")
@@ -444,7 +449,8 @@ class PanelCuotasPorPagarTests(BasePagoVariasCuotas):
     def test_sin_cuotas_pendientes_no_muestra_el_panel(self):
         Cuota.objects.update(estado=Cuota.Estado.PAGADA)
         respuesta = self.client.get(reverse("finanzas:mis_cuotas"))
-        self.assertNotContains(respuesta, "Cuotas por pagar")
+        self.assertContains(respuesta, "No tienes cuotas pendientes de pago.")
+        self.assertNotContains(respuesta, 'id="form-pagar-varias"')
 
 
 class FormatoMontoMorosidadTests(TestCase):
