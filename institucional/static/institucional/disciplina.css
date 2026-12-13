@@ -29,3 +29,18 @@
 .expediente-seccion, .evento-disciplinario + .evento-disciplinario { border-top: 1px solid var(--linea); padding-top: 1rem; margin-top: 1rem; }
 .evento-disciplinario h3 { font-size: 1rem; margin: 0; }
 .evento-meta { color: var(--gris); margin: .3rem 0 .7rem; }
+.acciones-disciplina, .modal-disciplina .acciones-form { flex-wrap: wrap; }
+.institucional a.accion-anular { color: #a12726; border-color: #a12726; }
+.modal-disciplina {
+  width: min(34rem, 92vw);
+  max-height: 90vh;
+  overflow: auto;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  padding: clamp(1rem, 4vw, 1.4rem);
+  color: var(--tinta);
+}
+.modal-disciplina::backdrop { background: #231e1b88; }
+.modal-disciplina .acciones-form { justify-content: flex-end; margin-top: 1rem; }
+.modal-disciplina .destructiva:enabled { color: white; background: #a12726; }
+.modal-disciplina button:disabled { opacity: .5; cursor: not-allowed; }
