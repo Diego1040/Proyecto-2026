@@ -1,5 +1,23 @@
+document.querySelectorAll("[data-rf017-abrir]").forEach(boton => {
+  const modal = document.getElementById(boton.dataset.rf017Abrir);
+  boton.addEventListener("click", () => modal.showModal());
+  modal.addEventListener("close", () => boton.focus());
+  modal.querySelector("[data-rf017-cerrar]")?.addEventListener("click", () => modal.close());
+});
+
+const reincorporar = document.querySelector("[data-rf017-reincorporar]");
+if (reincorporar) {
+  const confirmar = reincorporar.querySelector("button[type=submit]");
+  reincorporar.addEventListener("submit", evento => {
+    if (confirmar.disabled) evento.preventDefault();
+    else confirmar.disabled = true;
+  });
+  window.addEventListener("pageshow", () => { confirmar.disabled = false; });
+}
+
 (() => {
   const form = document.getElementById("inactividad");
+  if (!form) return;
   const abrir = document.getElementById("abrir-inactividad");
   abrir.addEventListener("click", () => {
     form.hidden = false;

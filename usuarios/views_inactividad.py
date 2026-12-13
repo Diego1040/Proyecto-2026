@@ -52,10 +52,6 @@ class InicioForm(forms.Form):
         return datos
 
 
-class ReincorporacionForm(forms.Form):
-    fecha_reactivacion = campo_fecha("Fecha de reincorporación")
-
-
 def comprobar_consulta(usuario):
     if not (usuario.has_perm("usuarios.view_periodoinactividad") or usuario.has_perm("usuarios.change_periodoinactividad")):
         raise PermissionDenied
@@ -120,7 +116,7 @@ def guardar_operacion(jugador_id, accion, revision, datos, usuario):
         else:
             if jugador.estado != Jugador.Estado.INACTIVO or not ultimo or ultimo.fecha_reactivacion is not None:
                 raise PeriodoDesactualizado
-            ultimo.fecha_reactivacion = datos["fecha_reactivacion"]
+            ultimo.fecha_reactivacion = timezone.localdate()
             ultimo.reactivado_por = usuario
             ultimo.save()
 
@@ -153,8 +149,7 @@ def _detalle(request, pk):
     ultimo = periodos.first()
     if not operable and not ultimo:
         raise Http404
-    # Un período abierto cubre todas las fechas posteriores, por lo que siempre es el último.
-    abierto = ultimo if ultimo and ultimo.fecha_reactivacion is None else None
+    abierto = periodos.filter(fecha_reactivacion__isnull=True).first()
     registrar = not abierto and jugador.estado == Jugador.Estado.ACTIVO
     cerrar = abierto and jugador.estado == Jugador.Estado.INACTIVO
     accion = "reincorporar" if abierto else "registrar"
@@ -162,9 +157,8 @@ def _detalle(request, pk):
     administrador = es_administracion(request.user)
     puede_operar = operable and (registrar or cerrar) and administrador and request.user.has_perm(permiso)
     hoy = timezone.localdate()
-    campo = "fecha_reactivacion" if abierto else "fecha_inicio"
-    formulario = (ReincorporacionForm if abierto else InicioForm)(
-        request.POST if request.method == "POST" else None, initial={campo: hoy})
+    datos_post = request.POST if request.method == "POST" else None
+    formulario = forms.Form(datos_post) if abierto else InicioForm(datos_post, initial={"fecha_inicio": hoy})
     desde = max(INICIO_CLUB, jugador.fecha_nacimiento)
     if abierto:
         desde = max(desde, abierto.fecha_inicio)
@@ -173,8 +167,7 @@ def _detalle(request, pk):
             desde = max(desde, jugador.fecha_ingreso)
         if ultimo:
             desde = max(desde, ultimo.fecha_reactivacion + timedelta(days=1))
-    formulario.fields[campo].widget.attrs.update(min=desde.isoformat(), max=hoy.isoformat())
-    if not abierto:
+        formulario.fields["fecha_inicio"].widget.attrs.update(min=desde.isoformat(), max=hoy.isoformat())
         fecha_inicio_valor = formulario["fecha_inicio"].value()
         formulario.fields["fecha_hasta"].widget.attrs.update(min=str(fecha_inicio_valor or desde.isoformat()))
     volver = regreso(request, reverse("gestion_inactividad"), {"gestion_inactividad"})
@@ -205,9 +198,11 @@ def _detalle(request, pk):
             else:
                 messages.success(request, "Reincorporación registrada." if abierto else "Inactividad registrada.")
                 return redirect(request.get_full_path())
-    finalizados = periodos.filter(fecha_reactivacion__isnull=False)
+    pagina = Paginator(periodos, 12).get_page(request.GET.get("page"))
+    pagina.rango = pagina.paginator.get_elided_page_range(pagina.number)
     return render(request, "usuarios/inactividad_detalle.html", {
-        "jugador": jugador, "pagina": Paginator(finalizados, 10).get_page(request.GET.get("page")),
+        "jugador": jugador, "pagina": pagina, "hoy": hoy,
+        "reincorporacion_pendiente": bool(abierto and abierto.fecha_hasta and abierto.fecha_hasta < hoy),
         "abierto": abierto, "accion": accion, "revision": revision,
         "form": formulario, "puede_operar": puede_operar, "volver": volver, "operable": operable,
         "situacion_incoherente": not registrar and not cerrar, "sin_fecha": desde > hoy, "primera_fecha": desde,

@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from unittest.mock import patch
 
 from django.contrib.auth.models import Group, Permission
 from django.core.management import call_command
@@ -37,28 +38,40 @@ class InactividadWebTest(TestCase):
         self.assertEqual(periodo.registrado_por, self.admin)
         self.jugador.refresh_from_db()
         self.assertEqual(self.jugador.estado, "INACTIVO")
-        cierre = dict(accion="reincorporar", periodo=periodo.pk, fecha_reactivacion="2021-03-04")
+        cierre = dict(accion="reincorporar", periodo=periodo.pk)
         self.assertRedirects(self.client.post(self.url, cierre), self.url)
         periodo.refresh_from_db()
         self.jugador.refresh_from_db()
-        self.assertEqual((periodo.reactivado_por, periodo.fecha_reactivacion), (self.admin, date(2021, 3, 4)))
+        self.assertEqual((periodo.reactivado_por, periodo.fecha_reactivacion), (self.admin, timezone.localdate()))
         self.assertEqual(self.jugador.estado, "ACTIVO")
         self.assertContains(self.client.get(self.url), "Receso de prueba")
         self.assertContains(self.client.post(self.url, cierre, follow=True), "El período cambió")
-        self.assertContains(self.client.post(self.url, {**self.alta, "revision":periodo.pk}), "superpone")
+        with patch("usuarios.views_inactividad.timezone.localdate", return_value=periodo.fecha_reactivacion + timedelta(days=1)):
+            self.assertContains(self.client.post(self.url, {**self.alta, "revision": periodo.pk}), "superpone")
         self.assertEqual(PeriodoInactividad.objects.count(), 1)
 
-    def test_fechas_invalidas_con_error_de_campo(self):
+    def test_inicio_invalido_con_error_de_campo(self):
         respuesta = self.client.post(self.url, {**self.alta, "fecha_inicio": "1000-01-01"})
         self.assertIn("fecha_inicio", respuesta.context["form"].errors)
         self.assertFalse(PeriodoInactividad.objects.exists())
-        self.client.post(self.url, self.alta)
-        periodo = PeriodoInactividad.objects.get()
-        for fecha in ("2021-02-28", "3000-01-01"):
-            respuesta = self.client.post(self.url, {"accion": "reincorporar", "periodo": periodo.pk, "fecha_reactivacion": fecha})
-            self.assertIn("fecha_reactivacion", respuesta.context["form"].errors)
+
+    def test_reincorporacion_usa_fecha_y_responsable_del_servidor(self):
+        self.assertRedirects(self.client.post(self.url, self.alta), self.url)
+        periodo = PeriodoInactividad.objects.get(jugador=self.jugador)
+        ficha = self.client.get(self.url)
+        self.assertContains(ficha, '<dialog class="tarjeta modal-beca" id="reincorporar-periodo"')
+        self.assertContains(ficha, "Confirmar reincorporación")
+        self.assertContains(ficha, f'<time datetime="{timezone.localdate():%Y-%m-%d}">')
+        self.assertNotContains(ficha, 'name="fecha_reactivacion"')
+        self.assertRedirects(self.client.post(self.url, {
+            "accion": "reincorporar",
+            "periodo": periodo.pk,
+            "fecha_reactivacion": "3000-01-01",
+            "reactivado_por": self.lector.pk,
+        }), self.url)
         periodo.refresh_from_db()
-        self.assertIsNone(periodo.fecha_reactivacion)
+        self.assertEqual(periodo.fecha_reactivacion, timezone.localdate())
+        self.assertEqual(periodo.reactivado_por, self.admin)
 
     def test_consulta_no_concede_escritura_y_alta_no_concede_cierre(self):
         self.client.force_login(self.lector)
@@ -105,11 +118,12 @@ class InactividadWebTest(TestCase):
         self.assertRedirects(self.client.post(self.url, {**self.alta, "observaciones":"  1234567890  "}), self.url)
         periodo = PeriodoInactividad.objects.get()
         self.assertEqual(periodo.observaciones, "1234567890")
-        cierre = {"accion":"reincorporar", "periodo":periodo.pk, "fecha_reactivacion":"2021-03-01"}
+        cierre = {"accion": "reincorporar", "periodo": periodo.pk, "fecha_reactivacion": "2021-03-01"}
         self.assertRedirects(self.client.post(self.url, cierre), self.url)
         r = self.client.post(self.url, {**self.alta, "revision":periodo.pk})
-        self.assertContains(r, "02/03/2021")
-        self.assertEqual(r.context["form"].fields["fecha_inicio"].widget.attrs["min"], "2021-03-02")
+        primera_fecha = timezone.localdate() + timedelta(days=1)
+        self.assertContains(r, primera_fecha.strftime("%d/%m/%Y"))
+        self.assertEqual(r.context["form"].fields["fecha_inicio"].widget.attrs["min"], primera_fecha.isoformat())
 
     def test_excluye_solicitudes_y_conserva_historia_en_solo_consulta(self):
         self.assertEqual(self.client.post(self.url, self.alta).status_code, 302)
@@ -146,16 +160,19 @@ class InactividadWebTest(TestCase):
         self.assertEqual(self.client.get(self.url, {"volver":"//example.invalid"}).context["volver"], self.lista)
 
     def test_paginar_historial_y_conservar_responsables_ausentes(self):
-        for dia in range(1, 12):
+        for dia in range(1, 14):
             periodo = PeriodoInactividad.objects.create(jugador=self.jugador, fecha_inicio=date(2020,1,dia), motivo="OTRO")
             periodo.fecha_reactivacion = periodo.fecha_inicio
             periodo.save()
         respuesta = self.client.get(self.url)
         pagina = respuesta.context["pagina"]
-        self.assertEqual((len(pagina), pagina[0].fecha_inicio), (10, date(2020,1,11)))
-        ultima = self.client.get(self.url, {"page":2})
+        self.assertEqual((len(pagina), pagina[0].fecha_inicio), (12, date(2020, 1, 13)))
+        self.assertContains(respuesta, 'aria-label="Página 2"')
+        self.assertContains(respuesta, "Reincorporación efectiva")
+        ultima = self.client.get(self.url, {"page": 2})
         self.assertEqual(len(ultima.context["pagina"]), 1)
         self.assertContains(ultima, "Sin registro")
+        self.assertContains(ultima, "Finalizado")
 
     def test_admin_tecnico_respeta_rol_y_canal_de_escritura(self):
         self.lector.is_staff = True

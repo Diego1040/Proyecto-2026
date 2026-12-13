@@ -1,45 +1,92 @@
 {% extends "usuarios/categorias/base.html" %}
 {% load static %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'institucional/normativa.css' %}"><link rel="stylesheet" href="{% static 'css/inactividad.css' %}">{% endblock %}
+{% block extra_css %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'institucional/normativa.css' %}">
+  <link rel="stylesheet" href="{% static 'css/becas.css' %}">
+  <link rel="stylesheet" href="{% static 'css/inactividad.css' %}">
+{% endblock %}
 {% block titulo %}Inactividad de {{ jugador.nombres }} {{ jugador.apellidos }} · Ayllu Basket{% endblock %}
 {% block modulo %}
 <a class="cat-volver" href="{{ volver }}">← Volver a gestión de inactividad</a>
 <header class="cat-cabecera"><h1>{{ jugador.nombres }} {{ jugador.apellidos }}</h1></header>
 <dl class="tarjeta cat-identidad">
-  <div><dt>RUT</dt><dd>{{ jugador.rut }}</dd></div><div><dt>Categoría actual</dt><dd>{{ jugador.categoria_actual|default:"Sin asignar" }}</dd></div>
+  <div><dt>RUT</dt><dd>{{ jugador.rut }}</dd></div>
+  <div><dt>Categoría actual</dt><dd>{{ jugador.categoria_actual|default:"Sin asignar" }}</dd></div>
   {% if jugador.fecha_ingreso %}<div><dt>Ingreso al club</dt><dd>{{ jugador.fecha_ingreso|date:"d/m/Y" }}</dd></div>{% endif %}
   <div><dt>Estado actual</dt><dd><span class="cat-estado cat-estado-{{ jugador.estado|lower }}">{{ jugador.get_estado_display }}</span></dd></div>
 </dl>
-<section class="tarjeta cat-dato"><h2>Situación actual</h2>
-{% if abierto %}<h3>Período vigente · {{ abierto.get_motivo_display }}</h3>
-{% include "usuarios/inactividad_periodo.html" with periodo=abierto %}
-{% else %}<p>Sin período de inactividad abierto.</p>{% endif %}
-{% if not operable %}<p class="cat-nota">Antecedentes disponibles solo para consulta.</p>
-{% elif situacion_incoherente %}<p class="cat-aviso">El estado del jugador y su historial de períodos no coinciden. Administración debe revisar los antecedentes antes de registrar otra operación.</p>{% endif %}</section>
-{% if puede_operar and sin_fecha %}<p class="cat-aviso">La primera fecha disponible para registrar un nuevo período es el {{ primera_fecha|date:"d/m/Y" }}.</p>
+<section class="tarjeta cat-dato rf017-periodo">
+  <h2>Situación actual</h2>
+  {% if abierto %}
+    <h3>Período vigente · {{ abierto.get_motivo_display }}</h3>
+    {% if reincorporacion_pendiente %}
+      <p class="cat-aviso"><strong>Pendiente de reincorporación.</strong> El término estimado ya pasó. El jugador sigue inactivo hasta que Administración registre su reincorporación.</p>
+    {% endif %}
+    {% include "usuarios/inactividad_periodo.html" with periodo=abierto %}
+  {% else %}
+    <p>Sin período de inactividad abierto.</p>
+  {% endif %}
+  {% if not operable %}<p class="cat-nota">Antecedentes disponibles solo para consulta.</p>
+  {% elif situacion_incoherente %}<p class="cat-aviso">El estado del jugador y su historial de períodos no coinciden. Administración debe revisar los antecedentes antes de registrar otra operación.</p>{% endif %}
+</section>
+{% if puede_operar and sin_fecha %}
+  <p class="cat-aviso">La primera fecha disponible para registrar un nuevo período es el {{ primera_fecha|date:"d/m/Y" }}.</p>
 {% elif puede_operar %}
-<button class="btn rf017-accion" type="button" id="abrir-inactividad" aria-controls="inactividad" aria-expanded="false"{% if form.is_bound %} hidden{% endif %}>{% if abierto %}Registrar reincorporación{% else %}Registrar inactividad{% endif %}</button>
-<form class="tarjeta cat-formulario" id="inactividad" method="post"{% if not form.is_bound %} hidden{% endif %}{% if form.is_bound %} data-pendiente{% endif %} data-titulo="{% if abierto %}Confirmar reincorporación{% else %}Confirmar inactividad{% endif %}"
-  data-confirmar="{% if abierto %}El jugador volverá al estado activo. El cobro se reanudará desde el mes siguiente a la reincorporación.{% else %}El jugador pasará a inactivo. Se suspenderá la generación de nuevas mensualidades cubiertas por el receso.{% endif %}">
-  {% csrf_token %}<input type="hidden" name="accion" value="{{ accion }}"><input type="hidden" name="periodo" value="{{ abierto.pk|default:'' }}"><input type="hidden" name="revision" value="{{ revision }}">
-  <h2>{% if abierto %}Registrar reincorporación{% else %}Registrar inactividad{% endif %}</h2>
-  {% if abierto %}<p class="cat-nota">Al reincorporarse, podrá volver a las listas deportivas si cumple los demás requisitos. Las nuevas mensualidades se reanudan el mes siguiente.</p>
-  {% else %}<p class="cat-nota">El receso conserva la categoría y el historial. Durante este período se suspende la inclusión en nuevas listas deportivas y la generación de mensualidades. Las cuotas ya emitidas se conservan. La fecha hasta es estimada: no reactiva automáticamente al jugador ni reanuda el cobro; Administración debe registrar su reincorporación efectiva.</p>{% endif %}
-  {{ form.non_field_errors }}
-  {% for campo in form %}<div class="cat-campo"><label for="{{ campo.id_for_label }}">{{ campo.label }} <span aria-hidden="true">*</span></label>{{ campo }}
-  {% if campo.help_text %}<small id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</small>{% endif %}{{ campo.errors }}
-  <small data-error="{{ campo.name }}" aria-live="polite" class="errorlist"></small></div>{% endfor %}
-
-  <div class="cat-botones"><a class="btn gris" href="{{ request.get_full_path }}">Cancelar</a><button type="submit" class="btn" disabled>{% if abierto %}Registrar reincorporación{% else %}Registrar inactividad{% endif %}</button>
-  <noscript>Activa JavaScript para confirmar esta operación.</noscript></div>
-</form>
-{% include "institucional/dialogo_confirmar.html" %}
+  {% if abierto %}
+    {{ form.non_field_errors }}
+    <button class="btn rf017-accion" type="button" data-rf017-abrir="reincorporar-periodo" aria-haspopup="dialog">Registrar reincorporación</button>
+    <dialog class="tarjeta modal-beca" id="reincorporar-periodo" aria-labelledby="titulo-reincorporacion">
+      <h2 id="titulo-reincorporacion">Confirmar reincorporación</h2>
+      <p><strong>{{ jugador.nombres }} {{ jugador.apellidos }}</strong></p>
+      <dl class="becas-datos">
+        <div><dt>Motivo de inactividad</dt><dd>{{ abierto.get_motivo_display }}</dd></div>
+        <div><dt>Fecha de inicio</dt><dd>{{ abierto.fecha_inicio|date:"d/m/Y" }}</dd></div>
+        <div><dt>Término estimado</dt><dd>{{ abierto.fecha_hasta|date:"d/m/Y"|default:"Sin registro" }}</dd></div>
+        <div><dt>Fecha efectiva de reincorporación</dt><dd><time datetime="{{ hoy|date:'Y-m-d' }}">{{ hoy|date:"d/m/Y" }}</time></dd></div>
+      </dl>
+      <p class="alerta-visual alerta-visual--info">El jugador volverá al estado activo y podrá integrar nuevas listas deportivas si cumple los demás requisitos. La generación de mensualidades se reanudará el próximo mes. Las cuotas ya emitidas se conservan.</p>
+      <form method="post" data-rf017-reincorporar>
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="reincorporar">
+        <input type="hidden" name="periodo" value="{{ abierto.pk }}">
+        <div class="becas-acciones">
+          <button class="btn gris" type="button" data-rf017-cerrar autofocus>Cancelar</button>
+          <button class="btn" type="submit">Confirmar reincorporación</button>
+        </div>
+      </form>
+    </dialog>
+  {% else %}
+    <button class="btn rf017-accion" type="button" id="abrir-inactividad" aria-controls="inactividad" aria-expanded="false"{% if form.is_bound %} hidden{% endif %}>Registrar inactividad</button>
+    <form class="tarjeta cat-formulario" id="inactividad" method="post"{% if not form.is_bound %} hidden{% else %} data-pendiente{% endif %} data-titulo="Confirmar inactividad"
+          data-confirmar="El jugador pasará a inactivo. Se suspenderá la generación de nuevas mensualidades cubiertas por el receso.">
+      {% csrf_token %}
+      <input type="hidden" name="accion" value="registrar">
+      <input type="hidden" name="revision" value="{{ revision }}">
+      <h2>Registrar inactividad</h2>
+      <p class="cat-nota">El receso conserva la categoría y el historial. Durante este período se suspende la inclusión en nuevas listas deportivas y la generación de mensualidades. Las cuotas ya emitidas se conservan. La fecha hasta es estimada: no reactiva automáticamente al jugador ni reanuda el cobro; Administración debe registrar su reincorporación efectiva.</p>
+      {{ form.non_field_errors }}
+      {% for campo in form %}
+        <div class="cat-campo">
+          <label for="{{ campo.id_for_label }}">{{ campo.label }} <span aria-hidden="true">*</span></label>
+          {{ campo }}
+          {% if campo.help_text %}<small id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</small>{% endif %}
+          {{ campo.errors }}
+          <small data-error="{{ campo.name }}" aria-live="polite" class="errorlist"></small>
+        </div>
+      {% endfor %}
+      <div class="cat-botones">
+        <a class="btn gris" href="{{ request.get_full_path }}">Cancelar</a>
+        <button type="submit" class="btn" disabled>Registrar inactividad</button>
+        <noscript>Activa JavaScript para confirmar esta operación.</noscript>
+      </div>
+    </form>
+    {% include "institucional/dialogo_confirmar.html" %}
+  {% endif %}
 {% endif %}
-<h2 class="cat-contador">Historial de períodos · {{ pagina.paginator.count }} finalizado{{ pagina.paginator.count|pluralize:"s" }}</h2>
-<div class="rf017-historial">{% for periodo in pagina %}<details class="tarjeta cat-movimiento"><summary><span>{{ periodo.get_motivo_display }}<small>Finalizado</small></span>
-<span>{{ periodo.fecha_inicio|date:"d/m/Y" }} – {{ periodo.fecha_reactivacion|date:"d/m/Y" }}</span></summary>
-{% include "usuarios/inactividad_periodo.html" %}</details>
-{% empty %}<p class="vacio">Sin períodos finalizados.</p>{% endfor %}</div>
-{% include "usuarios/categorias/paginacion.html" %}
+{% include "usuarios/inactividad_historial.html" %}
 {% endblock %}
-{% block extra_js %}{% if puede_operar and not sin_fecha %}<script defer src="{% static 'institucional/confirmacion.js' %}"></script><script defer src="{% static 'js/inactividad.js' %}"></script>{% endif %}{% endblock %}
+{% block extra_js %}
+  {% if puede_operar and not abierto and not sin_fecha %}<script defer src="{% static 'institucional/confirmacion.js' %}"></script>{% endif %}
+  <script defer src="{% static 'js/inactividad.js' %}"></script>
+{% endblock %}

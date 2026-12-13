@@ -1,0 +1,56 @@
+<section aria-labelledby="titulo-historial-periodos">
+  <h2 class="cat-contador" id="titulo-historial-periodos">Historial de períodos · {{ pagina.paginator.count }}</h2>
+  {% if pagina.object_list %}
+    <div class="tarjeta tabla-contenedor rf017-tabla" tabindex="0" role="region" aria-labelledby="titulo-historial-periodos">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Inicio</th>
+            <th scope="col">Término estimado</th>
+            <th scope="col">Reincorporación efectiva</th>
+            <th scope="col">Motivo</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Responsables</th>
+            <th scope="col">Detalle</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for periodo in pagina %}
+            <tr>
+              <td>{{ periodo.fecha_inicio|date:"d/m/Y" }}</td>
+              <td>{{ periodo.fecha_hasta|date:"d/m/Y"|default:"Sin registro" }}</td>
+              <td>{{ periodo.fecha_reactivacion|date:"d/m/Y"|default:"—" }}</td>
+              <td>{{ periodo.get_motivo_display }}</td>
+              <td>
+                {% if periodo.fecha_reactivacion %}<span class="cat-estado">Finalizado</span>
+                {% elif reincorporacion_pendiente %}<span class="cat-estado cat-estado-inactivo">Pendiente de reincorporación</span>
+                {% else %}<span class="cat-estado cat-estado-inactivo">Vigente</span>{% endif %}
+              </td>
+              <td>
+                <div><strong>Registro</strong> · {{ periodo.registrado_por.get_full_name|default:periodo.registrado_por|default:"Sin registro" }}</div>
+                {% if periodo.fecha_reactivacion %}
+                  <div><strong>Cierre</strong> · {{ periodo.reactivado_por.get_full_name|default:periodo.reactivado_por|default:"Sin registro" }}</div>
+                {% endif %}
+              </td>
+              <td>
+                <button class="btn gris chico" type="button" data-rf017-abrir="periodo-{{ periodo.pk }}" aria-haspopup="dialog"
+                        aria-label="Ver detalle del período iniciado el {{ periodo.fecha_inicio|date:'d/m/Y' }}">Ver detalle</button>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "usuarios/categorias/paginacion.html" %}
+    {% for periodo in pagina %}
+      <dialog class="tarjeta modal-beca rf017-periodo" id="periodo-{{ periodo.pk }}" aria-labelledby="titulo-periodo-{{ periodo.pk }}">
+        <h2 id="titulo-periodo-{{ periodo.pk }}">Detalle del período</h2>
+        <p><strong>{{ periodo.get_motivo_display }}</strong></p>
+        {% include "usuarios/inactividad_periodo.html" %}
+        <form method="dialog" class="becas-acciones"><button class="btn gris" type="submit" autofocus>Cerrar</button></form>
+      </dialog>
+    {% endfor %}
+  {% else %}
+    <p class="tarjeta vacio">Sin períodos registrados.</p>
+  {% endif %}
+</section>

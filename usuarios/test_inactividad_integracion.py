@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from io import StringIO
 from threading import Barrier
+from unittest.mock import patch
 
 from django.contrib import messages
 from django.contrib.auth.models import Group
@@ -45,8 +46,8 @@ class IntegracionInactividadTests(TestCase):
 
     def cerrar(self, periodo):
         self.client.force_login(self.admin)
-        self.assertRedirects(self.client.post(self.url, {"accion": "reincorporar", "periodo": periodo.pk,
-                                                       "fecha_reactivacion": "2026-07-06"}), self.url)
+        with patch("usuarios.views_inactividad.timezone.localdate", return_value=date(2026, 7, 6)):
+            self.assertRedirects(self.client.post(self.url, {"accion": "reincorporar", "periodo": periodo.pk}), self.url)
 
     def generar(self, mes):
         call_command("generar_cuotas_mensuales", periodo="2026-" + mes, stdout=StringIO())
@@ -169,12 +170,13 @@ class ConcurrenciaInactividadTests(TransactionTestCase):
         simultaneos({"accion": "reincorporar", "periodo": periodo.pk, "fecha_reactivacion": ALTA["fecha_inicio"]})
         periodo.refresh_from_db()
         jugador.refresh_from_db()
-        self.assertEqual(periodo.fecha_reactivacion, periodo.fecha_inicio)
+        fecha_efectiva = timezone.localdate()
+        self.assertEqual(periodo.fecha_reactivacion, fecha_efectiva)
         self.assertEqual(periodo.reactivado_por, admin)
         sello = periodo.actualizado_en
         clientes[0].post(url, {"accion":"reincorporar", "periodo":periodo.pk, "fecha_reactivacion":"2026-07-01"})
         clientes[0].post(url, {**ALTA, "fecha_inicio":"2026-07-02"})
         periodo.refresh_from_db()
-        self.assertEqual((periodo.fecha_reactivacion, periodo.actualizado_en), (periodo.fecha_inicio, sello))
+        self.assertEqual((periodo.fecha_reactivacion, periodo.actualizado_en), (fecha_efectiva, sello))
         self.assertEqual(jugador.estado, Jugador.Estado.ACTIVO)
         self.assertEqual(jugador.periodos_inactividad.count(), 1)
