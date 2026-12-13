@@ -79,19 +79,19 @@ class AvisosCobranzaPorMedioTests(BaseInterfazFinanzas):
         enviar.assert_not_called()
         self.assertEqual(AvisoCobranza.objects.count(), 3)
         self.assertFalse(NotificacionFinanciera.objects.exists())
-        self.assertContains(respuesta, "Sin correo (solo registro)", count=3)
+        self.assertContains(self.client.get(self.url + "&vista=historial"), "Sin correo (solo registro)", count=3)
 
     @override_settings(MAILERS=SMTP)
     @patch("finanzas.services.send_mail", return_value=1)
     def test_correo_electronico_envia_y_el_historial_lo_indica(self, enviar):
         respuesta = self.avisar("Correo electrónico")
         enviar.assert_called_once()
-        self.assertContains(respuesta, "correo enviado a apoderada@example.com")
-        self.assertContains(respuesta, "Correo enviado")
+        self.assertContains(respuesta, "aceptó el envío a apoderada@example.com")
+        self.assertContains(self.client.get(self.url + "&vista=historial"), "Aceptado por el servidor SMTP; entrega no confirmada")
 
     def test_formulario_explica_que_medio_envia_correo(self):
         respuesta = self.client.get(self.url)
-        self.assertContains(respuesta, "solo se registra el aviso, sin enviar correo")
+        self.assertContains(respuesta, "data-ayuda-medio")
         self.assertContains(respuesta, "Registrar aviso</button>")
 
 

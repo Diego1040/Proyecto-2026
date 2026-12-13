@@ -34,7 +34,7 @@ from django.db import IntegrityError
 from django.db.models import Sum
 from django.db.models.functions import Coalesce
 
-from .forms import MEDIO_CORREO, AvisoCobranzaForm, CuotaForm, PagoManualForm, SeleccionJugadorCobranzaForm
+from .forms import telefono_contacto, MEDIO_CORREO, AvisoCobranzaForm, CuotaForm, PagoManualForm, SeleccionJugadorCobranzaForm
 
 from .permissions import tesoreria_required
 from .becas import buscar_jugador
@@ -454,50 +454,35 @@ def mis_cuotas(request):
 
 
 
+def _pagina_cobranza(request, registros):
+    return con_numeros(Paginator(registros, 12).get_page(request.GET.get("page")))
+
+
+def _contexto_historial(request, avisos):
+    jugadores = Jugador.objects.filter(pk__in=avisos.values("jugador_id")).order_by("apellidos", "nombres")
+    jugador = request.GET.get("jugador", "")
+    lectura = request.GET.get("lectura", "")
+    if jugador:
+        avisos = avisos.filter(jugador_id=jugador) if jugador.isascii() and jugador.isdigit() and len(jugador) < 19 else avisos.none()
+    if lectura in ("leido", "pendiente"):
+        avisos = avisos.filter(fecha_lectura__isnull=lectura == "pendiente", usuario_destinatario__isnull=False)
+    if lectura == "sin_cuenta":
+        avisos = avisos.filter(usuario_destinatario__isnull=True)
+    if medio := request.GET.get("medio"):
+        avisos = avisos.filter(medio=medio)
+    parametros = request.GET.copy()
+    parametros.pop("page", None)
+    return {"consulta": parametros.urlencode(), "pagina": _pagina_cobranza(request, avisos), "jugadores_filtro": jugadores,
+            "medios": AvisoCobranzaForm.base_fields["medio"].choices}
+
+
 @login_required
 def historial_avisos_cobranza(request):
-    """Agrupa el historial de avisos por jugador y pagina por alumno."""
-    todos_los_avisos = avisos_cobranza_para_usuario(request.user)
-    avisos_cobranza_total = todos_los_avisos.count()
-    avisos_cobranza_no_leidos = todos_los_avisos.filter(
-        fecha_lectura__isnull=True
-    ).count()
-
-    grupos_por_jugador = {}
-    for aviso in todos_los_avisos:
-        grupo = grupos_por_jugador.setdefault(
-            aviso.jugador_id,
-            {
-                "jugador": aviso.jugador,
-                "avisos": [],
-                "acceso_cuotas_actuales": aviso.acceso_cuotas_actuales,
-            },
-        )
-        grupo["avisos"].append(aviso)
-
-    grupos_avisos = list(grupos_por_jugador.values())
-    for grupo in grupos_avisos:
-        grupo["total"] = len(grupo["avisos"])
-        grupo["no_leidos"] = sum(
-            1 for aviso in grupo["avisos"] if aviso.fecha_lectura is None
-        )
-        grupo["fecha_reciente"] = grupo["avisos"][0].fecha_aviso
-
-    pagina_jugadores = Paginator(grupos_avisos, 10).get_page(
-        request.GET.get("page")
-    )
-
-    return render(
-        request,
-        "finanzas/historial_avisos_cobranza.html",
-        {
-            "pagina_jugadores": pagina_jugadores,
-            "avisos_cobranza_total": avisos_cobranza_total,
-            "avisos_cobranza_no_leidos": avisos_cobranza_no_leidos,
-        },
-    )
-
-
+    avisos = avisos_cobranza_para_usuario(request.user)
+    contexto = _contexto_historial(request, avisos)
+    contexto.update(avisos_cobranza_total=avisos.count(),
+                    avisos_cobranza_no_leidos=avisos.filter(fecha_lectura__isnull=True).count())
+    return render(request, "finanzas/historial_avisos_cobranza.html", contexto)
 
 
 @login_required
@@ -523,7 +508,10 @@ def marcar_aviso_cobranza_leido(request, aviso_id):
         except (TypeError, ValueError):
             numero_pagina = 1
         return redirect(
-            f"{reverse('finanzas:historial_avisos_cobranza')}?page={numero_pagina}"
+            reverse("finanzas:historial_avisos_cobranza", query={
+                **{k: request.POST[k] for k in ("jugador", "lectura") if request.POST.get(k)},
+                "page": numero_pagina,
+            })
         )
 
     return redirect("finanzas:mis_cuotas")
@@ -1779,13 +1767,19 @@ def _volver_tesoreria(request, cuota_id=None, conservar_formulario=False):
 @tesoreria_required
 @require_http_methods(["GET", "POST"])
 def cobranza_jugador(request):
-    # Sin jugador seleccionado, mostrar el selector de seguimiento.
-    if request.method == "GET" and "jugador" not in request.GET:
-        return render(
-            request,
-            "finanzas/seguimiento_cobranza.html",
-            {"seleccion_cobranza": SeleccionJugadorCobranzaForm()},
-        )
+    if request.method == "GET":
+        if "q" in request.GET:
+            texto = request.GET["q"].strip()[:100]
+            jugadores = SeleccionJugadorCobranzaForm.base_fields["jugador"].queryset.select_related("categoria_actual")
+            resultados = buscar_jugador(jugadores, texto).order_by("apellidos", "nombres", "pk")[:15]
+            return JsonResponse({"resultados": [_datos_jugador_cuota(j) for j in resultados] if texto else []})
+        if request.GET.get("vista") == "historial":
+            avisos = AvisoCobranza.objects.select_related("jugador", "responsable").prefetch_related("notificaciones_email")
+            if identificador := request.GET.get("aviso"):
+                avisos = avisos.filter(pk=identificador) if identificador.isascii() and identificador.isdigit() and len(identificador) < 19 else avisos.none()
+            return render(request, "finanzas/historial_gestion.html", _contexto_historial(request, avisos))
+        if "jugador" not in request.GET:
+            return render(request, "finanzas/seguimiento_cobranza.html")
 
     seleccion = SeleccionJugadorCobranzaForm(request.GET)
     if not seleccion.is_valid():
@@ -1822,12 +1816,12 @@ def cobranza_jugador(request):
             if usuario_destinatario:
                 mensaje = (
                     f"Aviso por {aviso.medio.lower()} registrado. El destinatario lo verá "
-                    "en Mis cuotas; no se envió correo porque el medio no es correo electrónico."
+                    "en Avisos de Tesorería; no se envió correo porque el medio no es correo electrónico."
                 )
             else:
                 mensaje = (
                     f"Aviso por {aviso.medio.lower()} registrado en el historial del jugador. "
-                    "El apoderado no tiene cuenta, así que no lo verá en Mis cuotas."
+                    "El apoderado no tiene cuenta, así que no lo verá en Avisos de Tesorería."
                 )
             messages.success(request, mensaje)
         elif creado:
@@ -1835,30 +1829,32 @@ def cobranza_jugador(request):
             if correo.estado == NotificacionFinanciera.Estado.ENVIADO:
                 messages.success(
                     request,
-                    f"Aviso registrado en Mis cuotas y correo enviado a {correo.destinatario_email}.",
+                    f"Aviso registrado. El servidor de correo aceptó el envío a {correo.destinatario_email}. La entrega aún no está confirmada.",
                 )
             else:
                 messages.warning(
                     request,
-                    "El aviso quedó registrado en el sistema, pero el correo no se pudo enviar. "
-                    "Revisa el historial de correos de Tesorería.",
+                    f"Aviso registrado. Resultado del correo: {correo.get_estado_display()}.",
                 )
         else:
             messages.info(request, "Este aviso ya estaba registrado; no se duplicó el correo.")
+        request.session["aviso_registrado"] = aviso.pk
         return redirect(
             reverse("finanzas:cobranza_jugador", query={"jugador": jugador.pk})
         )
 
-    historial = jugador.avisos_cobranza.select_related(
-        "responsable", "usuario_destinatario"
-    ).prefetch_related("notificaciones_email")
+    registrado = jugador.avisos_cobranza.filter(pk=request.session.pop("aviso_registrado", None)).first()
+    pendientes = jugador.cuotas.filter(estado=Cuota.Estado.PENDIENTE)
+    vencidas = pendientes.filter(fecha_vencimiento__lt=timezone.localdate())
+    telefonos = {f"usuario-{u.pk}": telefono_contacto(usuario=u) for u in form.fields["usuario_destinatario"].queryset}
+    telefonos.update({f"apoderado-{a.pk}": a.telefono for a in form.fields["apoderado_sin_cuenta"].queryset})
     return render(
         request,
         "finanzas/cobranza_jugador.html",
         {
-            "jugador": jugador,
+            "jugador": jugador, "registrado": registrado, "telefonos": telefonos,
+            "pendientes": pendientes.count(), "deuda": vencidas.aggregate(total=Sum("monto"))["total"] or 0,
             "form": form,
-            "historial": historial,
             "tiene_destinatarios": tiene_destinatarios,
         },
     )
@@ -1873,10 +1869,37 @@ def panel_tesoreria(request):
 @login_required
 @tesoreria_required
 def morosidad_tesoreria(request):
-    contexto = {
-        "morosos": obtener_resumen_morosidad(fecha=timezone.localdate()),
-        "umbral_morosidad": MESES_IMPAGOS_PARA_BLOQUEO,
-    }
+    registros = obtener_resumen_morosidad()
+    categorias = sorted({str(r["jugador"].categoria_actual) for r in registros if r["jugador"].categoria_actual_id})
+    contexto = {"total_restringidos": len(registros), "categorias": categorias,
+                "deuda_total": sum(r["deuda_vencida"] for r in registros),
+                "umbral_morosidad": MESES_IMPAGOS_PARA_BLOQUEO}
+    if texto := request.GET.get("q", "").strip():
+        ids = set(buscar_jugador(Jugador.objects.all(), texto[:100]).values_list("pk", flat=True))
+        registros = [r for r in registros if r["jugador"].pk in ids]
+    if categoria := request.GET.get("categoria"):
+        registros = [r for r in registros if str(r["jugador"].categoria_actual) == categoria]
+    orden = request.GET.get("orden")
+    def clave(registro):
+        jugador = registro["jugador"]
+        prioridad = -registro["deuda_vencida"]
+        if orden == "nombre":
+            prioridad = 0
+        elif orden == "meses":
+            prioridad = -registro["meses_impagos"]
+        return prioridad, jugador.nombres.casefold(), jugador.apellidos.casefold(), jugador.pk
+    pagina = _pagina_cobranza(request, sorted(registros, key=clave))
+    for registro in pagina:
+        jugador = registro["jugador"]
+        if jugador.edad is not None and jugador.edad < 18:
+            vinculo = jugador.vinculos_apoderados.filter(activo=True, puede_gestionar=True).select_related("apoderado").order_by("-es_principal", "pk").first()
+            registro["telefono"] = vinculo.apoderado.telefono if vinculo else ""
+        else:
+            registro["telefono"] = telefono_contacto(usuario=obtener_usuario_destinatario_cobranza(jugador))
+        registro["ultima"] = jugador.avisos_cobranza.first()
+    parametros = request.GET.copy()
+    parametros.pop("page", None)
+    contexto.update(pagina=pagina, morosos=pagina.object_list, consulta=parametros.urlencode())
 
     correos = (
         NotificacionFinanciera.objects.select_related("jugador")

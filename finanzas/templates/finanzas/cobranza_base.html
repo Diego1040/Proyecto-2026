@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% load static %}
+{% block titulo %}Morosidad y cobranza · Ayllu Basket{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/tesoreria.css' %}"><link rel="stylesheet" href="{% static 'css/becas.css' %}">
+<style>
+.detalle-aviso {max-width:min(90vw,32rem); overflow-wrap:anywhere}
+.detalle-aviso::backdrop {background:#231e1b88}
+[data-aviso] textarea {width:100%; max-width:100%; box-sizing:border-box}
+[data-aviso] label {display:block; font-weight:600}
+</style>
+{% endblock %}
+{% block contenido %}<main class="wrap pagina-operativa becas-club"><p class="etiqueta-seccion">Tesorería</p>{% block seccion %}{% endblock %}</main>{% endblock %}
+{% block extra_js %}{% include "deportivo/_confirmar.html" %}<script defer src="{% static 'js/buscador-seleccionable.js' %}"></script><script defer src="{% static 'js/cobranza.js' %}"></script>{% endblock %}

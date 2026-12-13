@@ -72,9 +72,9 @@ class SeguimientoCobranzaTests(TestCase):
         self.assertNotContains(alertas, "Seguimiento de cobranza")
         selector_cobranza = self.client.get(reverse("finanzas:cobranza_jugador"))
         self.assertContains(selector_cobranza, "Seguimiento de cobranza")
-        self.assertContains(selector_cobranza, f'<option value="{self.jugador.pk}">')
+        self.assertContains(selector_cobranza, "data-buscador-seleccionable")
         inicial = self.client.get(self.url)
-        self.assertContains(inicial, "Aún no hay avisos")
+        self.assertContains(inicial, "Mensaje para el destinatario")
         self.datos["clave_registro"] = inicial.context["form"]["clave_registro"].value()
         self.assertRedirects(self.client.post(self.url, {**self.datos, "responsable": self.admin.pk}), self.url)
         aviso = AvisoCobranza.objects.get()
@@ -109,20 +109,15 @@ class SeguimientoCobranzaTests(TestCase):
         # no dentro de la página de alertas de Morosidad.
         self.assertNotContains(panel, "Seguimiento de cobranza")
         selector_despues = self.client.get(reverse("finanzas:cobranza_jugador"))
-        self.assertContains(
-            selector_despues,
-            f'action="{reverse("finanzas:cobranza_jugador")}"',
-        )
-        self.assertContains(
-            selector_despues,
-            f'<option value="{self.jugador.pk}">',
-        )
+        self.assertContains(selector_despues, "data-buscador-seleccionable")
+        resultados = self.client.get(reverse("finanzas:cobranza_jugador"), {"q": "Mario Ejemplo"}).json()
+        self.assertEqual([j["id"] for j in resultados["resultados"]], [self.jugador.pk])
         otra_sesion = Client()
         otra_sesion.force_login(self.tesorera)
-        historial = otra_sesion.get(self.url)
+        historial = otra_sesion.get(self.url + "&vista=historial")
         for texto in ["Tesorera ficticia", "Llamada telefónica", "Apoderada Ejemplo", self.datos["detalle"]]:
             self.assertContains(historial, texto)
-        ajeno = otra_sesion.get(reverse("finanzas:cobranza_jugador"), {"jugador": self.otro.pk})
+        ajeno = otra_sesion.get(reverse("finanzas:cobranza_jugador"), {"jugador": self.otro.pk, "vista": "historial"})
         self.assertNotContains(ajeno, self.datos["detalle"])
 
     def test_aviso_de_jugador_adulto_se_entrega_a_su_propia_cuenta(self):
@@ -182,8 +177,8 @@ class SeguimientoCobranzaTests(TestCase):
         # Tesorería no puede marcar como leído un aviso dirigido a otra cuenta.
         self.assertEqual(self.client.post(url_leido).status_code, 404)
 
-    def test_avisos_separados_de_mis_cuotas_contador_e_historial_agrupado_por_alumno(self):
-        # 11 alumnos distintos; el primero tendrá dos avisos y debe aparecer una sola vez.
+    def test_avisos_separados_de_mis_cuotas_contador_e_historial_paginado_por_aviso(self):
+        # Doce jugadores y trece avisos distribuidos en dos páginas.
         jugadores = [self.jugador]
         def rut_con_digito_verificador(numero):
             # Algoritmo módulo 11 usado por los RUT chilenos.
@@ -196,7 +191,7 @@ class SeguimientoCobranzaTests(TestCase):
             digito = "0" if resto == 11 else "K" if resto == 10 else str(resto)
             return f"{numero}-{digito}"
 
-        for indice in range(10):
+        for indice in range(11):
             jugadores.append(
                 Jugador.objects.create(
                     rut=rut_con_digito_verificador(44000000 + indice),
@@ -235,28 +230,18 @@ class SeguimientoCobranzaTests(TestCase):
 
         resumen = cliente_apoderada.get(url_mis_cuotas)
         self.assertContains(resumen, "Avisos")
-        self.assertContains(resumen, "(12)")
-        self.assertEqual(resumen.context["avisos_tesoreria_no_leidos"], 12)
+        self.assertContains(resumen, "(13)")
+        self.assertEqual(resumen.context["avisos_tesoreria_no_leidos"], 13)
         self.assertNotContains(resumen, "Aviso de prueba 0")
-
-        primera_pagina = cliente_apoderada.get(historial_url)
-        self.assertContains(primera_pagina, "Avisos de Tesorería")
-        self.assertEqual(len(primera_pagina.context["pagina_jugadores"]), 10)
-        self.assertEqual(primera_pagina.context["avisos_cobranza_total"], 12)
-        self.assertEqual(primera_pagina.context["avisos_cobranza_no_leidos"], 12)
-
-        grupo_mario = next(
-            grupo for grupo in primera_pagina.context["pagina_jugadores"]
-            if grupo["jugador"].pk == self.jugador.pk
-        )
-        self.assertEqual(grupo_mario["total"], 2)
-        self.assertEqual(len(grupo_mario["avisos"]), 2)
-        self.assertEqual(grupo_mario["no_leidos"], 2)
-
-        segunda_pagina = cliente_apoderada.get(historial_url, {"page": 2})
-        self.assertEqual(len(segunda_pagina.context["pagina_jugadores"]), 1)
-
-        aviso = grupo_mario["avisos"][0]
+        primera = cliente_apoderada.get(historial_url)
+        self.assertEqual(len(primera.context["pagina"]), 12)
+        self.assertEqual(primera.context["avisos_cobranza_total"], 13)
+        self.assertEqual(primera.context["avisos_cobranza_no_leidos"], 13)
+        segunda = cliente_apoderada.get(historial_url, {"page": 2})
+        self.assertEqual(len(segunda.context["pagina"]), 1)
+        filtrada = cliente_apoderada.get(historial_url, {"jugador": self.jugador.pk, "lectura": "pendiente"})
+        self.assertEqual(len(filtrada.context["pagina"]), 2)
+        aviso = filtrada.context["pagina"][0]
         url_leido = reverse(
             "finanzas:marcar_aviso_cobranza_leido",
             args=[aviso.pk],
@@ -268,8 +253,8 @@ class SeguimientoCobranzaTests(TestCase):
         self.assertRedirects(respuesta, f"{historial_url}?page=1")
 
         menu_actualizado = cliente_apoderada.get(url_mis_cuotas)
-        self.assertEqual(menu_actualizado.context["avisos_tesoreria_no_leidos"], 11)
-        self.assertContains(menu_actualizado, "(11)")
+        self.assertEqual(menu_actualizado.context["avisos_tesoreria_no_leidos"], 12)
+        self.assertContains(menu_actualizado, "(12)")
 
 
 
@@ -297,8 +282,8 @@ class SeguimientoCobranzaTests(TestCase):
                 self.assertContains(respuesta, "Gestión histórica de prueba")
                 self.assertNotContains(respuesta, "Cuotas pendientes actualmente")
                 self.assertNotContains(respuesta, "$43.789")
-                grupo = respuesta.context["pagina_jugadores"][0]
-                self.assertEqual(grupo["jugador"].cuotas_pendientes_aviso, [])
+                aviso = respuesta.context["pagina"][0]
+                self.assertEqual(aviso.jugador.cuotas_pendientes_aviso, [])
 
     def test_reintento_no_duplica_y_otra_gestion_conserva_ambas_en_orden(self):
         for _ in range(2):
@@ -306,7 +291,7 @@ class SeguimientoCobranzaTests(TestCase):
         self.assertEqual(AvisoCobranza.objects.count(), 1)
         self.client.post(self.url, {**self.datos, "fecha_aviso": timezone.localdate() - timedelta(days=1),
                                     "medio": "WhatsApp", "clave_registro": uuid4()})
-        historial = self.client.get(self.url).context["historial"]
+        historial = self.client.get(self.url + "&vista=historial").context["pagina"]
         self.assertEqual([a.medio for a in historial], ["Llamada telefónica", "WhatsApp"])
 
     def test_rechaza_fecha_futura_y_datos_incompletos(self):
@@ -333,3 +318,44 @@ class SeguimientoCobranzaTests(TestCase):
         estricto.force_login(self.tesorera)
         self.assertEqual(estricto.post(self.url, self.datos).status_code, 403)
         self.assertFalse(AvisoCobranza.objects.exists())
+
+    def test_mensaje_obligatorio_y_fecha_del_correo(self):
+        for mensaje in ("  ", "a" * 301):
+            respuesta = self.client.post(self.url, {**self.datos, "detalle": mensaje})
+            self.assertIn("detalle", respuesta.context["form"].errors)
+        respuesta = self.client.post(self.url, {**self.datos, "medio": "Correo electrónico",
+                                               "fecha_aviso": timezone.localdate() - timedelta(days=1)})
+        self.assertIn("fecha_aviso", respuesta.context["form"].errors)
+        self.assertFalse(AvisoCobranza.objects.exists())
+
+    def test_historial_filtra_medio_y_lectura_y_restringe_el_acceso(self):
+        self.client.post(self.url, self.datos)
+        url = reverse("finanzas:cobranza_jugador")
+        filtros = {"vista": "historial", "medio": "Llamada telefónica", "lectura": "pendiente"}
+        self.assertEqual(self.client.get(url, filtros).context["pagina"].paginator.count, 1)
+        self.assertEqual(self.client.get(url, {**filtros, "medio": "WhatsApp"}).context["pagina"].paginator.count, 0)
+        self.assertEqual(self.client.get(url, {**filtros, "lectura": "leido"}).context["pagina"].paginator.count, 0)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(url, filtros).status_code, 403)
+        self.assertEqual(self.client.get(url, {"q": "Mario"}).status_code, 403)
+
+    def test_restriccion_y_saldo_persisten_al_leer_y_filtrar(self):
+        for mes in (1, 2):
+            Cuota.objects.create(jugador=self.jugador, periodo=date(2025, mes, 1), monto=15000,
+                                 fecha_vencimiento=date(2025, mes, 15))
+        self.client.post(self.url, self.datos)
+        aviso = AvisoCobranza.objects.get()
+        morosidad = reverse("finanzas:morosidad_tesoreria")
+        filtrada = self.client.get(morosidad, {"q": "Mario Ejemplo", "orden": "nombre"})
+        registro = filtrada.context["morosos"][0]
+        self.assertEqual(registro["ultima"], aviso)
+        self.assertEqual(registro["telefono"], self.apoderado.telefono)
+        vacia = self.client.get(morosidad, {"q": "Ema"})
+        self.assertEqual(vacia.context["pagina"].paginator.count, 0)
+        self.assertEqual(vacia.context["deuda_total"], 30000)
+        self.client.force_login(self.admin)
+        self.client.post(reverse("finanzas:marcar_aviso_cobranza_leido", args=[aviso.pk]))
+        panel = self.client.get(reverse("panel"))
+        self.assertEqual(panel.context["avisos_tesoreria_no_leidos"], 0)
+        self.assertTrue(panel.context["restriccion_financiera_menu"])
+        self.assertContains(panel, "2 mensualidades vencidas")

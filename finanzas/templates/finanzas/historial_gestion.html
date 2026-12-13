@@ -1,0 +1,16 @@
+{% extends "finanzas/cobranza_base.html" %}
+{% block seccion %}<h1>Historial de cobranza</h1>
+{% include "finanzas/_nav_cobranza.html" with activa="historial" %}
+{% include "finanzas/_filtros_avisos.html" with gestion=True %}
+<section class="tarjeta pad" id="avisos"><h2>{{ pagina.paginator.count }} aviso{{ pagina.paginator.count|pluralize }}</h2>
+{% for aviso in pagina %}
+<article class="fila-j"><strong>{{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</strong> · {{ aviso.fecha_aviso|date:"d/m/Y" }} · {{ aviso.medio }} · {% if aviso.fecha_lectura %}Leído{% elif aviso.usuario_destinatario_id %}Sin leer{% else %}Sin cuenta destinataria{% endif %}
+<button class="btn gris chico" data-abrir="aviso-{{ aviso.pk }}">Ver detalle</button></article>
+<dialog id="aviso-{{ aviso.pk }}" aria-labelledby="titulo-{{ aviso.pk }}" class="tarjeta pad detalle-aviso"><h2 id="titulo-{{ aviso.pk }}">Aviso de {{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</h2>
+<p>{{ aviso.fecha_aviso|date:"d/m/Y" }} · {{ aviso.medio }}</p><p>Destinatario: {{ aviso.destinatario }}</p><p>Registrado por: {{ aviso.responsable.get_full_name|default:aviso.responsable.rut }}</p>
+<p>{{ aviso.detalle|default:"Sin mensaje registrado." }}</p>
+{% for correo in aviso.notificaciones_email.all %}<p>Correo: {{ correo.get_estado_display }} · {{ correo.destinatario_email }} · {{ correo.creado_en|date:"d/m/Y H:i" }}</p>{% empty %}<p>{% if aviso.medio == 'Correo electrónico' %}Sin resultado de envío registrado{% else %}Sin correo (solo registro){% endif %}</p>{% endfor %}
+<p>{% if aviso.fecha_lectura %}Leído el {{ aviso.fecha_lectura|date:"d/m/Y H:i" }}{% elif aviso.usuario_destinatario_id %}Aviso interno sin leer{% else %}Sin cuenta destinataria{% endif %}</p><form method="dialog"><button class="btn gris">Cerrar</button></form></dialog>
+{% empty %}<p>No hay avisos para estos filtros.</p>{% endfor %}</section>
+{% include "finanzas/_paginacion_tesoreria.html" with parametro="page" destino="avisos" etiqueta="Páginas de avisos" %}
+{% endblock %}

@@ -163,7 +163,7 @@ class AvisosApoderadoSinCuentaTests(BaseInterfazFinanzas):
         aviso = AvisoCobranza.objects.get()
         self.assertIsNone(aviso.usuario_destinatario)
         self.assertEqual(aviso.destinatario, "Claudia Rojas")
-        self.assertContains(respuesta, "no tiene cuenta, así que no lo verá en Mis cuotas")
+        self.assertContains(respuesta, "no tiene cuenta, así que no lo verá en Avisos de Tesorería")
 
     def test_correo_a_apoderado_sin_cuenta_se_rechaza_junto_al_campo(self):
         respuesta = self.client.post(self.url, self.datos(

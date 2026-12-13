@@ -39,6 +39,8 @@ def telefono_contacto(usuario=None, apoderado=None):
 
 
 class AvisoCobranzaForm(forms.ModelForm):
+    detalle = forms.CharField(label="Mensaje para el destinatario", max_length=300,
+                              widget=forms.Textarea(attrs={"rows": 3, "maxlength": 300}))
     clave_registro = forms.UUIDField(initial=uuid4, widget=forms.HiddenInput)
     usuario_destinatario = forms.ModelChoiceField(
         queryset=Usuario.objects.none(),
@@ -96,6 +98,8 @@ class AvisoCobranzaForm(forms.ModelForm):
                     is_active=True,
                 ).distinct().order_by("last_name", "first_name", "rut")
 
+        hoy = timezone.localdate()
+        self.fields["fecha_aviso"].widget.attrs.update(min=(hoy - timedelta(days=365)).isoformat(), max=hoy.isoformat())
         self.jugador = jugador
         self.contacto = None
         self.fields["usuario_destinatario"].queryset = destinatarios
@@ -133,6 +137,8 @@ class AvisoCobranzaForm(forms.ModelForm):
         usuario = datos.get("usuario_destinatario")
         apoderado = datos.get("apoderado_sin_cuenta")
         medio = datos.get("medio")
+        if medio == MEDIO_CORREO and datos.get("fecha_aviso") and datos["fecha_aviso"] != timezone.localdate():
+            self.add_error("fecha_aviso", "El correo se envía hoy. Usa la fecha actual.")
         if not usuario and not apoderado:
             self.add_error("usuario_destinatario", "Elige a quién se le avisó.")
             return datos
