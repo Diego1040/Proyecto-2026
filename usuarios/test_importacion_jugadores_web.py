@@ -96,6 +96,8 @@ class ImportacionJugadoresWebTest(TestCase):
         respuesta = self.client.get(self.url)
         self.assertContains(respuesta, "Seleccionar archivo y temporada")
         self.assertContains(respuesta, 'enctype="multipart/form-data"')
+        self.assertContains(respuesta, "data-hu19-drop")
+        self.assertContains(respuesta, "data-hu19-quitar")
         self.assertIn("no-store", respuesta["Cache-Control"])
         self.assertContains(self.client.get(reverse("panel")), self.url)
         self.assertFalse(self.administracion.is_staff)
@@ -294,9 +296,12 @@ class ImportacionJugadoresWebTest(TestCase):
         filas = [fila_base(RUT=rut(n), NOMBRES="Lucía Elena", APELLIDOS="Pérez Díaz")
                  for n in range(43000000, 43000150)]
         self.subir(filas)
-        respuesta = self.client.get(self.url, {"q": "Lucia Perez", "categoria": "U17 Varones", "page": 10})
-        self.assertEqual([f["numero"] for f in respuesta.context["pagina"]], list(range(137, 152)))
+        filtros_pagina = {"q": "Lucia Perez", "categoria": "U17 Varones", "page": 10}
+        respuesta = self.client.get(self.url, filtros_pagina)
+        self.assertEqual([f["numero"] for f in respuesta.context["pagina"]], list(range(110, 122)))
         self.assertEqual(respuesta.context["pagina"].paginator.count, 150)
+        self.assertContains(respuesta, 'aria-current="page">10')
+        self.assertContains(respuesta, "q=Lucia+Perez&amp;categoria=U17+Varones&amp;page=11")
         filtro = {"q": filas[-1]["RUT"].replace("-", ""), "resultado": "advertencias"}
         respuesta = self.client.get(self.url, filtro)
         self.assertEqual(respuesta.context["pagina"].paginator.count, 1)
@@ -313,6 +318,10 @@ class ImportacionJugadoresWebTest(TestCase):
         respuesta = self.client.get(self.ruta("resultado"), filtro)
         self.assertContains(respuesta, "Creado")
         self.assertNotContains(respuesta, "Importar 150 jugadores")
+        respuesta = self.client.get(self.ruta("resultado"), filtros_pagina)
+        self.assertEqual([f["numero"] for f in respuesta.context["pagina"]], list(range(110, 122)))
+        self.assertContains(respuesta, 'aria-current="page">10')
+        self.assertContains(respuesta, "q=Lucia+Perez&amp;categoria=U17+Varones&amp;page=11")
         with BytesIO(self.descargar()) as archivo:
             libro = load_workbook(archivo, read_only=True)
             self.assertEqual({f[7] for f in list(libro["Resultados"].values)[1:]}, {"CREADO"})
@@ -378,6 +387,12 @@ class ImportacionJugadoresWebTest(TestCase):
             RUT="22222222-2", **{"F.N": date(1990, 1, 1), "CAT.": "T/C"},
         )]
         self.subir(filas)
+        previa = self.client.get(self.url, {"resultado": "errores"})
+        self.assertContains(previa, "Se crearán 2 jugadores nuevos. 1 registro quedará sin incorporar.")
+        self.assertContains(previa, "Impide importar")
+        self.assertContains(previa, "data-dialogo-confirmar")
+        html = previa.content.decode()
+        self.assertLess(html.index('id="hu19-confirmar"'), html.index('id="hu19-resultados"'))
         entrada = temporales.directorio(self.proceso()["id"]) / "entrada.xlsx"
         otras_apps = self.snapshot(("deportivo", "finanzas"))
         cuentas = list(Usuario.objects.values())

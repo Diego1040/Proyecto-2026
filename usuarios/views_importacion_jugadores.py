@@ -142,8 +142,10 @@ def _contexto_resultados(request, filas, final):
            for clave in ("validos", "errores", "existentes")},
         "advertencias": [f for f in coinciden if f["advertencias"]],
     }
+    pagina = Paginator(grupos[grupo], 12).get_page(request.GET.get("page"))
+    pagina.rango = pagina.paginator.get_elided_page_range(pagina.number)
     return {
-        "pagina": Paginator(grupos[grupo], 15).get_page(request.GET.get("page")),
+        "pagina": pagina,
         "opciones_resultado": [(clave, etiqueta, len(grupos[clave])) for clave, etiqueta in opciones.items()],
         "filtro_resultado": grupo, "filtro_categoria": categoria, "busqueda": busqueda,
         "categorias": sorted({f["categoria"] for f in filas if f["categoria"]}),
@@ -170,12 +172,15 @@ def _pantalla(request, *, proceso=None, form=None, resultado=False):
         reporte_disponible = False
     etapa = 1 if form else 3 if resultado else 2
     datos = _contexto_resultados(request, filas, resultado and proceso["reporte_final"]) if filas is not None else {}
+    resumen = proceso["resumen"] if proceso else None
+    detectados = resumen["jugadores detectados"] if resumen else 0
     return render(request, PLANTILLA, {
         "form": form, "proceso": proceso, "resultado": resultado, "etapa": etapa,
         "fecha_referencia": date.fromisoformat(proceso["fecha"]) if proceso else None,
         "reporte_disponible": reporte_disponible, "hay_tabla": filas is not None,
         "filas_error": (proceso["resumen"]["revisión"] + proceso["resumen"]["política pendiente"]) if proceso else 0,
-        "detectados": proceso["resumen"]["jugadores detectados"] if proceso else 0,
+        "detectados": detectados,
+        "no_importables": detectados - resumen["importables"] if etapa == 2 and resumen else 0,
         "existentes": proceso["resumen"]["existentes sin cambios"] if proceso else 0,
         **datos,
     })
