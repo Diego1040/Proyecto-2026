@@ -43,6 +43,32 @@
   const inicial = JSON.parse(document.getElementById("acta-inicial").textContent);
   const campos = form.elements;
   const modo = form.dataset.modo;
+  const zona = form.querySelector("[data-zona-pdf]");
+  if (zona) {
+    const campo = campos.archivo;
+    const estado = zona.querySelector("[data-estado-pdf]");
+    const quitar = zona.querySelector("[data-quitar-seleccion]");
+    zona.addEventListener("dragover", event => {
+      event.preventDefault();
+      zona.classList.add("arrastrando");
+    });
+    zona.addEventListener("dragleave", () => zona.classList.remove("arrastrando"));
+    zona.addEventListener("drop", event => {
+      event.preventDefault();
+      zona.classList.remove("arrastrando");
+      if (event.dataTransfer.files.length !== 1) {
+        estado.textContent = "Arrastra un solo PDF. Se conserva la selección anterior.";
+        return;
+      }
+      campo.files = event.dataTransfer.files;
+      campo.dispatchEvent(new Event("change", {bubbles: true}));
+    });
+    quitar.addEventListener("click", () => {
+      campo.value = "";
+      campo.dispatchEvent(new Event("change", {bubbles: true}));
+      campo.focus();
+    });
+  }
   const confirmar = form.querySelector("[type=submit]");
   if (location.hash === "#gestion-pdf" && !form.querySelector(".errorlist")) {
     campos.accion_pdf.value = "adjuntar";
@@ -73,6 +99,14 @@
     const cambio = nombre => campos[nombre].value.trim() !== (inicial[nombre] || "").replace(/\r\n/g, "\n").trim();
     const contenido = nombres.some(cambio);
     const archivo = Boolean(!campos.archivo.disabled && campos.archivo.files.length);
+    if (zona) {
+      const fichero = campos.archivo.files[0];
+      zona.querySelector("[data-quitar-seleccion]").hidden = !fichero;
+      zona.querySelector("[data-estado-pdf]").textContent = fichero
+        ? fichero.name + " · " + fichero.size.toLocaleString("es-CL") + " bytes · " +
+          (campos.archivo.validationMessage || "Seleccionado para guardar")
+        : "";
+    }
     const conservar = Boolean(campos.conservar_pdf?.checked && !campos.conservar_pdf.disabled);
     const quitar = campos.accion_pdf.value === "quitar";
     for (const nombre of ["titulo", "acuerdos", "motivo_cambio"]) {

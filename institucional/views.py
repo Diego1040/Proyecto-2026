@@ -352,7 +352,7 @@ def actas(request):
                         titulo_normalizado=Lower("titulo"))
     campo = columnas[orden.lstrip("-")]
     filas = filas.order_by(("-" if orden.startswith("-") else "") + campo, "-acta_id")
-    pagina = Paginator(filas, 8).get_page(request.GET.get("page"))
+    pagina = Paginator(filas, 12).get_page(request.GET.get("page"))
     cabeceras = []
     for clave, etiqueta in (("codigo", "Código"), ("titulo", "Título"), ("fecha", "Fecha de reunión")):
         direccion = "ascending" if clave == orden else "descending" if orden == "-" + clave else ""
