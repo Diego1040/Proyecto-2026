@@ -1,16 +1,64 @@
 {% extends "finanzas/cobranza_base.html" %}
-{% block seccion %}<h1>Historial de cobranza</h1>
-{% include "finanzas/_nav_cobranza.html" with activa="historial" %}
-{% include "finanzas/_filtros_avisos.html" with gestion=True %}
-<section class="tarjeta pad" id="avisos"><h2>{{ pagina.paginator.count }} aviso{{ pagina.paginator.count|pluralize }}</h2>
-{% for aviso in pagina %}
-<article class="fila-j"><strong>{{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</strong> · {{ aviso.fecha_aviso|date:"d/m/Y" }} · {{ aviso.medio }} · {% if aviso.fecha_lectura %}Leído{% elif aviso.usuario_destinatario_id %}Sin leer{% else %}Sin cuenta destinataria{% endif %}
-<button class="btn gris chico" data-abrir="aviso-{{ aviso.pk }}">Ver detalle</button></article>
-<dialog id="aviso-{{ aviso.pk }}" aria-labelledby="titulo-{{ aviso.pk }}" class="tarjeta pad detalle-aviso"><h2 id="titulo-{{ aviso.pk }}">Aviso de {{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</h2>
-<p>{{ aviso.fecha_aviso|date:"d/m/Y" }} · {{ aviso.medio }}</p><p>Destinatario: {{ aviso.destinatario }}</p><p>Registrado por: {{ aviso.responsable.get_full_name|default:aviso.responsable.rut }}</p>
-<p>{{ aviso.detalle|default:"Sin mensaje registrado." }}</p>
-{% for correo in aviso.notificaciones_email.all %}<p>Correo: {{ correo.get_estado_display }} · {{ correo.destinatario_email }} · {{ correo.creado_en|date:"d/m/Y H:i" }}</p>{% empty %}<p>{% if aviso.medio == 'Correo electrónico' %}Sin resultado de envío registrado{% else %}Sin correo (solo registro){% endif %}</p>{% endfor %}
-<p>{% if aviso.fecha_lectura %}Leído el {{ aviso.fecha_lectura|date:"d/m/Y H:i" }}{% elif aviso.usuario_destinatario_id %}Aviso interno sin leer{% else %}Sin cuenta destinataria{% endif %}</p><form method="dialog"><button class="btn gris">Cerrar</button></form></dialog>
-{% empty %}<p>No hay avisos para estos filtros.</p>{% endfor %}</section>
-{% include "finanzas/_paginacion_tesoreria.html" with parametro="page" destino="avisos" etiqueta="Páginas de avisos" %}
+{% block seccion %}
+  {% include "finanzas/_nav_cobranza.html" with activa="historial" %}
+  {% include "finanzas/_filtros_avisos.html" with gestion=True %}
+  <section class="tarjeta" id="avisos" aria-labelledby="titulo-historial-cobranza">
+    <header class="pad cobranza-linea cobranza-recuento">
+      <h2 id="titulo-historial-cobranza">Historial de cobranza</h2>
+      <span class="sub">{{ pagina.paginator.count }} aviso{{ pagina.paginator.count|pluralize }}</span>
+    </header>
+    {% if pagina.object_list %}
+      <div class="cobranza-tabla" tabindex="0" role="region" aria-label="Tabla de avisos">
+        <table>
+          <thead><tr><th scope="col">Fecha y jugador</th><th scope="col">Medio registrado</th><th scope="col">Mensaje</th><th scope="col">Lectura</th><th scope="col">Detalle</th></tr></thead>
+          <tbody>
+            {% for aviso in pagina %}
+              <tr>
+                <td><time datetime="{{ aviso.fecha_aviso|date:'Y-m-d' }}">{{ aviso.fecha_aviso|date:"d/m/Y" }}</time><small>{{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</small></td>
+                <td>
+                  {{ aviso.medio }}
+                  {% for correo in aviso.notificaciones_email.all %}<small>{{ correo.get_estado_display }}</small>{% endfor %}
+                </td>
+                <td>{{ aviso.detalle|default:"Sin mensaje registrado."|truncatechars:75 }}</td>
+                <td>
+                  {% if aviso.fecha_lectura %}
+                    <span class="pill ok">Leído</span><small>{{ aviso.fecha_lectura|date:"d/m/Y H:i" }}</small>
+                  {% elif aviso.usuario_destinatario_id %}<span class="pill esp">Sin leer</span>
+                  {% else %}<span class="pill">Sin cuenta destinataria</span>{% endif %}
+                </td>
+                <td><button type="button" class="btn gris chico" data-abrir="aviso-{{ aviso.pk }}">Ver detalle</button></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% include "finanzas/_paginacion_tesoreria.html" with parametro="page" destino="avisos" etiqueta="Páginas de avisos" %}
+      {% for aviso in pagina %}
+        <dialog id="aviso-{{ aviso.pk }}" aria-labelledby="titulo-{{ aviso.pk }}" class="tarjeta pad cobranza-detalle">
+          <h2 id="titulo-{{ aviso.pk }}">Detalle del aviso</h2>
+          <dl>
+            <dt>Jugador</dt><dd>{{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</dd>
+            <dt>Fecha del aviso</dt><dd>{{ aviso.fecha_aviso|date:"d/m/Y" }}</dd>
+            <dt>Medio</dt><dd>{{ aviso.medio }}</dd>
+            <dt>Destinatario</dt><dd>{{ aviso.destinatario }}</dd>
+            <dt>Registrado por</dt><dd>{{ aviso.responsable.get_full_name|default:aviso.responsable.rut }}</dd>
+            <dt>Resultado del correo</dt>
+            <dd>
+              {% for correo in aviso.notificaciones_email.all %}
+                <div>{{ correo.get_estado_display }} · {{ correo.destinatario_email }} · {{ correo.creado_en|date:"d/m/Y H:i" }}</div>
+              {% empty %}
+                {% if aviso.medio == 'Correo electrónico' %}Sin resultado de envío registrado{% else %}Sin correo (solo registro){% endif %}
+              {% endfor %}
+            </dd>
+            <dt>Lectura</dt>
+            <dd>{% if aviso.fecha_lectura %}Leído el {{ aviso.fecha_lectura|date:"d/m/Y H:i" }}{% elif aviso.usuario_destinatario_id %}Aviso interno sin leer{% else %}Sin cuenta destinataria{% endif %}</dd>
+          </dl>
+          <p class="cobranza-mensaje">{{ aviso.detalle|default:"Sin mensaje registrado." }}</p>
+          <form method="dialog"><button class="btn gris">Cerrar</button></form>
+        </dialog>
+      {% endfor %}
+    {% else %}
+      <p class="cobranza-vacio">No hay avisos para estos filtros.</p>
+    {% endif %}
+  </section>
 {% endblock %}

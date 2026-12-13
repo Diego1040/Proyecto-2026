@@ -1,6 +1,37 @@
-<form method="get" class="tarjeta pad becas-filtros">
-{% if gestion %}<input type="hidden" name="vista" value="historial">{% endif %}
-<label>Jugador <select name="jugador"><option value="">Todos los jugadores</option>{% for j in jugadores_filtro %}<option value="{{ j.pk }}" {% if request.GET.jugador == j.pk|stringformat:'s' %}selected{% endif %}>{{ j.nombres }} {{ j.apellidos }}{% if gestion %} · {{ j.rut }}{% endif %}</option>{% endfor %}</select></label>
-{% if gestion %}<label>Medio <select name="medio"><option value="">Todos los medios</option>{% for valor,nombre in medios %}<option {% if request.GET.medio == valor %}selected{% endif %}>{{ nombre }}</option>{% endfor %}</select></label>{% endif %}
-<label>Lectura <select name="lectura"><option value="">Todas</option><option value="pendiente" {% if request.GET.lectura == 'pendiente' %}selected{% endif %}>Sin leer</option><option value="leido" {% if request.GET.lectura == 'leido' %}selected{% endif %}>Leídos</option>{% if gestion %}<option value="sin_cuenta" {% if request.GET.lectura == 'sin_cuenta' %}selected{% endif %}>Sin cuenta destinataria</option>{% endif %}</select></label>
-<button class="btn">Filtrar</button><a class="btn gris" href="{{ request.path }}{% if gestion %}?vista=historial{% endif %}">Limpiar filtros</a></form>
+<form method="get" class="tarjeta pad cobranza-filtros{% if not gestion %} cobranza-filtros--familia{% endif %}">
+  {% if gestion %}<input type="hidden" name="vista" value="historial">{% endif %}
+  <label>Jugador
+    <select name="jugador">
+      <option value="">Todos los jugadores</option>
+      {% for j in jugadores_filtro %}
+        <option value="{{ j.pk }}"{% if request.GET.jugador == j.pk|stringformat:'s' %} selected{% endif %}>
+          {{ j.nombres }} {{ j.apellidos }}{% if gestion %} · {{ j.rut }}{% endif %}
+        </option>
+      {% endfor %}
+    </select>
+  </label>
+  {% if gestion %}
+    <label>Medio
+      <select name="medio">
+        <option value="">Todos los medios</option>
+        {% for valor,nombre in medios %}
+          <option value="{{ valor }}"{% if request.GET.medio == valor %} selected{% endif %}>{{ nombre }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  {% endif %}
+  <label>Lectura
+    <select name="lectura">
+      <option value="">Todas</option>
+      <option value="pendiente"{% if request.GET.lectura == 'pendiente' %} selected{% endif %}>Sin leer</option>
+      <option value="leido"{% if request.GET.lectura == 'leido' %} selected{% endif %}>Leídos</option>
+      {% if gestion %}
+        <option value="sin_cuenta"{% if request.GET.lectura == 'sin_cuenta' %} selected{% endif %}>Sin cuenta destinataria</option>
+      {% endif %}
+    </select>
+  </label>
+  <div class="cobranza-linea">
+    <button class="btn" type="submit">Filtrar</button>
+    <a class="btn gris" href="{{ request.path }}{% if gestion %}?vista=historial{% endif %}">Limpiar filtros</a>
+  </div>
+</form>

@@ -1,5 +1,5 @@
-<nav class="becas-pestanas" aria-label="Morosidad y cobranza">
-  <a class="btn gris" href="{% url 'finanzas:morosidad_tesoreria' %}" {% if activa == 'morosidad' %}aria-current="page"{% endif %}>Morosidad</a>
-  <a class="btn gris" href="{% url 'finanzas:cobranza_jugador' %}{% if jugador %}?jugador={{ jugador.pk }}{% endif %}" {% if activa == 'registro' %}aria-current="page"{% endif %}>Registrar aviso</a>
-  <a class="btn gris" href="{% url 'finanzas:cobranza_jugador' %}?vista=historial{% if jugador %}&amp;jugador={{ jugador.pk }}{% endif %}" {% if activa == 'historial' %}aria-current="page"{% endif %}>Historial</a>
+<nav class="cobranza-pestanas" aria-label="Morosidad y cobranza">
+  <a href="{% url 'finanzas:morosidad_tesoreria' %}"{% if activa == 'morosidad' %} aria-current="page"{% endif %}>Morosidad</a>
+  <a href="{% url 'finanzas:cobranza_jugador' %}{% if jugador %}?jugador={{ jugador.pk }}{% endif %}"{% if activa == 'registro' %} aria-current="page"{% endif %}>Registrar aviso</a>
+  <a href="{% url 'finanzas:cobranza_jugador' %}?vista=historial{% if jugador %}&amp;jugador={{ jugador.pk }}{% endif %}"{% if activa == 'historial' %} aria-current="page"{% endif %}>Historial</a>
 </nav>

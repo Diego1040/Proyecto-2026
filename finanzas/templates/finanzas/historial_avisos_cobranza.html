@@ -1,37 +1,66 @@
-{% extends "base.html" %}{% load static %}
+{% extends "finanzas/cobranza_base.html" %}
 {% block titulo %}Avisos de Tesorería — Ayllu Basket{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/becas.css' %}"><link rel="stylesheet" href="{% static 'css/tesoreria.css' %}">{% endblock %}
-{% block contenido %}
-<main class="wrap pagina-operativa becas-club"><header><p class="etiqueta-seccion">Estado de cuenta</p><h1>Avisos de Tesorería</h1>
-<p>{{ avisos_cobranza_total }} aviso{{ avisos_cobranza_total|pluralize }} · {{ avisos_cobranza_no_leidos }} sin leer</p>
-<a class="btn gris" href="{% url 'finanzas:mis_cuotas' %}">Volver a Mis cuotas</a></header>
-{% include "finanzas/_filtros_avisos.html" %}
-<section class="tarjeta pad" id="avisos">
-{% for aviso in pagina %}<article class="mov"><strong>{{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</strong>
-<span class="pill {% if aviso.fecha_lectura %}ok{% else %}esp{% endif %}">{% if aviso.fecha_lectura %}Leído{% else %}Nuevo{% endif %}</span>
-<p>{{ aviso.fecha_aviso|date:"d/m/Y" }} · {{ aviso.medio }} · {{ aviso.responsable.get_full_name|default:aviso.responsable.rut }}</p>
-<p style="overflow-wrap:anywhere">{{ aviso.detalle|default:"Sin mensaje registrado." }}</p>
-{% if aviso.fecha_lectura %}<small>Leído el {{ aviso.fecha_lectura|date:"d/m/Y H:i" }}</small>{% else %}
-<form method="post" action="{% url 'finanzas:marcar_aviso_cobranza_leido' aviso.pk %}">{% csrf_token %}
-<input type="hidden" name="volver_a_historial" value="1"><input type="hidden" name="pagina_regreso" value="{{ pagina.number }}">
-<input type="hidden" name="jugador" value="{{ request.GET.jugador }}"><input type="hidden" name="lectura" value="{{ request.GET.lectura }}">
-<button class="btn gris chico">Marcar como leído</button></form>{% endif %}
-{% if aviso.acceso_cuotas_actuales %}<details><summary>Consultar cuotas actuales</summary>
+{% block rotulo_cobranza %}Estado de cuenta{% endblock %}
+{% block titulo_cobranza %}Avisos de Tesorería{% endblock %}
+{% block resumen_cobranza %}Comunicaciones de Tesorería dirigidas a tu cuenta.{% endblock %}
+{% block acciones_portada %}
+  <div class="cobranza-portada-acciones"><a class="btn gris" href="{% url 'finanzas:mis_cuotas' %}">Volver a Mis cuotas</a></div>
+{% endblock %}
+{% block seccion %}
+  <div class="cobranza-indicadores" aria-label="Resumen de avisos">
+    <div class="kpi"><span>Total de avisos</span><b>{{ avisos_cobranza_total }}</b></div>
+    <div class="kpi"><span>Sin leer</span><b{% if avisos_cobranza_no_leidos %} class="cobranza-critico"{% endif %}>{{ avisos_cobranza_no_leidos }}</b></div>
+    <div class="kpi"><span>Leídos</span><b>{{ avisos_cobranza_leidos }}</b></div>
+  </div>
+  {% include "finanzas/_filtros_avisos.html" %}
+  <section class="tarjeta" id="avisos" aria-label="Comunicaciones recibidas">
+    {% for aviso in pagina %}
+      <article class="cobranza-aviso{% if not aviso.fecha_lectura %} cobranza-aviso--nuevo{% endif %}">
+        <header class="cobranza-linea cobranza-recuento">
+          <div>
+            <strong>{{ aviso.jugador.nombres }} {{ aviso.jugador.apellidos }}</strong>
+            <small class="sub">{{ aviso.fecha_aviso|date:"d/m/Y" }} · {{ aviso.medio }}</small>
+          </div>
+          {% if aviso.fecha_lectura %}<span class="pill ok">Leído</span>{% else %}<span class="pill esp">Nuevo</span>{% endif %}
+        </header>
+        <p class="cobranza-mensaje">{{ aviso.detalle|default:"Sin mensaje registrado." }}</p>
+        <div class="cobranza-linea cobranza-recuento">
+          <small class="sub">
+            Registrado por {{ aviso.responsable.get_full_name|default:aviso.responsable.rut }}
+            {% if aviso.fecha_lectura %} · Leído el {{ aviso.fecha_lectura|date:"d/m/Y H:i" }}{% endif %}
+          </small>
+          {% if not aviso.fecha_lectura %}
+            <form method="post" action="{% url 'finanzas:marcar_aviso_cobranza_leido' aviso.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="volver_a_historial" value="1">
+              <input type="hidden" name="pagina_regreso" value="{{ pagina.number }}">
+              <input type="hidden" name="jugador" value="{{ request.GET.jugador }}">
+              <input type="hidden" name="lectura" value="{{ request.GET.lectura }}">
+              <button type="submit" class="btn gris chico">Marcar como leído</button>
+            </form>
+          {% endif %}
+        </div>
+        {% if aviso.acceso_cuotas_actuales %}
+          <details>
+            <summary>Consultar cuotas actuales</summary>
             {% with pendientes=aviso.jugador.cuotas_pendientes_aviso %}
-              <div class="aviso-alumno__pendientes">
-                {% if pendientes %}
-                  <p><strong>Cuotas pendientes actualmente:</strong> {{ pendientes|length }}</p>
-                  <ul>
-                    {% for cuota_pendiente in pendientes %}
-                      <li>{{ cuota_pendiente.periodo|date:"F Y" }} · ${{ cuota_pendiente.monto|floatformat:"0g" }} · vence {{ cuota_pendiente.fecha_vencimiento|date:"d/m/Y" }}</li>
-                    {% endfor %}
-                  </ul>
-                {% else %}
-                  <p class="sub">Actualmente no hay cuotas pendientes para este jugador.</p>
-                {% endif %}
-              </div>
+              {% if pendientes %}
+                <p><strong>Cuotas pendientes actualmente:</strong> {{ pendientes|length }}</p>
+                <ul>
+                  {% for cuota in pendientes %}
+                    <li>{{ cuota.periodo|date:"F Y" }} · ${{ cuota.monto|floatformat:"0g" }} · vence {{ cuota.fecha_vencimiento|date:"d/m/Y" }}</li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <p class="sub">Actualmente no hay cuotas pendientes para este jugador.</p>
+              {% endif %}
             {% endwith %}
-</details>{% endif %}
-</article>{% empty %}<p>No hay avisos para estos filtros.</p>{% endfor %}</section>
-{% include "finanzas/_paginacion_tesoreria.html" with parametro="page" destino="avisos" etiqueta="Páginas de avisos" %}
-</main>{% endblock %}
+          </details>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="cobranza-vacio">No hay avisos para estos filtros.</p>
+    {% endfor %}
+    {% include "finanzas/_paginacion_tesoreria.html" with parametro="page" destino="avisos" etiqueta="Páginas de avisos" %}
+  </section>
+{% endblock %}

@@ -1,13 +1,27 @@
-{% extends "base.html" %}{% load static %}
+{% extends "base.html" %}
+{% load static %}
 {% block titulo %}Morosidad y cobranza · Ayllu Basket{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/tesoreria.css' %}"><link rel="stylesheet" href="{% static 'css/becas.css' %}">
-<style>
-.detalle-aviso {max-width:min(90vw,32rem); overflow-wrap:anywhere}
-.detalle-aviso::backdrop {background:#231e1b88}
-[data-aviso] textarea {width:100%; max-width:100%; box-sizing:border-box}
-[data-aviso] label {display:block; font-weight:600}
-</style>
+  <link rel="stylesheet" href="{% static 'css/tesoreria.css' %}">
+  <link rel="stylesheet" href="{% static 'css/becas.css' %}">
+  <link rel="stylesheet" href="{% static 'css/gestion-tesoreria.css' %}">
+  <link rel="stylesheet" href="{% static 'css/cobranza.css' %}">
+  {% block estilos_cobranza %}{% endblock %}
 {% endblock %}
-{% block contenido %}<main class="wrap pagina-operativa becas-club"><p class="etiqueta-seccion">Tesorería</p>{% block seccion %}{% endblock %}</main>{% endblock %}
-{% block extra_js %}{% include "deportivo/_confirmar.html" %}<script defer src="{% static 'js/buscador-seleccionable.js' %}"></script><script defer src="{% static 'js/cobranza.js' %}"></script>{% endblock %}
+{% block contenido %}
+  <main class="wrap pagina-operativa cobranza">
+    <header class="portada-panel portada-tesoreria">
+      <div>
+        <p class="rotulo">{% block rotulo_cobranza %}Tesorería{% endblock %}</p>
+        <h1>{% block titulo_cobranza %}Morosidad y cobranza{% endblock %}</h1>
+        <p>{% block resumen_cobranza %}Consulta las restricciones vigentes y gestiona las comunicaciones con las familias.{% endblock %}</p>
+      </div>
+      {% block acciones_portada %}<div class="cancha" aria-hidden="true"><i></i></div>{% endblock %}
+    </header>
+    {% block seccion %}{% endblock %}
+  </main>
+{% endblock %}
+{% block extra_js %}
+  {% block scripts_cobranza %}{% endblock %}
+  <script defer src="{% static 'js/cobranza.js' %}"></script>
+{% endblock %}

@@ -480,8 +480,10 @@ def _contexto_historial(request, avisos):
 def historial_avisos_cobranza(request):
     avisos = avisos_cobranza_para_usuario(request.user)
     contexto = _contexto_historial(request, avisos)
-    contexto.update(avisos_cobranza_total=avisos.count(),
-                    avisos_cobranza_no_leidos=avisos.filter(fecha_lectura__isnull=True).count())
+    total = avisos.count()
+    sin_leer = avisos.filter(fecha_lectura__isnull=True).count()
+    contexto.update(avisos_cobranza_total=total, avisos_cobranza_no_leidos=sin_leer,
+                    avisos_cobranza_leidos=total - sin_leer)
     return render(request, "finanzas/historial_avisos_cobranza.html", contexto)
 
 
@@ -1852,7 +1854,8 @@ def cobranza_jugador(request):
         request,
         "finanzas/cobranza_jugador.html",
         {
-            "jugador": jugador, "registrado": registrado, "telefonos": telefonos,
+            "jugador": jugador, "seleccionado": _datos_jugador_cuota(jugador),
+            "registrado": registrado, "telefonos": telefonos,
             "pendientes": pendientes.count(), "deuda": vencidas.aggregate(total=Sum("monto"))["total"] or 0,
             "form": form,
             "tiene_destinatarios": tiene_destinatarios,

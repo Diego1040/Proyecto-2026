@@ -1,18 +1,84 @@
 {% extends "finanzas/cobranza_base.html" %}
-{% block seccion %}<h1>Registrar aviso</h1>
-{% include "finanzas/_nav_cobranza.html" with activa="registro" %}
-{% if registrado %}<p class="tarjeta pad">Aviso registrado. <a href="?vista=historial&amp;jugador={{ jugador.pk }}&amp;aviso={{ registrado.pk }}#aviso-{{ registrado.pk }}">Ver aviso registrado</a> · <a href="{% url 'finanzas:morosidad_tesoreria' %}">Ir a Morosidad</a></p>{% endif %}
-<section class="tarjeta pad"><h2>{{ jugador.nombres }} {{ jugador.apellidos }}</h2><p>{{ jugador.rut }} · {{ jugador.categoria_actual|default:"Sin categoría" }} · {{ pendientes }} cuota{{ pendientes|pluralize }} pendiente{{ pendientes|pluralize }} · Deuda vencida: ${{ deuda|floatformat:"0g" }}</p><a class="btn gris chico" href="{% url 'finanzas:cobranza_jugador' %}">Cambiar jugador</a></section>
-<form method="post" class="tarjeta pad becas-formulario" data-aviso data-jugador="{{ jugador }}" data-titulo="Confirmar aviso de cobranza" data-confirmar="¿Registrar esta comunicación?">
-{% csrf_token %}{{ form.non_field_errors }}{{ form.clave_registro }}{{ form.clave_registro.errors }}
-{% if tiene_destinatarios %}
-{% if form.usuario_destinatario.field.queryset.exists %}<div>{{ form.usuario_destinatario.as_field_group }}</div>{% else %}{{ form.usuario_destinatario.errors }}{% endif %}
-{% if form.apoderado_sin_cuenta.field.queryset.exists %}<div>{{ form.apoderado_sin_cuenta.as_field_group }}<small>Elige un solo destinatario. Un contacto sin cuenta solo recibe comunicaciones externas.</small></div>{% endif %}
-<p><span data-telefono>Selecciona un destinatario para consultar su teléfono.</span> <button type="button" class="btn gris chico" data-copiar hidden>Copiar teléfono</button></p>
-{% else %}<p class="errorlist">Este jugador no tiene apoderados autorizados ni una cuenta propia a quien avisar.</p>{% endif %}
-<div>{{ form.medio.as_field_group }}<small data-ayuda-medio role="status">Solo el medio Correo electrónico solicita un envío de correo.</small></div>
-<div>{{ form.fecha_aviso.as_field_group }}</div>
-<label>Plantilla opcional <select data-plantilla><option value="">Escribir mensaje</option><option>Le recordamos que puede revisar sus cuotas pendientes en Mis cuotas.</option><option>Por favor, comuníquese con Tesorería para revisar el estado de sus mensualidades.</option></select></label>
-<div>{{ form.detalle.as_field_group }}</div>
-<button type="submit" class="btn" {% if not tiene_destinatarios %}disabled{% endif %}>Registrar aviso</button>
-</form>{{ telefonos|json_script:"telefonos-aviso" }}{% endblock %}
+{% load static %}
+{% block seccion %}
+  {% include "finanzas/_nav_cobranza.html" with activa="registro" %}
+  {% if registrado %}
+    <div class="tarjeta pad cobranza-linea cobranza-confirmacion">
+      <strong>Aviso registrado</strong>
+      <a href="?vista=historial&amp;jugador={{ jugador.pk }}&amp;aviso={{ registrado.pk }}#aviso-{{ registrado.pk }}">Ver aviso registrado</a>
+      <a href="{% url 'finanzas:morosidad_tesoreria' %}">Ir a Morosidad</a>
+    </div>
+  {% endif %}
+  <section class="tarjeta pad cobranza-registro">
+    <h2>Registrar aviso</h2>
+    {% include "finanzas/_buscador_cobranza.html" %}
+    <form method="post" class="cobranza-registro" data-aviso data-area-confirmar data-jugador="{{ seleccionado.nombre }}"
+          data-titulo="Confirmar registro del aviso" data-confirmar="¿Registrar esta comunicación?">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {{ form.clave_registro }}
+      {{ form.clave_registro.errors }}
+
+      <div class="cobranza-contexto cobranza-campos">
+        <div>
+          <strong>{{ seleccionado.nombre }}</strong>
+          <p class="sub">{{ jugador.rut }} · {{ jugador.categoria_actual|default:"Sin categoría" }}</p>
+          <p>{{ pendientes }} cuota{{ pendientes|pluralize }} pendiente{{ pendientes|pluralize }} · Deuda vencida: <strong>${{ deuda|floatformat:"0g" }}</strong></p>
+        </div>
+        <div class="cobranza-registro">
+          {% if tiene_destinatarios %}
+            {% if form.usuario_destinatario.field.queryset.exists %}
+              <div>{{ form.usuario_destinatario.as_field_group }}</div>
+            {% else %}{{ form.usuario_destinatario.errors }}{% endif %}
+            {% if form.apoderado_sin_cuenta.field.queryset.exists %}
+              <div>
+                {{ form.apoderado_sin_cuenta.as_field_group }}
+                <small class="sub">Elige un solo destinatario. Un contacto sin cuenta solo recibe comunicaciones externas.</small>
+              </div>
+            {% endif %}
+            <p class="cobranza-linea">
+              <span class="sub" data-telefono aria-live="polite">Selecciona un destinatario para consultar su teléfono.</span>
+              <button type="button" class="btn gris chico" data-copiar hidden>Copiar teléfono</button>
+            </p>
+          {% else %}
+            <p class="errorlist">Este jugador no tiene apoderados autorizados ni una cuenta propia a quien avisar.</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="cobranza-campos">
+        <div>{{ form.medio.as_field_group }}</div>
+        <div class="cobranza-fecha">
+          <div class="cobranza-linea" data-resumen-fecha hidden>
+            <strong>Fecha del aviso</strong>
+            <span data-fecha-visible></span>
+            <button type="button" class="btn gris chico" data-cambiar-fecha aria-controls="campo-fecha-aviso" aria-expanded="false" hidden>Cambiar fecha</button>
+          </div>
+          <div id="campo-fecha-aviso">
+            {{ form.fecha_aviso.as_field_group }}
+          </div>
+        </div>
+        <p class="cobranza-ayuda cobranza-campo-completo" data-ayuda-medio role="status">
+          Solo el medio Correo electrónico solicita un envío de correo.
+        </p>
+        <label class="cobranza-campo-completo">Plantilla de mensaje (opcional)
+          <select data-plantilla>
+            <option value="">Escribir mensaje</option>
+            <option value="Le recordamos que puede revisar sus cuotas pendientes en Mis cuotas.">Recordatorio de pago</option>
+            <option value="Por favor, comuníquese con Tesorería para revisar el estado de sus mensualidades.">Regularización</option>
+          </select>
+        </label>
+        <div class="cobranza-campo-completo">
+          {{ form.detalle.as_field_group }}
+          <small class="sub" data-caracteres>Máximo 300 caracteres.</small>
+        </div>
+      </div>
+      <div><button type="submit" class="btn"{% if not tiene_destinatarios %} disabled{% endif %}>Registrar aviso</button></div>
+    </form>
+    {{ telefonos|json_script:"telefonos-aviso" }}
+  </section>
+{% endblock %}
+{% block scripts_cobranza %}
+  {% include "deportivo/_confirmar.html" %}
+  <script defer src="{% static 'js/buscador-seleccionable.js' %}"></script>
+{% endblock %}

@@ -1,13 +1,12 @@
 {% extends "finanzas/cobranza_base.html" %}
+{% load static %}
 {% block seccion %}
-<h1>Seguimiento de cobranza</h1>
-{% include "finanzas/_nav_cobranza.html" with activa="registro" %}
-<section class="tarjeta pad becas-formulario">
-<h2>Registrar aviso</h2>
-<label for="buscar-jugador">Buscar jugador</label>
-<div data-buscador-seleccionable data-url="{% url 'finanzas:cobranza_jugador' %}">
-  <input type="hidden" name="jugador"><input type="search" id="buscar-jugador" placeholder="Nombre, apellido o RUT" autocomplete="off" data-buscar>
-  <small role="status" data-estado-buscador>Selecciona un jugador para consultar sus antecedentes.</small>
-  <div class="buscador-resultados" data-resultados hidden></div>
-  <button type="button" class="btn gris" data-quitar-seleccion hidden>Limpiar selección</button>
-</div></section>{% endblock %}
+  {% include "finanzas/_nav_cobranza.html" with activa="registro" %}
+  <section class="tarjeta pad cobranza-registro">
+    <h2>Seguimiento de cobranza</h2>
+    {% include "finanzas/_buscador_cobranza.html" %}
+  </section>
+{% endblock %}
+{% block scripts_cobranza %}
+  <script defer src="{% static 'js/buscador-seleccionable.js' %}"></script>
+{% endblock %}
