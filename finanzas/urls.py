@@ -60,6 +60,7 @@ path(
         name="morosidad_tesoreria",
     ),
     path("tesoreria/cobranza/", views.cobranza_jugador, name="cobranza_jugador"),
+    path("tesoreria/cuotas/consulta/", views.consultar_cuota, name="consultar_cuota"),
 path(
     "tesoreria/cuotas/nueva/",
     views.crear_cuota,

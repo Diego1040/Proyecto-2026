@@ -1,4 +1,5 @@
 import logging
+from calendar import monthrange
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
@@ -13,11 +14,11 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime, parse_date
 from urllib.parse import urlencode
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from usuarios.models import ApoderadoJugador, Jugador
 
-from .models import AvisoCobranza, Cuota, Pago, NotificacionFinanciera
+from .models import AvisoCobranza, Cuota, Pago, NotificacionFinanciera, sumar_meses
 
 from .webpay_service import (
     obtener_transaccion_webpay,
@@ -36,12 +37,14 @@ from django.db.models.functions import Coalesce
 from .forms import MEDIO_CORREO, AvisoCobranzaForm, CuotaForm, PagoManualForm, SeleccionJugadorCobranzaForm
 
 from .permissions import tesoreria_required
+from .becas import buscar_jugador
+from .consultas_tesoreria import con_numeros, mes_valido, pagina_de_jugadores, resumen_financiero
 
 
 from io import BytesIO
 from xml.sax.saxutils import escape as xml_escape
 
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse, QueryDict
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
@@ -527,16 +530,19 @@ def marcar_aviso_cobranza_leido(request, aviso_id):
 
 
 
+def _pagos_autorizados_para_comprobante(usuario):
+    pagos = Pago.objects.filter(estado=Pago.Estado.CONFIRMADO)
+    if usuario.groups.filter(name__in=("Tesorería", "Administración")).exists():
+        return pagos
+    return pagos.filter(cuota__jugador__in=_jugadores_autorizados_para_cuotas(usuario))
+
+
 @login_required
 def comprobante_pago(request, pago_id):
     """Muestra el comprobante de un pago confirmado y autorizado."""
 
-    pagos_autorizados = (
-        Pago.objects.filter(
-            estado=Pago.Estado.CONFIRMADO,
-        )
-        .filter(cuota__jugador__in=_jugadores_autorizados_para_cuotas(request.user))
-        .select_related("cuota", "cuota__jugador", "usuario")
+    pagos_autorizados = _pagos_autorizados_para_comprobante(request.user).select_related(
+        "cuota", "cuota__jugador", "usuario",
     )
 
     pago = get_object_or_404(
@@ -559,12 +565,8 @@ def comprobante_pago(request, pago_id):
 def descargar_comprobante_pdf(request, pago_id):
     """Genera y descarga el PDF de un pago confirmado y autorizado."""
 
-    pagos_autorizados = (
-        Pago.objects.filter(
-            estado=Pago.Estado.CONFIRMADO,
-        )
-        .filter(cuota__jugador__in=_jugadores_autorizados_para_cuotas(request.user))
-        .select_related("cuota", "cuota__jugador")
+    pagos_autorizados = _pagos_autorizados_para_comprobante(request.user).select_related(
+        "cuota", "cuota__jugador",
     )
 
     pago = get_object_or_404(
@@ -1610,120 +1612,31 @@ def retorno_webpay(request):
 
 def contexto_tesoreria(request):
     hoy = timezone.localdate()
-    inicio_mes = hoy.replace(day=1)
-
-    pagos_mes = Pago.objects.filter(
-        estado=Pago.Estado.CONFIRMADO,
-        fecha_transaccion__date__gte=inicio_mes,
-        fecha_transaccion__date__lte=hoy,
-    )
-
-    recaudado_mes = (
-        pagos_mes.aggregate(total=Sum("monto"))["total"]
-        or Decimal("0")
-    )
-
-    cuotas_pendientes = Cuota.objects.filter(
-        estado=Cuota.Estado.PENDIENTE
-    ).count()
-
-    pagos_webpay_mes = pagos_mes.filter(medio_pago="WEBPAY").count()
-    pagos_manuales_mes = pagos_mes.exclude(medio_pago="WEBPAY").count()
-
-    intentos_en_curso = Pago.objects.filter(
-        cuota_id=OuterRef("pk"),
-        estado=Pago.Estado.INICIADO,
-    )
-
     filtro_buscar = request.GET.get("buscar", "").strip()[:100]
     filtro_estado = request.GET.get("estado", "").strip()
     filtro_periodo = request.GET.get("periodo", "").strip()
-
-    estados_validos = dict(Cuota.Estado.choices)
-    estados_validos["VENCIDA"] = "Vencida"
-    if filtro_estado not in estados_validos:
+    orden = request.GET.get("orden", "prioridad")
+    if orden not in ("prioridad", "nombre", "deuda", "reciente"):
+        orden = "prioridad"
+    if filtro_estado not in ("VENCIDA", *Cuota.Estado.values):
         filtro_estado = ""
-
-    try:
-        fecha_periodo = (
-            parse_date(f"{filtro_periodo}-01") if filtro_periodo else None
-        )
-    except (TypeError, ValueError):
-        fecha_periodo = None
-    if fecha_periodo is None:
+    fecha_periodo = mes_valido(filtro_periodo)
+    if not fecha_periodo:
         filtro_periodo = ""
 
-    lista_cuotas = (
-        Cuota.objects.select_related("jugador")
-        .prefetch_related("pagos")
-        .annotate(tiene_pago_iniciado=Exists(intentos_en_curso))
-        .order_by(
-            "-periodo",
-            "jugador__apellidos",
-            "jugador__nombres",
-        )
-    )
-
-    if filtro_buscar:
-        # Nombre completo ("Sofía Morales"): cada palabra debe aparecer en el
-        # nombre, en los apellidos o en el RUT (con o sin puntos y guion).
-        for palabra in filtro_buscar.split():
-            rut = palabra.replace(".", "").upper()
-            if "-" not in rut and len(rut) > 1 and rut[:-1].isdigit():
-                rut = f"{rut[:-1]}-{rut[-1]}"
-            lista_cuotas = lista_cuotas.filter(
-                Q(jugador__nombres__icontains=palabra)
-                | Q(jugador__apellidos__icontains=palabra)
-                | Q(jugador__rut__icontains=palabra.replace(".", ""))
-                | Q(jugador__rut__iexact=rut)
-            )
-
+    cuotas = buscar_jugador(Cuota.objects.all(), filtro_buscar, "jugador__")
     if filtro_estado == "VENCIDA":
-        lista_cuotas = lista_cuotas.filter(
-            estado=Cuota.Estado.PENDIENTE,
-            fecha_vencimiento__lt=hoy,
-        )
+        cuotas = cuotas.filter(estado=Cuota.Estado.PENDIENTE, fecha_vencimiento__lt=hoy)
     elif filtro_estado == Cuota.Estado.PENDIENTE:
-        lista_cuotas = lista_cuotas.filter(
-            estado=Cuota.Estado.PENDIENTE,
-            fecha_vencimiento__gte=hoy,
-        )
+        cuotas = cuotas.filter(estado=Cuota.Estado.PENDIENTE, fecha_vencimiento__gte=hoy)
     elif filtro_estado:
-        lista_cuotas = lista_cuotas.filter(estado=filtro_estado)
-
+        cuotas = cuotas.filter(estado=filtro_estado)
     if fecha_periodo:
-        lista_cuotas = lista_cuotas.filter(
-            periodo__year=fecha_periodo.year,
-            periodo__month=fecha_periodo.month,
-        )
+        cuotas = cuotas.filter(periodo=fecha_periodo)
 
-    filtros_query = urlencode(
-        {
-            clave: valor
-            for clave, valor in {
-                "buscar": filtro_buscar,
-                "estado": filtro_estado,
-                "periodo": filtro_periodo,
-            }.items()
-            if valor
-        }
-    )
-    filtros_activos = bool(filtro_buscar or filtro_estado or filtro_periodo)
-
-    # "pagina" se conserva como contexto de compatibilidad; la interfaz usa
-    # pagina_jugadores, también limitada a 20 alumnos por página.
-    pagina = Paginator(lista_cuotas, 20).get_page(request.GET.get("page"))
-
-    grupos_jugadores = _agrupar_cuotas_por_jugador(
-        lista_cuotas.order_by(
-            "jugador__apellidos",
-            "jugador__nombres",
-            "-periodo",
-        ),
-        fecha=hoy,
-    )
-    pagina_jugadores = Paginator(grupos_jugadores, 20).get_page(
-        request.GET.get("page")
+    pago_previo = _pago_previo(request)
+    pagina_jugadores = pagina_de_jugadores(
+        cuotas, hoy, orden, request.GET, pago_previo["abrir_jugador"],
     )
 
     # RF-013 y RF-023: historial de movimientos con filtros por medio, estado
@@ -1762,37 +1675,47 @@ def contexto_tesoreria(request):
         movimientos = movimientos.filter(fecha_movimiento__date__gte=fechas_mov["mov_desde"])
     if "mov_hasta" in fechas_mov:
         movimientos = movimientos.filter(fecha_movimiento__date__lte=fechas_mov["mov_hasta"])
+    filtro_buscar_mov = request.GET.get("buscar_mov", "").strip()[:100]
+    movimientos = buscar_jugador(movimientos, filtro_buscar_mov, "cuota__jugador__")
     movimientos = movimientos.order_by("-fecha_movimiento", "-pk")
-    pagina_movimientos = Paginator(movimientos, 10).get_page(request.GET.get("mov_page"))
+    pagina_movimientos = con_numeros(Paginator(movimientos, 12).get_page(request.GET.get("mov_page")))
     filtros_mov = {
-        clave: request.GET.get(clave, "").strip()[:10]
-        for clave in ("medio_mov", "estado_mov", "mov_desde", "mov_hasta")
-        if request.GET.get(clave, "").strip()
+        "buscar_mov": filtro_buscar_mov, "medio_mov": filtro_medio, "estado_mov": filtro_estado_mov,
+        **{clave: request.GET.get(clave, "").strip()[:10] for clave in ("mov_desde", "mov_hasta")},
     }
-    # Al paginar los movimientos se conservan también los filtros de cuotas.
-    parametros_mov = request.GET.copy()
-    parametros_mov.pop("mov_page", None)
-
-    morosos = obtener_resumen_morosidad(fecha=hoy)
-
+    filtros_cuotas = {"buscar": filtro_buscar, "estado": filtro_estado, "periodo": filtro_periodo,
+                      "orden": orden if orden != "prioridad" else ""}
+    resumen = resumen_financiero(hoy, request.GET.get("mes", ""))
+    filtros = {clave: valor for clave, valor in (filtros_cuotas | filtros_mov).items() if valor}
+    filtros["mes"] = resumen["mes_recaudacion"].isoformat()[:7]
+    contexto_mov = {**filtros, "vista": "movimientos"}
+    limites = {clave: valor for clave, valor in filtros.items() if clave != "mes"}
+    if request.GET.get("vista") == "movimientos" or ("vista" not in request.GET and any(filtros_mov.values())):
+        vista = "movimientos"
+    else:
+        vista = "cuotas"
     return {
+        **resumen,
+        **pago_previo,
         "hoy": hoy,
-        "recaudado_mes": recaudado_mes,
-        "cuotas_pendientes": cuotas_pendientes,
-        "pagos_webpay_mes": pagos_webpay_mes,
-        "pagos_manuales_mes": pagos_manuales_mes,
-        "pagina": pagina,
+        "vista": vista,
+        "filtros": QueryDict(urlencode(filtros)),
+        "consulta_cuotas": urlencode({**filtros, "vista": "cuotas"}),
+        "parametros_mov": urlencode(contexto_mov),
+        "filtros_resumen": limites,
+        "orden_cuotas": orden,
         "pagina_jugadores": pagina_jugadores,
-        "total_jugadores_cuotas": len(grupos_jugadores),
+        "total_jugadores_cuotas": pagina_jugadores.paginator.count,
+        "total_cuotas_filtradas": cuotas.count(),
         "ultimos_pagos": pagina_movimientos,
         "pagina_movimientos": pagina_movimientos,
-        "parametros_mov": parametros_mov.urlencode(),
+        "filtro_buscar_mov": filtro_buscar_mov,
         "filtro_medio": filtro_medio,
         "filtro_estado_mov": filtro_estado_mov,
         "filtro_mov_desde": request.GET.get("mov_desde", "").strip()[:10],
         "filtro_mov_hasta": request.GET.get("mov_hasta", "").strip()[:10],
         "errores_mov": errores_mov,
-        "hay_filtros_mov": bool(filtros_mov),
+        "hay_filtros_mov": any(filtros_mov.values()),
         "estados_pago_mov": [
             (Pago.Estado.CONFIRMADO, "Confirmado"),
             (Pago.Estado.ANULADO, "Anulado"),
@@ -1802,25 +1725,22 @@ def contexto_tesoreria(request):
             (Pago.Estado.ERROR, "Con error"),
         ],
         "medios_pago": Pago.MedioPago.choices,
-        "morosos": morosos,
-        "seleccion_cobranza": SeleccionJugadorCobranzaForm(),
-        "umbral_morosidad": MESES_IMPAGOS_PARA_BLOQUEO,
         "filtro_buscar": filtro_buscar,
         "filtro_estado": filtro_estado,
         "filtro_periodo": filtro_periodo,
         "estados_cuota": [("VENCIDA", "Vencida"), *Cuota.Estado.choices],
-        "filtros_query": filtros_query,
-        "filtros_activos": filtros_activos,
-        "pagina_actual": request.GET.get("page", ""),
+        "filtros_activos": bool(filtro_buscar or filtro_estado or filtro_periodo),
+        "pagina_actual": pagina_jugadores.number,
+        "cuotas_page": request.GET.get("cuotas_page", ""),
+        "jugador_cuotas": request.GET.get("jugador_cuotas", ""),
         "medios_pago_manual": PagoManualForm.base_fields["medio_pago"].choices,
-        **_pago_previo(request),
     }
 
 
 def _pago_previo(request):
     """Cuota a reabrir con lo que se había escrito cuando el pago manual tuvo un error."""
     abrir = request.GET.get("abrir", "")
-    if not abrir.isdigit():
+    if not (abrir.isascii() and abrir.isdecimal() and len(abrir) <= 18):
         return {"abrir_cuota": None, "abrir_jugador": None, "medio_previo": "", "referencia_previa": ""}
     cuota = Cuota.objects.filter(pk=int(abrir)).only("jugador_id").first()
     return {
@@ -1835,9 +1755,12 @@ def _volver_tesoreria(request, cuota_id=None, conservar_formulario=False):
     """Vuelve a Tesorería conservando filtros y página; tras un error, reabre la cuota con lo escrito."""
     parametros = {
         clave: request.POST.get(f"volver_{clave}", "").strip()[:100]
-        for clave in ("buscar", "estado", "periodo", "page")
+        for clave in ("buscar", "estado", "periodo", "orden", "page", "cuotas_page",
+                      "jugador_cuotas", "mes", "buscar_mov", "medio_mov", "estado_mov",
+                      "mov_desde", "mov_hasta")
     }
     parametros = {clave: valor for clave, valor in parametros.items() if valor}
+    parametros["vista"] = "cuotas"
     ancla = "#lista-pagos"
     if conservar_formulario and cuota_id:
         parametros.update({
@@ -1944,17 +1867,16 @@ def cobranza_jugador(request):
 @login_required
 @tesoreria_required
 def panel_tesoreria(request):
-    contexto = contexto_tesoreria(request)
-    contexto["notificaciones_financieras_recientes"] = (
-        NotificacionFinanciera.objects.select_related("jugador")[:10]
-    )
-    return render(request, "finanzas/pagos.html", contexto)
+    return render(request, "finanzas/pagos.html", contexto_tesoreria(request))
 
 
 @login_required
 @tesoreria_required
 def morosidad_tesoreria(request):
-    contexto = contexto_tesoreria(request)
+    contexto = {
+        "morosos": obtener_resumen_morosidad(fecha=timezone.localdate()),
+        "umbral_morosidad": MESES_IMPAGOS_PARA_BLOQUEO,
+    }
 
     correos = (
         NotificacionFinanciera.objects.select_related("jugador")
@@ -1977,6 +1899,58 @@ def morosidad_tesoreria(request):
     contexto["correos_mostrar_ultima"] = pagina_correos.number < total_paginas - 2
 
     return render(request, "finanzas/morosidad.html", contexto)
+
+
+def _datos_jugador_cuota(jugador):
+    return {
+        "id": jugador.pk,
+        "nombre": f"{jugador.nombres} {jugador.apellidos}",
+        "detalle": f"{jugador.rut} · {jugador.categoria_actual or 'Sin categoría'} · {jugador.get_estado_display()}",
+        "ingreso": jugador.fecha_ingreso,
+    }
+
+
+def _jugador_formulario_cuota(form):
+    valor = str(form["jugador"].value() or "")
+    if valor.isascii() and valor.isdecimal() and len(valor) <= 18:
+        return form.fields["jugador"].queryset.select_related("categoria_actual").filter(pk=valor).first()
+    return None
+
+
+@login_required
+@tesoreria_required
+@require_GET
+def consultar_cuota(request):
+    if "q" in request.GET:
+        texto = request.GET["q"].strip()[:100]
+        jugadores = CuotaForm().fields["jugador"].queryset.select_related("categoria_actual")
+        resultados = buscar_jugador(jugadores, texto).order_by("apellidos", "nombres", "pk")[:15]
+        return JsonResponse({"resultados": [_datos_jugador_cuota(jugador) for jugador in resultados] if texto else []})
+
+    form = CuotaForm({"jugador": request.GET.get("jugador", ""), "periodo": request.GET.get("periodo", "")[:7]})
+    jugador = _jugador_formulario_cuota(form)
+    if not jugador:
+        raise Http404
+    cuotas = Cuota.objects.filter(jugador=jugador)
+    respuesta = {
+        "ultima_cuota": cuotas.order_by("-periodo").values_list("periodo", flat=True).first(),
+        "errores": [],
+    }
+    if not request.GET.get("periodo"):
+        return JsonResponse(respuesta)
+
+    form.is_valid()
+    periodo = mes_valido(form.data["periodo"])
+    respuesta["errores"] = list(form.errors.get("periodo", ()))
+    if periodo and periodo <= timezone.localdate() + timedelta(days=365):
+        if cuotas.filter(periodo=periodo).exists():
+            respuesta["errores"].insert(0, "Ya existe una cuota para ese jugador y período.")
+        respuesta.update(
+            vencimiento=periodo.replace(day=monthrange(periodo.year, periodo.month)[1]),
+            vencimiento_min=periodo,
+            vencimiento_max=sumar_meses(periodo, 3),
+        )
+    return JsonResponse(respuesta)
 
 
 @login_required
@@ -2012,11 +1986,11 @@ def crear_cuota(request):
                 return redirect("finanzas:tesoreria")
     else:
         form = CuotaForm()
-    return render(
-        request,
-        "finanzas/crear_cuota.html",
-        {"form": form},
-    )
+    jugador = _jugador_formulario_cuota(form)
+    return render(request, "finanzas/crear_cuota.html", {
+        "form": form,
+        "seleccionado": _datos_jugador_cuota(jugador) if jugador else None,
+    })
 
 
 @login_required

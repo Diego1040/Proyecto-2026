@@ -48,11 +48,17 @@ class HistorialMovimientosTests(BaseInterfazFinanzas):
         self.assertContains(respuesta, "Ingresa una fecha válida.")
 
     def test_pagina_el_historial_y_conserva_los_filtros(self):
-        for mes in range(1, 12):
+        for mes in range(1, 13):
             self.pago(mes)
+        anterior = Cuota.objects.create(
+            jugador=self.jugador, periodo=date(2025, 12, 1),
+            fecha_vencimiento=date(2025, 12, 31), monto=20000, estado=Cuota.Estado.PAGADA,
+        )
+        Pago.objects.create(cuota=anterior, usuario=self.tesorero, monto=anterior.monto,
+                            estado=Pago.Estado.CONFIRMADO)
         respuesta = self.client.get(self.url, {"estado_mov": "CONFIRMADO"})
-        self.assertEqual(len(respuesta.context["ultimos_pagos"]), 10)
-        self.assertContains(respuesta, "estado_mov=CONFIRMADO&amp;mov_page=2")
+        self.assertEqual(len(respuesta.context["ultimos_pagos"]), 12)
+        self.assertContains(respuesta, "mov_page=2#movimientos")
         segunda = self.client.get(self.url, {"estado_mov": "CONFIRMADO", "mov_page": 2})
         self.assertEqual(len(segunda.context["ultimos_pagos"]), 1)
 

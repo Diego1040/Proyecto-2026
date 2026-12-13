@@ -107,7 +107,31 @@ class HU11WebpayTests(TestCase):
         self.assertContains(respuesta, pago.orden_compra)
         self.assertContains(respuesta, pago.codigo_autorizacion)
         self.assertNotContains(respuesta, pago.token_ws)
-        self.assertEqual(self.client.get(recibo).status_code, 404)
+        self.assertContains(self.client.get(recibo), pago.codigo_autorizacion)
+
+    def test_comprobante_html_y_pdf_exigen_rol_financiero_o_vinculo_autorizado(self):
+        confirmado = self.crear_pago(Pago.Estado.CONFIRMADO)
+        rechazado = self.crear_pago(Pago.Estado.RECHAZADO)
+        tesorero = Usuario.objects.create_user(rut="22222222-2")
+        tesorero.groups.add(Group.objects.create(name="Tesorería"))
+        administrador = Usuario.objects.create_user(rut="33333333-3")
+        administrador.groups.add(Group.objects.create(name="Administración"))
+        otro = Usuario.objects.create_user(rut="44444444-4", is_staff=True)
+        adulto = Usuario.objects.create_user(rut=self.jugador.rut)
+        self.jugador.usuario = adulto
+        self.jugador.fecha_nacimiento = date(2000, 1, 1)
+        self.jugador.save(update_fields=["usuario", "fecha_nacimiento"])
+
+        for usuario, codigo in ((tesorero, 200), (administrador, 200), (self.usuario, 200),
+                                (adulto, 200), (otro, 404)):
+            with self.subTest(usuario=usuario.pk):
+                self.client.force_login(usuario)
+                for ruta in ("comprobante_pago", "descargar_comprobante_pdf"):
+                    respuesta = self.client.get(reverse(f"finanzas:{ruta}", args=[confirmado.pk]))
+                    self.assertEqual(respuesta.status_code, codigo)
+                    if codigo == 200 and ruta == "descargar_comprobante_pdf":
+                        self.assertEqual(respuesta["Content-Type"], "application/pdf")
+                    self.assertEqual(self.client.get(reverse(f"finanzas:{ruta}", args=[rechazado.pk])).status_code, 404)
 
     # PRUEBA 1: el importe enviado por el navegador no modifica la cuota.
 
@@ -566,7 +590,8 @@ class FiltrosCuotasTesoreriaTests(TestCase):
     def obtener_ids(self, respuesta):
         return {
             cuota.pk
-            for cuota in respuesta.context["pagina"].object_list
+            for grupo in respuesta.context["pagina_jugadores"]
+            for cuota in grupo["cuotas"]
         }
 
     def test_filtra_cuotas_por_estado_calculado(self):
@@ -595,7 +620,7 @@ class FiltrosCuotasTesoreriaTests(TestCase):
         self.assertContains(vencidas, "Vencida")
         self.assertEqual(
             vencidas.context["pagina_jugadores"].paginator.per_page,
-            20,
+            12,
         )
 
     def test_combina_busqueda_de_jugador_y_periodo(self):
@@ -611,8 +636,7 @@ class FiltrosCuotasTesoreriaTests(TestCase):
             {self.cuota_octubre.pk},
         )
         self.assertEqual(respuesta.context["filtro_periodo"], periodo)
-        self.assertIn("buscar=Tomas", respuesta.context["filtros_query"])
-        self.assertIn("periodo=" + periodo, respuesta.context["filtros_query"])
+        self.assertContains(respuesta, f"buscar=Tomas&amp;periodo={periodo}")
 
     def test_ignora_valores_de_filtro_no_validos(self):
         respuesta = self.client.get(

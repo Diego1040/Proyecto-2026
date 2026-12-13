@@ -1,0 +1,16 @@
+<article class="tesoreria-detalle-movimiento">
+  <h3>{{ pago.get_estado_display }} · {{ pago.get_medio_pago_display }}</h3>
+  <dl class="tesoreria-detalle-datos">
+    <dt>Folio</dt><dd>{{ pago.orden_compra }}</dd>
+    <dt>Medio</dt><dd>{{ pago.get_medio_pago_display }}</dd>
+    <dt>Estado</dt><dd>{{ pago.get_estado_display }}</dd>
+    <dt>Monto del movimiento</dt><dd>&#36;{{ pago.monto|floatformat:"0g" }}</dd>
+    <dt>{% if pago.estado == "CONFIRMADO" and pago.fecha_transaccion %}Fecha de pago{% else %}Fecha del movimiento{% endif %}</dt>
+    <dd>{{ pago.fecha_transaccion|default:pago.creado_en|date:"d/m/Y H:i" }}</dd>
+    <dt>Responsable</dt><dd>{{ pago.usuario.get_full_name|default:pago.usuario.rut }}</dd>
+    {% if pago.referencia %}<dt>Referencia</dt><dd>{{ pago.referencia }}</dd>{% endif %}
+    {% if pago.detalle_tarjeta %}<dt>Tipo de pago</dt><dd>{{ pago.detalle_tarjeta }}</dd>{% endif %}
+    {% if pago.codigo_autorizacion %}<dt>Autorización</dt><dd>{{ pago.codigo_autorizacion }}</dd>{% endif %}
+  </dl>
+  {% if pago.estado == "CONFIRMADO" %}<a href="{% url 'finanzas:comprobante_pago' pago.pk %}">Ver comprobante</a>{% endif %}
+</article>

@@ -197,27 +197,12 @@ class AvisoCobranzaForm(forms.ModelForm):
 MONTO_MAXIMO_CUOTA = getattr(settings, "AYLLU_MONTO_MAXIMO_CUOTA", 200000)
 
 
-class JugadorFechaIngresoSelect(forms.Select):
-    """Agrega la fecha de ingreso como dato del option para ajustar el rango del mes."""
-
-    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
-        option = super().create_option(
-            name, value, label, selected, index, subindex=subindex, attrs=attrs,
-        )
-        jugador = getattr(value, "instance", None)
-        fecha_ingreso = getattr(jugador, "fecha_ingreso", None)
-        option.setdefault("attrs", {})["data-fecha-ingreso"] = (
-            fecha_ingreso.isoformat() if fecha_ingreso else ""
-        )
-        return option
-
-
 class CuotaForm(forms.ModelForm):
     jugador = forms.ModelChoiceField(
         queryset=Jugador.objects.none(),
         label="Jugador",
         empty_label="Selecciona un jugador",
-        widget=JugadorFechaIngresoSelect(),
+        widget=forms.HiddenInput(),
     )
 
     periodo = forms.DateField(
@@ -244,29 +229,23 @@ class CuotaForm(forms.ModelForm):
             "fecha_vencimiento": "Fecha de vencimiento",
         }
         widgets = {
-            "concepto": forms.TextInput(
-                attrs={"placeholder": "Cuota mensual"}
-            ),
             "monto": forms.NumberInput(
                 attrs={"min": "1", "step": "1"}
             ),
             "fecha_vencimiento": forms.DateInput(
-                attrs={"type": "date"}
+                attrs={"type": "date"}, format="%Y-%m-%d"
             ),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["concepto"].disabled = True
         self.fields["jugador"].queryset = Jugador.objects.exclude(
             estado=Jugador.Estado.RECHAZADO,
         ).order_by(
             "apellidos",
             "nombres",
         )
-
-        self.fields["jugador"].widget.attrs.update({
-            "data-role": "jugador-cuota",
-        })
 
         hoy = timezone.localdate()
         self.fields["periodo"].widget.attrs.update({
@@ -278,6 +257,9 @@ class CuotaForm(forms.ModelForm):
             "data-role": "vencimiento-cuota",
         })
         maximo_monto = int(MONTO_MAXIMO_CUOTA)
+        if self.instance._state.adding:
+            self.initial["concepto"] = Cuota._meta.get_field("concepto").get_default()
+            self.initial.setdefault("monto", min(19000, maximo_monto))
         self.fields["monto"].widget.attrs.update({
             "min": "1",
             "max": str(maximo_monto),
@@ -285,13 +267,11 @@ class CuotaForm(forms.ModelForm):
             "inputmode": "numeric",
             "data-role": "monto-cuota",
             "data-max-digits": str(len(str(maximo_monto))),
+            "aria-describedby": "monto-ayuda monto-error",
         })
 
     def clean_monto(self):
         monto = self.cleaned_data["monto"]
-        texto = str(self.data.get(self.add_prefix("monto"), "")).strip()
-        if not texto.isdigit():
-            raise forms.ValidationError("Ingresa el monto solo con números, sin puntos ni letras.")
         if monto > MONTO_MAXIMO_CUOTA:
             raise forms.ValidationError(f"El monto no puede superar ${MONTO_MAXIMO_CUOTA:,.0f}.".replace(",", "."))
         return monto
@@ -305,6 +285,10 @@ class CuotaForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        monto = str(self.data.get(self.add_prefix("monto"), "")).strip()
+        if monto and not (monto.isascii() and monto.isdecimal()):
+            self.errors.pop("monto", None)
+            self.add_error("monto", "Ingresa el monto solo con números, sin puntos ni letras.")
         periodo = cleaned_data.get("periodo")
         jugador = cleaned_data.get("jugador")
         vencimiento = cleaned_data.get("fecha_vencimiento")

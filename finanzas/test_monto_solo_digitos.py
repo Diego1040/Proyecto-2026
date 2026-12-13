@@ -1,6 +1,8 @@
 from datetime import date
+from pathlib import Path
 
 from django.contrib.auth.models import Group
+from django.contrib.staticfiles import finders
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -57,5 +59,7 @@ class MontoSoloDigitosTests(TestCase):
     def test_pagina_bloquea_caracteres_no_numericos(self):
         pagina = self.client.get(self.url).content.decode()
         self.assertIn('max="200000"', pagina)
-        self.assertIn('addEventListener("keydown"', pagina)
-        self.assertIn('addEventListener("paste"', pagina)
+        self.assertIn('js/crear-cuota.js', pagina)
+        script = Path(finders.find("js/crear-cuota.js")).read_text(encoding="utf-8")
+        self.assertIn('monto.addEventListener("keydown"', script)
+        self.assertIn('monto.addEventListener("paste"', script)

@@ -328,6 +328,28 @@ class RetornoPagoVariasCuotasTests(BasePagoVariasCuotas):
 
 
 class PrivacidadComprobanteAgrupadoTests(BasePagoVariasCuotas):
+    def test_roles_financieros_pueden_ver_comprobante_de_cuota_secundaria(self):
+        principal = Pago.objects.create(
+            cuota=self.c_sofia_nov, usuario=self.usuario, monto=self.c_sofia_nov.monto,
+            estado=Pago.Estado.CONFIRMADO,
+        )
+        secundario = Pago.objects.create(
+            cuota=self.c_tomas_oct, usuario=self.usuario, monto=self.c_tomas_oct.monto,
+            estado=Pago.Estado.CONFIRMADO, pago_principal=principal,
+        )
+        urls = [reverse(f"finanzas:{ruta}", args=[secundario.pk])
+                for ruta in ("comprobante_pago", "descargar_comprobante_pdf")]
+        lector = Usuario.objects.create_user(rut="22222222-2")
+        self.client.force_login(lector)
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 404)
+
+        for nombre in ("Tesorería", "Administración"):
+            lector.groups.set([Group.objects.get_or_create(name=nombre)[0]])
+            with self.subTest(rol=nombre):
+                self.assertEqual(self.client.get(urls[0]).context["pagos_grupo"], [principal, secundario])
+                self.assertEqual(self.client.get(urls[1])["Content-Type"], "application/pdf")
+
     def test_comprobante_resume_solo_cuotas_autorizadas_aunque_se_revoque_la_principal(self):
         principal = Pago.objects.create(
             cuota=self.c_sofia_nov, usuario=self.usuario, monto=self.c_sofia_nov.monto,
