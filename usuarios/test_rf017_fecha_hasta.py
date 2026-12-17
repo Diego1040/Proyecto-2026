@@ -1,4 +1,5 @@
 from datetime import date
+from unittest.mock import patch
 
 from django.contrib.auth.models import Group
 from django.core.management import call_command
@@ -42,16 +43,22 @@ class RF017FechaHastaTests(TestCase):
         # La fecha estimada ya pasó, pero el período sigue abierto y congela cuotas.
         cobertura = jugadores_con_cobertura_mensual(date(2026, 7, 1)).get(pk=self.jugador.pk)
         self.assertTrue(cobertura.tiene_inactividad_en_periodo)
+        with patch("usuarios.views_inactividad.timezone.localdate", return_value=date(2026, 6, 16)):
+            ficha = self.client.get(self.url)
+            self.assertContains(ficha, "Pendiente de reincorporación")
+            self.assertEqual(list(ficha.context["pagina"]), [periodo])
+            periodo.refresh_from_db()
+            self.jugador.refresh_from_db()
+            self.assertIsNone(periodo.fecha_reactivacion)
+            self.assertEqual(self.jugador.estado, Jugador.Estado.INACTIVO)
 
-        respuesta = self.client.post(self.url, {
-            "accion": "reincorporar", "periodo": periodo.pk,
-            "fecha_reactivacion": "2026-06-16",
-        })
+            respuesta = self.client.post(self.url, {"accion": "reincorporar", "periodo": periodo.pk})
         self.assertRedirects(respuesta, self.url)
         self.jugador.refresh_from_db()
         periodo.refresh_from_db()
         self.assertEqual(self.jugador.estado, Jugador.Estado.ACTIVO)
         self.assertEqual(periodo.fecha_hasta, date(2026, 6, 15))
+        self.assertEqual(periodo.fecha_reactivacion, date(2026, 6, 16))
         cobertura = jugadores_con_cobertura_mensual(date(2026, 7, 1)).get(pk=self.jugador.pk)
         self.assertFalse(cobertura.tiene_inactividad_en_periodo)
 
@@ -65,3 +72,5 @@ class RF017FechaHastaTests(TestCase):
         respuesta = self.client.get(self.url)
         self.assertContains(respuesta, "Fecha hasta (estimada)")
         self.assertContains(respuesta, "15/06/2026")
+        with patch("usuarios.views_inactividad.timezone.localdate", return_value=date(2026, 6, 15)):
+            self.assertNotContains(self.client.get(self.url), "Pendiente de reincorporación")

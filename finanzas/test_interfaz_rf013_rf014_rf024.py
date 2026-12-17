@@ -79,19 +79,19 @@ class AvisosCobranzaPorMedioTests(BaseInterfazFinanzas):
         enviar.assert_not_called()
         self.assertEqual(AvisoCobranza.objects.count(), 3)
         self.assertFalse(NotificacionFinanciera.objects.exists())
-        self.assertContains(respuesta, "Sin correo (solo registro)", count=3)
+        self.assertContains(self.client.get(self.url + "&vista=historial"), "Sin correo (solo registro)", count=3)
 
     @override_settings(MAILERS=SMTP)
     @patch("finanzas.services.send_mail", return_value=1)
     def test_correo_electronico_envia_y_el_historial_lo_indica(self, enviar):
         respuesta = self.avisar("Correo electrónico")
         enviar.assert_called_once()
-        self.assertContains(respuesta, "correo enviado a apoderada@example.com")
-        self.assertContains(respuesta, "Correo enviado")
+        self.assertContains(respuesta, "aceptó el envío a apoderada@example.com")
+        self.assertContains(self.client.get(self.url + "&vista=historial"), "Aceptado por el servidor SMTP; entrega no confirmada")
 
     def test_formulario_explica_que_medio_envia_correo(self):
         respuesta = self.client.get(self.url)
-        self.assertContains(respuesta, "solo se registra el aviso, sin enviar correo")
+        self.assertContains(respuesta, "data-ayuda-medio")
         self.assertContains(respuesta, "Registrar aviso</button>")
 
 
@@ -135,9 +135,9 @@ class HistorialMisCuotasTests(BaseInterfazFinanzas):
         transferencia = self.pago(9, medio_pago=Pago.MedioPago.TRANSFERENCIA, referencia="TRX-884512")
         self.pago(10, medio_pago=Pago.MedioPago.EFECTIVO)
         self.cuota(12, estado=Cuota.Estado.PENDIENTE)
-        respuesta = self.client.get(reverse("finanzas:mis_cuotas"))
+        respuesta = self.client.get(reverse("finanzas:mis_cuotas"), {"vista": "historial", "anio": "todos"})
         self.assertContains(respuesta, "Pagado el")
         self.assertContains(respuesta, "N° TRX-884512")
         self.assertContains(respuesta, "Pagado en Tesorería")
         self.assertContains(respuesta, reverse("finanzas:comprobante_pago", args=[transferencia.pk]))
-        self.assertContains(respuesta, 'Págala en "Cuotas por pagar", arriba.', html=False)
+        self.assertContains(respuesta, 'Págala en la pestaña Cuotas por pagar.', html=False)

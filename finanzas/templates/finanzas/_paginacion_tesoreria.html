@@ -1,0 +1,14 @@
+{% if pagina.has_other_pages %}
+  <nav class="tesoreria-paginacion" aria-label="{{ etiqueta }}">
+    <span>{{ pagina.start_index }}–{{ pagina.end_index }} de {{ pagina.paginator.count }}</span>
+    <div>
+      {% if pagina.has_previous %}<a href="?{{ consulta }}&amp;{{ parametro }}={{ pagina.previous_page_number }}#{{ destino }}">Anterior</a>{% endif %}
+      {% for numero in pagina.numeros %}
+        {% if numero == pagina.number %}<span aria-current="page">{{ numero }}</span>
+        {% elif numero == pagina.paginator.ELLIPSIS %}<span>{{ numero }}</span>
+        {% else %}<a href="?{{ consulta }}&amp;{{ parametro }}={{ numero }}#{{ destino }}">{{ numero }}</a>{% endif %}
+      {% endfor %}
+      {% if pagina.has_next %}<a href="?{{ consulta }}&amp;{{ parametro }}={{ pagina.next_page_number }}#{{ destino }}">Siguiente</a>{% endif %}
+    </div>
+  </nav>
+{% endif %}

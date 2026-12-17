@@ -1,0 +1,24 @@
+<dialog class="modal-disciplina formulario-institucional" id="modal-{{ accion }}" aria-labelledby="titulo-{{ accion }}" aria-describedby="consecuencia-{{ accion }}"{% if modal_abierto == accion %} data-reabrir{% endif %}>
+  <h2 id="titulo-{{ accion }}">{{ titulo }}</h2>
+  <dl class="expediente-datos">
+    <div><dt>Expediente</dt><dd>{{ sancion.folio }} · {{ sancion.get_estado_display }}</dd></div>
+    <div><dt>Jugador</dt><dd>{{ sancion.jugador }}</dd></div>
+    <div><dt>Fecha del incidente</dt><dd>{{ sancion.fecha|date:"d/m/Y" }}</dd></div>
+    <div><dt>Categoría del motivo</dt><dd>{{ sancion.get_categoria_motivo_display|default:"Sin clasificación histórica" }}</dd></div>
+  </dl>
+  <p id="consecuencia-{{ accion }}">{% if accion == "anular" %}El expediente quedará solo para consulta. La bitácora y cualquier resolución anterior se conservarán.{% else %}El expediente quedará resuelto. El texto y el responsable se registrarán en la bitácora privada.{% endif %}</p>
+  <form method="post" action="{% url ruta sancion.pk %}{% querystring %}">
+    {% csrf_token %}
+    <input type="hidden" name="desde_modal" value="1">
+    {{ form.non_field_errors }}
+    {% for campo in form.hidden_fields %}{{ campo }}{{ campo.errors }}{% endfor %}
+    {% for campo in form.visible_fields %}
+      <div class="campo-institucional">{% include "institucional/campo_formulario.html" %}</div>
+    {% endfor %}
+    <p class="ayuda-formulario">Escribe al menos 10 caracteres para confirmar.</p>
+    <div class="acciones-form">
+      <button type="button" class="boton boton-secundario" data-cerrar-disciplina>Cancelar</button>
+      <button type="submit" class="boton{% if accion == 'anular' %} destructiva{% endif %}" disabled>{{ confirmar }}</button>
+    </div>
+  </form>
+</dialog>

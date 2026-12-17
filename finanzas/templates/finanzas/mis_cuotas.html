@@ -1,4 +1,10 @@
 {% extends "base.html" %}
+{% load static %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/cobranza.css' %}">
+<link rel="stylesheet" href="{% static 'css/alerta-morosidad.css' %}">
+<link rel="stylesheet" href="{% static 'css/gestion-tesoreria.css' %}">
+{% endblock %}
 {% block titulo %}Mis cuotas — Ayllu Basket{% endblock %}
 {% block contenido %}
 <style>
@@ -596,6 +602,7 @@
   .por-pagar__cabecera { padding:18px 18px 14px; border-bottom:1px solid var(--linea); }
   .por-pagar__cabecera h2 { font-size:1.7rem; }
   .por-pagar__cabecera p { color:var(--gris); margin-top:4px; }
+  .alerta-morosidad-panel.alerta-convocatoria::before { content:none; }
   .por-pagar__tabla { overflow-x:auto; }
   .por-pagar table { width:100%; min-width:720px; border-collapse:collapse; }
   .por-pagar th { text-align:left; font-size:.78rem; text-transform:uppercase; letter-spacing:.06em; color:#5c5a57; padding:10px 14px; border-bottom:1px solid var(--linea); white-space:nowrap; }
@@ -673,6 +680,10 @@
   }
   @media (max-width:600px) { .por-pagar__pie .btn { width:100%; justify-content:center; } .por-pagar__pie .acciones-pago, .por-pagar__pie form { width:100%; } }
 
+.por-pagar__tabla { overflow-x:auto; }
+  [data-dialogo-confirmar] { max-height:85vh; overflow:auto; }
+  [data-dialogo-confirmar] p { white-space:pre-line; overflow-wrap:anywhere; }
+  .cobranza-pestanas { margin:16px 0; }
 </style>
 <main class="wrap pagina-operativa">
   <header class="cabecera">
@@ -709,42 +720,17 @@
   </section>
 
   {% if alertas_morosidad %}
-    <section class="tarjeta pad alerta-visual alerta-visual--error alerta-convocatoria" aria-labelledby="titulo-alerta-morosidad" data-alerta-descartable>
-      <button type="button" class="alerta-convocatoria__cerrar" data-cerrar-alerta aria-label="Cerrar aviso" title="Cerrar aviso">
-        <span aria-hidden="true">×</span>
-      </button>
-      <h2 id="titulo-alerta-morosidad">Restricción de convocatoria</h2>
-      {% for alerta in alertas_morosidad %}
-        <p><strong>{{ alerta.jugador.nombres }} {{ alerta.jugador.apellidos }} tiene {{ alerta.meses_impagos }} cuotas vencidas</strong>: no puede ser convocado a partidos.</p>
-      {% endfor %}
+    <section class="alerta-morosidad-panel alerta-convocatoria" aria-labelledby="titulo-alerta-morosidad" data-alerta-descartable>
+      {% include "componentes/alerta_morosidad.html" with alertas=alertas_morosidad %}
+      <button type="button" class="alerta-convocatoria__cerrar" data-cerrar-alerta aria-label="Cerrar aviso">×</button>
     </section>
   {% endif %}
 
-  <form method="get" class="tarjeta pad filtros-mis-cuotas">
-    {% if jugadores_cuotas|length > 1 %}
-      <label class="campo">Jugador
-        <select name="jugador">
-          <option value="">Todos</option>
-          {% for jugador in jugadores_cuotas %}
-            <option value="{{ jugador.pk }}" {% if filtro_jugador == jugador.pk|stringformat:"d" %}selected{% endif %}>{{ jugador.nombres }} {{ jugador.apellidos }}</option>
-          {% endfor %}
-        </select>
-      </label>
-    {% endif %}
-    <label class="campo">Estado
-      <select name="estado">
-        <option value="">Todos</option>
-        {% for valor, etiqueta in estados_cuota %}
-          <option value="{{ valor }}" {% if filtro_estado == valor %}selected{% endif %}>{{ etiqueta }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <div class="acciones">
-      <button type="submit" class="btn">Filtrar</button>
-      {% if hay_filtros %}<a class="btn gris" href="{% url 'finanzas:mis_cuotas' %}">Limpiar</a>{% endif %}
-    </div>
-  </form>
-
+  <nav class="cobranza-pestanas" aria-label="Mis cuotas">
+    <a href="?vista=pagar"{% if not historial %} aria-current="page"{% endif %}>Cuotas por pagar</a>
+    <a href="?vista=historial"{% if historial %} aria-current="page"{% endif %}>Historial de cuotas</a>
+  </nav>
+  {% if not historial %}
   {% if pagina_grupos_pendientes.paginator.count %}
     <section class="tarjeta por-pagar" aria-labelledby="titulo-por-pagar">
       <div class="por-pagar__cabecera">
@@ -757,16 +743,16 @@
       <div class="cuotas-por-jugador">
         <div class="cuotas-por-jugador__seleccion">
           <label>
-            <input type="checkbox" data-marcar-pagina aria-label="Seleccionar todas las cuotas de los jugadores de esta página">
-            Seleccionar todos los jugadores de esta página
+            <input type="checkbox" data-marcar-pagina aria-label="Seleccionar las mensualidades mostradas en esta página">
+            Seleccionar cuotas de esta página
           </label>
           <span>Mostrando {{ pagina_grupos_pendientes.start_index }}–{{ pagina_grupos_pendientes.end_index }} de {{ pagina_grupos_pendientes.paginator.count }} jugadores</span>
         </div>
 
         {% for grupo in pagina_grupos_pendientes %}
-          <article class="cuota-jugador">
-            <input type="checkbox" data-marcar-jugador="{{ grupo.jugador.pk }}" aria-label="Marcar todas las cuotas de {{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}">
-            <details class="cuota-jugador__detalle">
+          <article class="cuota-jugador" id="{{ grupo.parametro }}">
+            <input type="checkbox" data-marcar-jugador="{{ grupo.jugador.pk }}" aria-label="Marcar las cuotas de esta página de {{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}">
+            <details class="cuota-jugador__detalle" data-grupo="{{ grupo.jugador.pk }}"{% if grupo.abierto %} open{% endif %}>
               <summary>
                 <span class="cuota-jugador__identidad">
                   <strong>{{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}</strong>
@@ -788,10 +774,10 @@
                     </tr>
                   </thead>
                   <tbody>
-                    {% for cuota in grupo.cuotas %}
+                    {% for cuota in grupo.pagina %}
                       <tr>
                         <td>
-                          <input type="checkbox" name="cuotas" value="{{ cuota.pk }}" form="form-pagar-varias" data-monto="{{ cuota.monto|floatformat:0 }}" data-jugador="{{ cuota.jugador_id }}"
+                          <input type="checkbox" data-cuota value="{{ cuota.pk }}" data-monto="{{ cuota.monto|floatformat:0 }}" data-jugador="{{ cuota.jugador_id }}"
                                  aria-label="Seleccionar {{ cuota.periodo|date:'F Y' }} de {{ cuota.jugador.nombres }} {{ cuota.jugador.apellidos }}"
                                  {% if cuota.pago_en_curso %}disabled{% endif %}>
                         </td>
@@ -811,7 +797,9 @@
                               {% csrf_token %}<button class="btn gris chico" type="submit">Revisar pago en curso</button>
                             </form>
                           {% else %}
-                            <form method="post" action="{% url 'finanzas:iniciar_pago' cuota.id %}">
+                            <form method="post" action="{% url 'finanzas:iniciar_pago' cuota.id %}"
+                                  data-titulo="Confirmar pago individual"
+                                  data-confirmar="{{ cuota.jugador.nombres }} {{ cuota.jugador.apellidos }} · {{ cuota.periodo|date:'m/Y' }} · {{ cuota.concepto }}. Total a pagar con Webpay: ${{ cuota.monto|floatformat:'0g' }}.">
                               {% csrf_token %}
                               <button class="btn gris chico" type="submit" aria-label="Pagar solo {{ cuota.periodo|date:'F Y' }} de {{ cuota.jugador.nombres }} {{ cuota.jugador.apellidos }}">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>Pagar
@@ -824,33 +812,20 @@
                   </tbody>
                 </table>
               </div>
+          {% include "finanzas/_paginacion_tesoreria.html" with pagina=grupo.pagina consulta=grupo.consulta parametro=grupo.parametro destino=grupo.parametro etiqueta="Páginas de mensualidades" %}
             </details>
           </article>
         {% endfor %}
       </div>
 
-      {% if pagina_grupos_pendientes.has_other_pages %}
-        <nav class="por-pagar__paginacion" aria-label="Paginación de jugadores con cuotas pendientes">
-          <span>Mostrando {{ pagina_grupos_pendientes.start_index }}–{{ pagina_grupos_pendientes.end_index }} de {{ pagina_grupos_pendientes.paginator.count }} jugadores.</span>
-          <div class="acc">
-            {% if pagina_grupos_pendientes.has_previous %}
-              <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}pendientes={{ pagina_grupos_pendientes.previous_page_number }}">Anterior</a>
-            {% endif %}
-            <span>Página {{ pagina_grupos_pendientes.number }} de {{ pagina_grupos_pendientes.paginator.num_pages }}</span>
-            {% if pagina_grupos_pendientes.has_next %}
-              <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}pendientes={{ pagina_grupos_pendientes.next_page_number }}">Siguiente</a>
-            {% endif %}
-          </div>
-        </nav>
-      {% endif %}
-
+      {% include "finanzas/_paginacion_tesoreria.html" with pagina=pagina_grupos_pendientes consulta=filtros_query parametro="pendientes" destino="titulo-por-pagar" etiqueta="Páginas de jugadores" %}
       <div class="por-pagar__pie">
         <div aria-live="polite">
           <span data-cantidad-seleccion>Marca las cuotas que quieres pagar</span>
           <strong data-total-seleccion></strong>
         </div>
         <div class="acciones-pago">
-          <form method="post" action="{% url 'finanzas:iniciar_pago_varias' %}" id="form-pagar-varias" data-titulo="Confirmar pago">
+          <form method="post" action="{% url 'finanzas:iniciar_pago_varias' %}" id="form-pagar-varias" data-cuenta="{{ user.pk }}" data-maximo="{{ maximo_cuotas_por_pago }}" data-titulo="Confirmar pago">
             {% csrf_token %}
             <button class="btn" type="submit" disabled>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M7 15h3"/></svg>
@@ -860,13 +835,47 @@
         </div>
       </div>
     </section>
+  {% else %}
+    <p class="tarjeta pad">No tienes cuotas pendientes de pago.</p>
   {% endif %}
+  {{ catalogo|json_script:"cuotas-pagables" }}
+  {% else %}
+  <p>Los filtros se aplican a las filas del historial. El resumen superior y los indicadores por jugador incluyen todos los años y estados.</p>
+  <form method="get" class="tarjeta pad filtros-mis-cuotas">
+    <input type="hidden" name="vista" value="historial">
+    {% if jugadores_cuotas|length > 1 %}
+      <label class="campo">Jugador
+        <select name="jugador">
+          <option value="">Todos</option>
+          {% for jugador in jugadores_cuotas %}
+            <option value="{{ jugador.pk }}" {% if filtro_jugador == jugador.pk|stringformat:"d" %}selected{% endif %}>{{ jugador.nombres }} {{ jugador.apellidos }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    {% endif %}
+    <label class="campo">Año del período
+      <select name="anio"><option value="todos"{% if anio == "todos" %} selected{% endif %}>Todos los años</option>
+        {% for a in anios %}<option value="{{ a|stringformat:'d' }}"{% if anio == a|stringformat:'d' %} selected{% endif %}>{{ a|stringformat:'d' }}</option>{% endfor %}
+      </select></label>
+    <label class="campo">Estado
+      <select name="estado">
+        <option value="">Todos</option>
+        {% for valor, etiqueta in estados_cuota %}
+          <option value="{{ valor }}" {% if filtro_estado == valor %}selected{% endif %}>{{ etiqueta }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="acciones">
+      <button type="submit" class="btn">Filtrar</button>
+      {% if hay_filtros %}<a class="btn gris" href="{% url 'finanzas:mis_cuotas' %}?vista=historial">Limpiar</a>{% endif %}
+    </div>
+  </form>
 
-  <h2 class="titulo-historial">Historial por jugador</h2>
+  <h2 class="titulo-historial" id="historial">Historial por jugador</h2>
   <div class="lista-jugadores-cuotas">
     {% for grupo in pagina_jugadores %}
-      <article class="grupo-cuotas tarjeta">
-        <details>
+      <article id="{{ grupo.parametro }}" class="grupo-cuotas tarjeta">
+        <details name="historial-cuotas"{% if grupo.abierto %} open{% endif %}>
           <summary class="grupo-cuotas__resumen">
             <span class="ini" aria-hidden="true">{{ grupo.jugador.nombres|first }}{{ grupo.jugador.apellidos|first }}</span>
             <span class="grupo-cuotas__nombre">
@@ -899,7 +908,7 @@
                 </tr>
               </thead>
               <tbody>
-              {% for cuota in grupo.cuotas %}
+              {% for cuota in grupo.pagina %}
                 {% with pago=cuota.pagos_confirmados.0 %}
                 <tr>
                   <td><strong>{{ cuota.periodo|date:"F Y"|capfirst }}</strong>{% if cuota.concepto and cuota.concepto != "Mensualidad" %}<span class="concepto-cuota">{{ cuota.concepto }}</span>{% endif %}</td>
@@ -918,7 +927,7 @@
                     </td>
                     <td class="accion-celda"><a class="btn gris chico" href="{% url 'finanzas:comprobante_pago' pago.id %}">Ver comprobante</a></td>
                   {% elif cuota.estado == "PENDIENTE" %}
-                    <td colspan="3"><small>{% if cuota.pago_en_curso %}Tiene un pago en curso: revísalo en "Cuotas por pagar", arriba.{% else %}Págala en "Cuotas por pagar", arriba.{% endif %}</small></td>
+                    <td colspan="3"><small>{% if cuota.pago_en_curso %}Tiene un pago en curso: revísalo en la pestaña Cuotas por pagar.{% else %}Págala en la pestaña Cuotas por pagar.{% endif %}</small></td>
                   {% else %}
                     <td colspan="3"><small>Sin pago registrado.</small></td>
                   {% endif %}
@@ -928,6 +937,7 @@
               </tbody>
             </table>
           </div>
+          {% include "finanzas/_paginacion_tesoreria.html" with pagina=grupo.pagina consulta=grupo.consulta parametro=grupo.parametro destino=grupo.parametro etiqueta="Páginas de mensualidades" %}
         </details>
       </article>
     {% empty %}
@@ -935,65 +945,11 @@
     {% endfor %}
   </div>
 
-  {% if pagina_jugadores.has_other_pages %}
-    <nav class="acc" style="margin-top:16px" aria-label="Paginación de Mis cuotas">
-      {% if pagina_jugadores.has_previous %}
-        <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ pagina_jugadores.previous_page_number }}">Anterior</a>
-      {% endif %}
-      <span>Página {{ pagina_jugadores.number }} de {{ pagina_jugadores.paginator.num_pages }}</span>
-      {% if pagina_jugadores.has_next %}
-        <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ pagina_jugadores.next_page_number }}">Siguiente</a>
-      {% endif %}
-    </nav>
+  {% include "finanzas/_paginacion_tesoreria.html" with pagina=pagina_jugadores consulta=filtros_query parametro="page" destino="historial" etiqueta="Páginas de jugadores" %}
   {% endif %}
 </main>
 {% include "deportivo/_confirmar.html" %}
-<script>
-(() => {
-  const form = document.getElementById("form-pagar-varias");
-  if (!form) return;
-  const casillas = Array.from(document.querySelectorAll('input[name="cuotas"][form="form-pagar-varias"]'));
-  const todas = document.querySelector("[data-marcar-pagina]");
-  const texto = document.querySelector("[data-cantidad-seleccion]");
-  const total = document.querySelector("[data-total-seleccion]");
-  const boton = form.querySelector('button[type="submit"]');
-  const pesos = n => "$" + n.toLocaleString("es-CL");
-  const actualizar = () => {
-    const marcadas = casillas.filter(c => c.checked);
-    const suma = marcadas.reduce((s, c) => s + Number(c.dataset.monto), 0);
-    const n = marcadas.length;
-    texto.textContent = n === 0 ? "No hay cuotas seleccionadas" : n === 1 ? "1 cuota seleccionada" : n + " cuotas seleccionadas";
-    total.textContent = "Total " + pesos(suma);
-    boton.disabled = n === 0;
-    form.dataset.confirmar = "Vas a pagar " + (n === 1 ? "1 cuota" : n + " cuotas") + " en una sola operación de Webpay, por un total de " + pesos(suma) + ".";
-    casillas.forEach(c => c.closest("tr").classList.toggle("marcada", c.checked));
-    porJugador.forEach(caja => {
-      const suyas = deJugador(caja.dataset.marcarJugador);
-      caja.disabled = suyas.length === 0;
-      caja.checked = suyas.length > 0 && suyas.every(c => c.checked);
-      caja.indeterminate = !caja.checked && suyas.some(c => c.checked);
-    });
-    if (todas) {
-      const activas = casillas.filter(c => !c.disabled);
-      todas.checked = activas.length > 0 && activas.every(c => c.checked);
-      todas.indeterminate = n > 0 && !todas.checked;
-      todas.disabled = activas.length === 0;
-    }
-  };
-  const porJugador = Array.from(document.querySelectorAll("[data-marcar-jugador]"));
-  const deJugador = id => casillas.filter(c => c.dataset.jugador === id && !c.disabled);
-  porJugador.forEach(caja => caja.addEventListener("change", () => {
-    deJugador(caja.dataset.marcarJugador).forEach(c => { c.checked = caja.checked; });
-    actualizar();
-  }));
-  casillas.forEach(c => c.addEventListener("change", actualizar));
-  if (todas) todas.addEventListener("change", () => {
-    casillas.forEach(c => { if (!c.disabled) c.checked = todas.checked; });
-    actualizar();
-  });
-  actualizar();
-})();
-</script>
+<script defer src="{% static 'js/mis-cuotas.js' %}"></script>
 <script>
 (() => {
   document.querySelectorAll("[data-alerta-descartable]").forEach(alerta => {

@@ -35,10 +35,15 @@ class CrearCuotaTests(TestCase):
         pagina = self.client.get(self.url)
         for nombre in (*self.datos("2025-02"), "csrfmiddlewaretoken"):
             self.assertContains(pagina, f'name="{nombre}"')
+        formulario = pagina.context["form"]
+        self.assertTrue(formulario.fields["concepto"].disabled)
+        self.assertEqual(formulario["concepto"].value(), "Cuota mensual")
+        self.assertEqual(formulario["monto"].value(), 19000)
         datos = self.datos("2025-02")
         self.assertRedirects(self.client.post(self.url, datos), reverse("finanzas:tesoreria"))
         cuota = Cuota.objects.get()
         self.assertEqual((cuota.periodo, cuota.estado), (date(2025, 2, 1), Cuota.Estado.PENDIENTE))
+        self.assertEqual((cuota.concepto, cuota.monto), ("Cuota mensual", 15000))
         duplicado = self.client.post(self.url, datos)
         self.assertTrue(duplicado.context["form"].errors)
         self.assertEqual(Cuota.objects.count(), 1)

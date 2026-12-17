@@ -1,57 +1,58 @@
 {% extends "base.html" %}
+{% load static %}
 {% block titulo %}Registrar beca — Ayllu Basket{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/becas.css' %}">{% endblock %}
 {% block contenido %}
 <main class="pagina-operativa wrap becas-club">
-        <h1>Registrar beca</h1>
-        <p class="sub">Registro administrativo de un período de apoyo económico.</p>
-
-        <div class="aviso">
-            La beca cubre seis meses. Su vigencia y renovación deben ser evaluadas por
-            la administración del club. La información es confidencial y solo debe
-            estar disponible para los roles autorizados.
-        </div>
-
-        <section class="tarjeta">
-            <form method="post" novalidate>
-                {% csrf_token %}
-
-                {% if form.non_field_errors %}
-                    <div class="errores">
-                        {{ form.non_field_errors }}
-                    </div>
-                {% endif %}
-
-                {% for field in form %}
-                    <div class="campo">
-                        <label for="{{ field.id_for_label }}">
-                            {{ field.label }}
-                        </label>
-
-                        {{ field }}
-
-                        {% if field.help_text %}
-                            <small>{{ field.help_text }}</small>
-                        {% endif %}
-
-                        {% if field.errors %}
-                            <div class="errores">
-                                {{ field.errors }}
-                            </div>
-                        {% endif %}
-                    </div>
-                {% endfor %}
-
-                <div class="acciones">
-                    <button class="btn" type="submit">
-                        Registrar beca
-                    </button>
-
-                    <a class="btn btn-sec"
-                       href="{% url 'finanzas:listar_becas' %}">
-                        Cancelar
-                    </a>
-                </div>
-            </form>
-        </section>
-    </main>
+  <a class="btn gris chico becas-regreso" href="{% url 'finanzas:listar_becas' %}">← Volver a gestión de becas</a>
+  <h1>Registrar beca</h1>
+  <p class="sub">Registra un período de seis meses. Las cuotas y pagos existentes se conservan.</p>
+  <form method="post" novalidate class="tarjeta pad becas-formulario" data-registro-beca data-area-confirmar
+        data-titulo="Confirmar registro de beca" data-contexto="{% url 'finanzas:buscar_jugadores_beca' %}">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="campo" data-buscador-seleccionable data-url="{% url 'finanzas:buscar_jugadores_beca' %}">
+      <label for="buscar-jugador-beca">Buscar jugador *</label>
+      {{ form.jugador }}
+      <input type="search" id="buscar-jugador-beca" value="{{ seleccionado.nombre|default:'' }}"
+             maxlength="100" autocomplete="off" placeholder="Nombre, apellido o RUT"
+             aria-controls="resultados-jugador-beca" aria-describedby="estado-buscador-beca" data-buscar>
+      <small id="estado-buscador-beca" role="status" data-estado-buscador>
+        {% if seleccionado %}Seleccionado: {{ seleccionado.nombre }} · {{ seleccionado.detalle }}{% else %}Elige un jugador del listado.{% endif %}
+      </small>
+      <div id="resultados-jugador-beca" class="buscador-resultados" data-resultados hidden></div>
+      <button type="button" class="btn gris chico" data-quitar-seleccion{% if not seleccionado %} hidden{% endif %}>Limpiar selección</button>
+      {{ form.jugador.errors }}
+      {{ seleccionado|json_script:"jugador-beca-inicial" }}
+    </div>
+    <section class="becas-antecedentes" data-antecedentes-beca hidden>
+      <strong>Períodos por gestionar del jugador</strong>
+      <ul data-periodos-beca></ul>
+      <a class="enlace" href="{% url 'finanzas:listar_becas' %}?vista=historial" data-historial-beca hidden></a>
+    </section>
+    <div class="becas-fechas">
+      <div class="campo">
+        <label for="{{ form.fecha_inicio.id_for_label }}">Fecha de inicio *</label>{{ form.fecha_inicio }}
+        {{ form.fecha_inicio.errors }}
+      </div>
+      <label class="campo">Término calculado
+        <output class="beca-termino" for="{{ form.fecha_inicio.id_for_label }}" data-termino-beca>—</output>
+      </label>
+    </div>
+    <p class="alerta-visual alerta-visual--warning" data-conflicto-beca role="status" hidden></p>
+    <div class="campo">
+      <label for="{{ form.observaciones.id_for_label }}">Motivo de otorgamiento *</label>{{ form.observaciones }}
+      <small>Entre 10 y 500 caracteres.</small>{{ form.observaciones.errors }}
+    </div>
+    <div class="becas-acciones">
+      <button type="submit" class="btn" disabled>Revisar y registrar</button>
+      <a class="btn gris" href="{% url 'finanzas:listar_becas' %}">Cancelar</a>
+    </div>
+  </form>
+</main>
+{% endblock %}
+{% block extra_js %}
+  {% include "deportivo/_confirmar.html" %}
+  <script defer src="{% static 'js/buscador-seleccionable.js' %}"></script>
+  <script defer src="{% static 'js/becas.js' %}"></script>
 {% endblock %}

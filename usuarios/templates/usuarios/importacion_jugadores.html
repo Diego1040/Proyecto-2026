@@ -4,7 +4,7 @@
 {% block titulo %}Importar jugadores · Ayllu Basket{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'institucional/normativa.css' %}">
-<link rel="stylesheet" href="{% static 'css/hu19-importacion.css' %}">
+<link rel="stylesheet" href="{% static 'css/hu19-importacion.css' %}?v=2">
 {% endblock %}
 
 {% block contenido %}
@@ -58,7 +58,7 @@
           <div class="campo">
             <label for="{{ form.archivo.id_for_label }}">Archivo Excel <span aria-hidden="true">*</span></label>
             <div class="hu19-drop" data-hu19-drop>
-              <p id="hu19-archivo-ayuda">Selecciona o arrastra un archivo .xlsx de hasta 5 MB.</p>
+              <p id="hu19-archivo-ayuda">Arrastra un Excel aquí o usa el selector para elegir o reemplazar el archivo. Formato .xlsx, hasta 5 MB.</p>
               {{ form.archivo }}
               <div class="hu19-seleccion" data-hu19-seleccion hidden>
                 <span data-hu19-archivo role="status"></span>
@@ -119,6 +119,31 @@
         </details>
       </section>
 
+      <section class="tarjeta hu19-tarjeta hu19-confirmacion">
+        <h2>{% if resultado %}Nueva importación{% else %}Confirmar importación{% endif %}</h2>
+        {% if resultado %}
+          {% if reporte_disponible %}<p>Descarga el reporte antes de validar otro Excel para conservarlo.</p>{% endif %}
+        {% elif proceso.resumen.importables and hay_tabla %}
+          <p>La confirmación considera todo el archivo. Los filtros de la tabla solo cambian las filas visibles.</p>
+          <form method="post" novalidate action="{% url 'importacion_jugadores_confirmar' proceso.id %}" id="hu19-confirmar" data-hu19-confirmar
+                data-titulo="Importar jugadores" data-confirmar="Se {{ proceso.resumen.importables|pluralize:'creará,crearán' }} {{ proceso.resumen.importables }} {{ proceso.resumen.importables|pluralize:'jugador nuevo,jugadores nuevos' }}. {% if no_importables %}{{ no_importables }} {{ no_importables|pluralize:'registro quedará,registros quedarán' }} sin incorporar. Se omitirán las filas con errores y se conservarán los jugadores existentes.{% else %}Todos los jugadores detectados se incorporarán.{% endif %}">
+            {% csrf_token %}
+            <label class="hu19-consentimiento"><input type="checkbox" name="confirmar" value="si" required> Revisé los resultados y confirmo que deseo continuar. <span aria-hidden="true">*</span></label>
+          </form>
+        {% endif %}
+        <div class="hu19-acciones">
+          <form method="post" action="{% url 'importacion_jugadores' %}" data-titulo="{% if resultado %}Nueva importación{% else %}Cambiar archivo{% endif %}"
+                data-confirmar="Al validar otro archivo se reemplazará este proceso y el reporte anterior dejará de estar disponible. Descárgalo primero si quieres conservarlo.">
+            {% csrf_token %}
+            <button class="{% if resultado %}boton{% else %}boton-linea{% endif %}" type="submit" name="accion" value="preparar">{% if resultado %}Nueva importación{% else %}Cambiar archivo{% endif %}</button>
+          </form>
+          {% if not resultado and proceso.resumen.importables and hay_tabla %}
+            <span class="sub" id="hu19-confirmar-ayuda">Marca la casilla para continuar.</span>
+            <button class="boton" type="submit" form="hu19-confirmar" aria-describedby="hu19-confirmar-ayuda">Importar {{ proceso.resumen.importables }} {{ proceso.resumen.importables|pluralize:"jugador,jugadores" }}</button>
+          {% endif %}
+        </div>
+      </section>
+
       {% if hay_tabla %}
         {% include "usuarios/_importacion_resultados.html" %}
         {% if advertencias_total %}
@@ -136,31 +161,6 @@
       {% elif reporte_disponible %}
         <p class="aviso warning">El reporte anterior sigue disponible. Para ver el detalle en pantalla, inicia una nueva validación.</p>
       {% endif %}
-
-      <section class="tarjeta hu19-tarjeta hu19-confirmacion">
-        <h2>{% if resultado %}Nueva importación{% else %}Confirmar importación{% endif %}</h2>
-        {% if resultado %}
-          {% if reporte_disponible %}<p>Descarga el reporte antes de validar otro Excel para conservarlo.</p>{% endif %}
-        {% elif proceso.resumen.importables and hay_tabla %}
-          <p>Solo se crearán jugadores de filas válidas. Los registros con errores se deben corregir y los existentes se conservan.</p>
-          <form method="post" novalidate action="{% url 'importacion_jugadores_confirmar' proceso.id %}" id="hu19-confirmar" data-hu19-confirmar
-                data-titulo="Importar jugadores" data-confirmar="Se {{ proceso.resumen.importables|pluralize:'creará,crearán' }} {{ proceso.resumen.importables }} {{ proceso.resumen.importables|pluralize:'jugador nuevo,jugadores nuevos' }}. Se omitirán las filas con errores y se conservarán los jugadores existentes.">
-            {% csrf_token %}
-            <label class="hu19-consentimiento"><input type="checkbox" name="confirmar" value="si" required> Revisé los resultados y confirmo que deseo continuar. <span aria-hidden="true">*</span></label>
-          </form>
-        {% endif %}
-        <div class="hu19-acciones">
-          <form method="post" action="{% url 'importacion_jugadores' %}" data-titulo="{% if resultado %}Nueva importación{% else %}Cambiar archivo{% endif %}"
-                data-confirmar="Al validar otro archivo se reemplazará este proceso y el reporte anterior dejará de estar disponible. Descárgalo primero si quieres conservarlo.">
-            {% csrf_token %}
-            <button class="{% if resultado %}boton{% else %}boton-linea{% endif %}" type="submit" name="accion" value="preparar">{% if resultado %}Nueva importación{% else %}Cambiar archivo{% endif %}</button>
-          </form>
-          {% if not resultado and proceso.resumen.importables and hay_tabla %}
-            <span class="sub" id="hu19-confirmar-ayuda">Marca la casilla para continuar.</span>
-            <button class="boton" type="submit" form="hu19-confirmar" aria-describedby="hu19-confirmar-ayuda">Importar {{ proceso.resumen.importables }} {{ proceso.resumen.importables|pluralize:"jugador,jugadores" }}</button>
-          {% endif %}
-        </div>
-      </section>
     {% endif %}
     {% include "institucional/dialogo_confirmar.html" %}
   </div>
@@ -168,5 +168,5 @@
 {% endblock %}
 {% block extra_js %}
 <script defer src="{% static 'institucional/confirmacion.js' %}"></script>
-<script defer src="{% static 'js/importacion-jugadores.js' %}"></script>
+<script defer src="{% static 'js/importacion-jugadores.js' %}?v=2"></script>
 {% endblock %}

@@ -72,7 +72,8 @@
       }));
       list.hidden = false;
       search.setAttribute("aria-expanded", "true");
-      status.textContent = matches.length + " jugadores disponibles";
+      status.textContent = matches.length === 0 ? "No se encontraron jugadores." :
+        matches.length === 1 ? "1 jugador disponible." : matches.length + " jugadores disponibles.";
     }
     function choose(option) {
       picker.value = option?.value || "";

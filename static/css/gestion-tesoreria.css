@@ -1,0 +1,91 @@
+/* Mismo formato que el modal de finalización de becas */
+  .modal-beca { width:min(92vw,560px); max-width:560px; max-height:90vh; padding:0; border:0; border-radius:16px; color:#202938; background:#fff; box-shadow:0 24px 70px rgba(0,0,0,.28); }
+  .modal-beca::backdrop { background:rgba(15,23,42,.64); backdrop-filter:blur(3px); }
+  .modal-beca__contenido { padding:clamp(20px,4vw,30px); }
+  .modal-beca__etiqueta { display:inline-block; margin-bottom:9px; color:#9b3434; font-size:.78rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+  .modal-beca__encabezado h2 { margin:0 0 10px; font-size:1.45rem; }
+  .modal-beca__encabezado p { margin:0 0 18px; line-height:1.55; color:#4b5563; }
+  .modal-beca__acciones { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:22px; }
+  .modal-beca__confirmar { border:1px solid #922b2b; background:#a83232; color:#fff; }
+  .modal-beca__confirmar:hover { background:#872626; }
+  .modal-pago__datos { display:grid; grid-template-columns:max-content 1fr; gap:8px 16px; margin:0; padding:14px 16px; border:1px solid #e5e1dc; border-radius:10px; background:#faf8f6; }
+  .modal-pago__datos dt { color:#6b6b70; font-size:.9rem; }
+  .modal-pago__datos dd { margin:0; font-weight:700; overflow-wrap:anywhere; }
+  @media (max-width:480px) { .modal-beca__acciones { flex-direction:column-reverse; } .modal-beca__acciones button { width:100%; } }
+.gestion-tesoreria .portada-tesoreria { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:18px; }
+.gestion-tesoreria .portada-tesoreria .btn { flex-shrink:0; margin:0; }
+.resumen-tesoreria h2, .resumen-tesoreria h3 { margin:0 0 .35rem; }
+.tesoreria-encabezado, .tesoreria-mes, .movimientos-cabecera, .movimientos-filtro { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:.75rem; }
+.tesoreria-mes .campo, .movimientos-filtro .campo, .filtros-cuotas .campo { display:grid; gap:.3rem; margin:0; }
+.tesoreria-indicadores { margin:1rem 0; }
+.tesoreria-indicadores .kpi { display:grid; align-content:start; gap:.35rem; min-width:0; }
+.tesoreria-indicadores b { display:block; font-size:clamp(1.3rem,2.2vw,1.9rem); overflow-wrap:anywhere; }
+.tesoreria-indicadores small { color:var(--gris); line-height:1.35; }
+.tesoreria-resumen-detalle { display:grid; grid-template-columns:1.35fr 1fr; gap:1rem; }
+.tesoreria-resumen-detalle section { border:1px solid var(--linea); border-radius:8px; padding:.85rem; min-width:0; }
+.tesoreria-grafico { list-style:none; padding:0; margin:.65rem 0 0; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.25rem; text-align:center; }
+.tesoreria-grafico a { display:grid; grid-template-rows:auto 65px auto; align-items:end; gap:.3rem; font-size:.75rem; text-decoration:none; color:var(--tinta); padding:4px 1px; border-radius:4px; overflow-wrap:anywhere; }
+.tesoreria-grafico a:hover, .tesoreria-grafico a[aria-current] { background:var(--naranja-suave); color:var(--naranja-texto); }
+.tesoreria-barra { display:block; width:55%; max-width:32px; height:max(2px,var(--altura)); border-radius:4px 4px 0 0; margin-inline:auto; background:var(--accion); }
+.tesoreria-deuda { display:grid; grid-template-columns:1fr auto; gap:.45rem 1rem; margin:.7rem 0; }
+.tesoreria-deuda dd { margin:0; text-align:right; font-weight:700; }
+.tesoreria-deuda :nth-last-child(-n+2) { font-weight:700; border-top:1px solid var(--linea); padding-top:.45rem; }
+.tesoreria-pestanas { display:flex; flex-wrap:wrap; gap:.5rem; margin:20px 0 12px; border-bottom:1px solid var(--linea); }
+.tesoreria-pestanas a { display:block; padding:.65rem .75rem; color:var(--tinta); font-weight:700; text-decoration:none; border-bottom:3px solid transparent; }
+.tesoreria-pestanas a[aria-current] { border-bottom-color:var(--accion); color:var(--naranja-texto); }
+.filtros-cuotas { margin-bottom:12px; }
+.filtros-cuotas h2 { margin:0 0 .75rem; }
+.filtros-cuotas-campos { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:.75rem; align-items:end; }
+.filtros-cuotas-acciones { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.75rem; }
+.tesoreria-conteo { padding:.65rem .9rem; margin:0; color:var(--texto-suave); }
+.tesoreria-conteo small { display:block; margin-top:.2rem; color:var(--gris); }
+.tesoreria-cuotas-visibles { margin:0 0 .5rem; color:var(--gris); font-size:.85rem; }
+.grupo-jugador { border-top:1px solid var(--linea); }
+.grupo-jugador > summary { display:grid; grid-template-columns:minmax(180px,1fr) auto auto; align-items:center; gap:1rem; padding:.8rem .9rem; cursor:pointer; list-style:none; }
+.grupo-jugador > summary::-webkit-details-marker { display:none; }
+.grupo-jugador > summary:hover, .grupo-jugador[open] > summary { background:var(--naranja-suave); }
+.grupo-jugador__nombre { display:flex; align-items:baseline; flex-wrap:wrap; gap:.2rem .55rem; }
+.grupo-jugador__nombre strong { overflow-wrap:anywhere; }
+.grupo-jugador__nombre strong::before { content:"▸"; display:inline-block; color:var(--naranja-texto); margin-right:.5rem; }
+.grupo-jugador[open] .grupo-jugador__nombre strong::before { content:"▾"; }
+.grupo-jugador__indicadores { display:flex; flex-wrap:wrap; gap:.35rem; }
+.grupo-jugador > summary > span:last-child { text-align:right; }
+.grupo-jugador__detalle { padding:.65rem .9rem .85rem; background:#faf9f7; border-top:1px solid var(--linea); }
+.tabla-tesoreria, .tabla-movimientos { overflow-x:auto; border-top:1px solid var(--linea); }
+.tabla-tesoreria table, .tabla-movimientos table { width:100%; min-width:560px; border-collapse:collapse; background:white; }
+.tabla-movimientos table { min-width:790px; }
+.tabla-tesoreria th, .tabla-tesoreria td, .tabla-movimientos th, .tabla-movimientos td { padding:.45rem .65rem; border-bottom:1px solid var(--linea); text-align:left; vertical-align:middle; }
+.tabla-tesoreria th, .tabla-movimientos th { background:#f6f4f1; font-size:.8rem; }
+.tabla-tesoreria small, .tabla-movimientos small { display:block; color:var(--gris); overflow-wrap:anywhere; }
+.tabla-tesoreria .tesoreria-importe, .tabla-movimientos .tesoreria-importe { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.tesoreria-acciones-fila { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem; }
+.tesoreria-detalle-cabecera { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1rem; }
+.tesoreria-detalle-cabecera h2 { margin:0; font-size:1.4rem; }
+.tesoreria-detalle-cabecera button { flex-shrink:0; min-width:2.25rem; font-size:1.2rem; }
+.tesoreria-detalle-datos { display:grid; grid-template-columns:minmax(6rem, 1fr) minmax(0, 2fr); gap:.35rem .85rem; margin:0; font-size:.9rem; }
+.tesoreria-detalle-datos dd { margin:0; overflow-wrap:anywhere; }
+.tesoreria-detalle-datos dt { color:var(--gris); }
+.tesoreria-detalle-movimiento { margin-top:1rem; padding-top:.75rem; border-top:1px solid var(--linea); }
+.tesoreria-detalle-movimiento h3 { margin:0 0 .5rem; font-size:1rem; }
+.tesoreria-detalle-movimiento a { display:inline-block; margin-top:.6rem; color:var(--naranja-texto); }
+.tesoreria-sin-movimientos { margin:.85rem 0 0; }
+.fila-formulario:has(.form-pago.oculto) { display:none; }
+.fila-formulario td { padding:0; border:0; }
+.fila-formulario .form-pago { margin:0 0 .4rem; padding:.7rem .75rem; gap:.65rem; }
+.fila-formulario .form-pago > :first-child { padding-top:0; }
+.tesoreria-paginacion { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin:.65rem .75rem; font-size:.85rem; }
+.tesoreria-paginacion div { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; }
+.tesoreria-paginacion a, .tesoreria-paginacion [aria-current] { padding:.3rem .55rem; border:1px solid var(--linea); border-radius:5px; color:var(--tinta); text-decoration:none; }
+.tesoreria-paginacion a:hover { background:var(--naranja-suave); }
+.tesoreria-paginacion [aria-current] { background:var(--accion); color:white; }
+@media (max-width:720px) {
+  .tesoreria-resumen-detalle { grid-template-columns:1fr; }
+  .grupo-jugador > summary { grid-template-columns:1fr auto; gap:.4rem .6rem; }
+  .grupo-jugador__indicadores { grid-row:2; grid-column:1/-1; }
+}
+@media (max-width:480px) {
+  .gestion-tesoreria .portada-tesoreria { align-items:flex-start; flex-direction:column; }
+  .grupo-jugador > summary { grid-template-columns:1fr; }
+  .grupo-jugador__indicadores { grid-row:auto; }
+  .grupo-jugador > summary > span:last-child { text-align:left; }
+}

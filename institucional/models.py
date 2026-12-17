@@ -231,6 +231,12 @@ class Sancion(models.Model):
 
 
 class EventoDisciplinario(models.Model):
+    ETIQUETAS = {
+        "jugador": "Jugador", "fecha": "Fecha", "categoria_motivo": "Categoría del motivo",
+        "motivo": "Descripción del incidente", "resolucion": "Resolución",
+        "decision_anulacion": "Decisión de anulación", "estado": "Estado",
+    }
+
     class Accion(models.TextChoices):
         REGISTRADA = "REGISTRADA", "Registro de expediente"
         CORREGIDA = "CORREGIDA", "Corrección justificada"
@@ -258,25 +264,31 @@ class EventoDisciplinario(models.Model):
     def delete(self, *args, **kwargs):
         raise ValidationError("Los eventos disciplinarios se conservan.")
 
+    @staticmethod
+    def _mostrar_valor(campo, valor):
+        if campo == "fecha" and isinstance(valor, str):
+            try:
+                return date.fromisoformat(valor).strftime("%d/%m/%Y")
+            except ValueError:
+                return valor
+        if campo == "estado":
+            return dict(Sancion.Estado.choices).get(valor, valor)
+        if campo == "categoria_motivo":
+            return dict(Sancion.CategoriaMotivo.choices).get(valor, valor or "Sin clasificación histórica")
+        return valor
+
+    @property
+    def datos_originales(self):
+        return [(etiqueta, self._mostrar_valor(campo, self.despues.get(campo)))
+                for campo, etiqueta in self.ETIQUETAS.items()
+                if self.despues.get(campo) or campo == "categoria_motivo"]
+
     @property
     def cambios(self):
-        etiquetas = {"jugador": "Jugador", "fecha": "Fecha", "categoria_motivo": "Categoría del motivo", "motivo": "Descripción del incidente", "resolucion": "Resolución", "decision_anulacion": "Decisión de anulación", "estado": "Estado"}
-        def mostrar(campo, valor):
-            if campo == "fecha" and isinstance(valor, str):
-                try:
-                    return date.fromisoformat(valor).strftime("%d/%m/%Y")
-                except ValueError:
-                    return valor
-            if campo == "estado":
-                return dict(Sancion.Estado.choices).get(valor, valor)
-            if campo == "categoria_motivo":
-                return dict(Sancion.CategoriaMotivo.choices).get(valor, valor or "Sin clasificación histórica")
-            return valor
-
-        return [{"campo": etiqueta, "antes": mostrar(campo, self.antes.get(campo, "—")),
-                 "despues": mostrar(campo, self.despues.get(campo, "—"))}
-                for campo, etiqueta in etiquetas.items()
-                if self.antes.get(campo) != self.despues.get(campo)]
+        return [{"campo": etiqueta, "antes": self._mostrar_valor(campo, self.antes.get(campo)),
+                 "despues": self._mostrar_valor(campo, self.despues.get(campo))}
+                for campo, etiqueta in self.ETIQUETAS.items()
+                if (self.antes.get(campo) or "") != (self.despues.get(campo) or "")]
 
     def __str__(self):
         return "Evento interno protegido"

@@ -1,0 +1,7 @@
+{% if periodo.fecha_reactivacion %}
+  <span class="cat-estado">Finalizado</span>
+{% elif reincorporacion_pendiente %}
+  <span class="cat-estado cat-estado-inactivo">Pendiente de reincorporación</span>
+{% else %}
+  <span class="cat-estado cat-estado-inactivo">Vigente</span>
+{% endif %}

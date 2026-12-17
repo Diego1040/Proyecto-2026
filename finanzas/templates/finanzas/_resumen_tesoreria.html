@@ -1,0 +1,46 @@
+<section class="tarjeta pad resumen-tesoreria" aria-labelledby="resumen-financiero">
+  <div class="tesoreria-encabezado">
+    <div><h2 id="resumen-financiero">Resumen financiero</h2><p class="sub">Recaudación según la fecha efectiva de los pagos confirmados.</p></div>
+    <form method="get" action="#resumen-financiero" class="tesoreria-mes">
+      {% for clave, valor in filtros_resumen.items %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endfor %}
+      <input type="hidden" name="vista" value="{{ vista }}">
+      <label class="campo">Mes de recaudación
+        <input type="month" name="mes" value="{{ mes_recaudacion|date:'Y-m' }}" max="{{ hoy|date:'Y-m' }}" required>
+      </label>
+      <button type="submit" class="btn gris chico">Consultar</button>
+    </form>
+  </div>
+  <div class="resumen tesoreria-indicadores">
+    <div class="kpi"><span>Recaudación del mes</span><b>&#36;{{ recaudacion.monto_total|default:0|floatformat:"0g" }}</b><small>{{ mes_recaudacion|date:"F Y"|capfirst }}</small></div>
+    <div class="kpi"><span>Cuotas pagadas</span><b>{{ recaudacion.cuotas|default:0 }}</b><small>Cuotas distintas con pago confirmado</small></div>
+    <div class="kpi"><span>Webpay</span><b>&#36;{{ recaudacion.monto_webpay|default:0|floatformat:"0g" }}</b><small>{{ recaudacion.webpay|default:0 }} {{ recaudacion.webpay|default:0|pluralize:"transacción,transacciones" }}</small></div>
+    <div class="kpi"><span>Pagos manuales</span><b>&#36;{{ recaudacion.monto_manual|default:0|floatformat:"0g" }}</b><small>{{ recaudacion.manuales|default:0 }} {{ recaudacion.manuales|default:0|pluralize:"transacción,transacciones" }}</small></div>
+  </div>
+  <div class="tesoreria-resumen-detalle">
+    <section>
+      <h3>Recaudación de los últimos seis meses</h3>
+      <ul class="tesoreria-grafico">
+        {% for fila in serie_recaudacion %}
+          <li>
+            <a href="{% querystring filtros mes=fila.mes|date:'Y-m' vista=vista %}#resumen-financiero"
+               {% if fila.mes == mes_recaudacion %}aria-current="date"{% endif %}
+               aria-label="{{ fila.mes|date:'F Y' }}, &#36;{{ fila.monto|floatformat:'0g' }}">
+              <span>&#36;{{ fila.monto|floatformat:"0g" }}</span>
+              <span class="tesoreria-barra" aria-hidden="true" style="--altura:{{ fila.altura|floatformat:'0u' }}%"></span>
+              <strong>{{ fila.mes|date:"M"|capfirst }}</strong>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+    <section>
+      <h3>Deuda actual al {{ hoy|date:"d/m/Y" }}</h3>
+      <dl class="tesoreria-deuda">
+        <dt>Vencidas ({{ deuda.vencidas }})</dt><dd>&#36;{{ deuda.monto_vencido|floatformat:"0g" }}</dd>
+        <dt>Por vencer ({{ deuda.por_vencer }})</dt><dd>&#36;{{ deuda.monto_por_vencer|floatformat:"0g" }}</dd>
+        <dt>Total pendiente ({{ deuda.pendientes }})</dt><dd>&#36;{{ deuda.monto_pendiente|floatformat:"0g" }}</dd>
+      </dl>
+      <p class="sub">Considera las cuotas pendientes de todos los períodos.</p>
+    </section>
+  </div>
+</section>

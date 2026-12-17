@@ -1,0 +1,52 @@
+{% with clave=accion.codigo|default:"detalle" %}
+<dialog class="modal-beca" id="beca-{{ beca.pk }}-{{ clave }}" aria-labelledby="titulo-{{ beca.pk }}-{{ clave }}">
+  <h2 id="titulo-{{ beca.pk }}-{{ clave }}">{{ accion.titulo|default:"Detalle del período" }}</h2>
+  <p><strong>{{ beca.jugador.nombres }} {{ beca.jugador.apellidos }}</strong> · {{ beca.etiqueta }}</p>
+  <dl class="becas-datos">
+    <div><dt>Inicio</dt><dd>{{ beca.fecha_inicio|date:"j F Y" }}</dd></div>
+    <div><dt>Término previsto</dt><dd>{{ beca.fecha_termino|date:"j F Y" }}</dd></div>
+    {% if accion or beca.fecha_finalizacion or beca.renovacion or historial %}
+      <div><dt>{% if clave == "finalizar" %}Finalización efectiva{% else %}Fecha de decisión{% endif %}</dt>
+        <dd>{% if accion %}{{ hoy|date:"j F Y" }}{% elif beca.fecha_finalizacion %}{{ beca.fecha_finalizacion|date:"j F Y" }}{% elif beca.renovacion %}{{ beca.renovacion.fecha|date:"j F Y" }}{% else %}No registrado históricamente{% endif %}</dd>
+      </div>
+    {% endif %}
+    {% if historial and not accion %}
+      <div><dt>Responsable</dt><dd>{% if beca.finalizada_por %}{{ beca.finalizada_por.get_full_name|default:beca.finalizada_por.rut }}{% elif beca.renovacion.usuario %}{{ beca.renovacion.usuario.get_full_name|default:beca.renovacion.usuario.rut }}{% else %}No registrado históricamente{% endif %}</dd></div>
+    {% endif %}
+    {% if clave == "renovar" %}
+      <div><dt>Nuevo inicio</dt><dd>{{ beca.nuevo_inicio|date:"j F Y" }}{% if beca.nuevo_inicio < hoy %} · retroactivo{% endif %}</dd></div>
+      <div><dt>Nuevo término</dt><dd>{{ beca.nuevo_termino|date:"j F Y" }}</dd></div>
+    {% endif %}
+  </dl>
+  <div class="becas-motivo">
+    <strong>Motivo de otorgamiento o renovación del período</strong>
+    <p>{{ beca.observaciones|default:"No registrado históricamente"|linebreaksbr }}</p>
+  </div>
+  {% if historial and not accion %}
+    <div class="becas-motivo">
+      <strong>Motivo de la decisión</strong>
+      {% if beca.renovacion %}
+        <p>{{ beca.renovacion.detalle.motivo|default:"No registrado históricamente"|linebreaksbr }}</p>
+      {% else %}
+        <p>{{ beca.motivo_finalizacion|default:"No registrado históricamente"|linebreaksbr }}</p>
+      {% endif %}
+    </div>
+  {% endif %}
+  {% if accion %}
+    <p class="alerta-visual alerta-visual--info">{{ accion.consecuencia }}</p>
+    <form method="post" action="{{ accion.url }}" data-decision-beca>
+      {% csrf_token %}
+      <label class="campo">{{ accion.motivo }} *
+        <textarea name="motivo_finalizacion" minlength="10" maxlength="500" rows="3" required></textarea>
+        <small>Entre 10 y 500 caracteres.</small>
+      </label>
+      <div class="becas-acciones">
+        <button class="btn gris" type="button" data-cerrar-beca>Cancelar</button>
+        <button class="btn{% if clave == "finalizar" or clave == "cancelar" %} destructiva{% endif %}" type="submit" disabled>{{ accion.confirmar }}</button>
+      </div>
+    </form>
+  {% else %}
+    <button class="btn gris" type="button" data-cerrar-beca>Cerrar detalle</button>
+  {% endif %}
+</dialog>
+{% endwith %}

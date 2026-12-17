@@ -13,17 +13,19 @@
     const formato = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
     let procesando = false;
 
-    function actualizar(mensaje = "") {
+    function actualizar(aviso = "") {
       const archivo = input.files[0];
-      if (archivo && !mensaje) {
+      let mensaje = "";
+      if (archivo) {
         if (!/\.xlsx$/i.test(archivo.name)) mensaje = "Selecciona un archivo .xlsx.";
         else if (archivo.size > limite) mensaje = "El archivo no puede superar los 5 MB.";
         else if (!archivo.size) mensaje = "El archivo está vacío.";
       }
-      nombre.textContent = archivo ? `${archivo.name} · ${formato.format(archivo.size / 1024)} KB` : "";
+      const estado = mensaje ? "Revisa el archivo" : "Listo para validar";
+      nombre.textContent = archivo ? `${archivo.name} · ${formato.format(archivo.size)} bytes · ${estado}` : "";
       seleccion.hidden = !archivo;
-      error.hidden = !mensaje;
-      error.textContent = mensaje;
+      error.textContent = mensaje || aviso;
+      error.hidden = !error.textContent;
       if (mensaje || (errorServidor && !errorServidor.hidden)) input.setAttribute("aria-invalid", "true");
       else input.removeAttribute("aria-invalid");
       boton.disabled = sinTemporada || procesando || !archivo || Boolean(mensaje);
@@ -43,6 +45,7 @@
     drop.addEventListener("dragover", evento => {
       if (!Array.from(evento.dataTransfer.types).includes("Files")) return;
       evento.preventDefault();
+      evento.dataTransfer.dropEffect = procesando ? "none" : "copy";
       drop.classList.add("hu19-arrastrando");
     });
     drop.addEventListener("dragleave", evento => {
@@ -54,8 +57,9 @@
       if (procesando) return;
       const archivos = evento.dataTransfer.files;
       if (archivos.length !== 1) {
-        input.value = "";
-        cambiarArchivo("Selecciona un solo archivo.");
+        actualizar(input.files.length
+          ? "Arrastra un solo Excel. Se conserva el archivo seleccionado."
+          : "Arrastra un solo Excel.");
         return;
       }
       input.files = archivos;

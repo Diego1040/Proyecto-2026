@@ -11,6 +11,13 @@
 {% for campo in form.visible_fields %}<div {% if campo.name == "archivo" %}data-control-pdf="adjuntar"{% elif campo.name == "conservar_pdf" %}data-control-pdf="reutilizar"{% endif %} class="{% if campo.name != 'fecha_reunion' %}campo-amplio{% endif %}">
 {% if campo.name == 'accion_pdf' %}<fieldset id="gestion-pdf"><legend>{{ campo.label }}</legend>{{ campo }}{{ campo.errors }}
 {% if vigente.archivo %}<a class="boton boton-secundario" target="_blank" rel="noopener" href="{% url 'institucional:acta_visualizar' vigente.pk %}">{% include "institucional/icono_pdf.html" only %} Visualizar PDF de la versión finalizada</a>{% endif %}</fieldset>
+{% elif campo.name == 'archivo' %}<div class="zona-pdf-acta" data-zona-pdf>
+<label for="{{ campo.id_for_label }}">Arrastra un PDF aquí o selecciona un archivo</label>
+{{ campo }}{{ campo.errors }}
+<small id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</small>
+<p data-estado-pdf role="status"></p>
+<button type="button" class="boton boton-secundario" data-quitar-seleccion hidden>Quitar archivo seleccionado</button>
+</div>
 {% elif campo.name == 'conservar_pdf' %}<label class="opcion-pdf">{{ campo }} {{ campo.label }}</label>{{ campo.errors }}
 
 {% else %}{% include "institucional/campo_formulario.html" %}{% endif %}

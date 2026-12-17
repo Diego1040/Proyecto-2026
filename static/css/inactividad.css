@@ -4,6 +4,13 @@
 #inactividad [aria-invalid=true] { border-color:var(--rojo); }
 .rf017-accion { margin-top:1rem; }
 #inactividad[hidden], .rf017-accion[hidden] { display:none; }
-.rf017-historial { display:grid; gap:.75rem; align-items:start; }
-.rf017-historial .cat-movimiento { min-width:0; margin:0; }
-@media(min-width:800px) { .rf017-historial .cat-datos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:1.5rem; } }
+.rf017-tabla table { width:100%; min-width:740px; border-collapse:collapse; text-align:left; }
+.rf017-tabla :is(th, td) { padding:.65rem .8rem; border-bottom:1px solid var(--linea); }
+.rf017-tabla th { background:var(--papel); }
+.rf017-tabla td { vertical-align:middle; }
+.rf017-tabla .btn { white-space:nowrap; }
+.rf017-periodo dd { overflow-wrap:anywhere; }
+.rf017-periodo .cat-datos { display:grid; gap:.65rem 1.5rem; }
+@media (min-width:600px) {
+  .rf017-periodo .cat-datos { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

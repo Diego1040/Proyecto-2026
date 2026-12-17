@@ -1,556 +1,36 @@
 {% extends "base.html" %}
 {% load static %}
-{% block titulo %}Pagos — Ayllu Basket{% endblock %}
+{% block titulo %}Gestión de Tesorería — Ayllu Basket{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/tesoreria.css' %}">
-<style>
-  .filtros-cuotas { margin: 0 0 16px; }
-  .filtros-cuotas h2 { margin: 0 0 12px; }
-  .filtros-cuotas-campos {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 12px;
-    align-items: end;
-  }
-  .filtros-cuotas-campos .campo { display: grid; gap: 6px; }
-  .filtros-cuotas-campos input,
-  .filtros-cuotas-campos select { width: 100%; min-width: 0; }
-  .filtros-cuotas-acciones {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
-  }
-  .grupos-jugadores { overflow: hidden; }
-  .grupo-jugador { border-bottom: 1px solid var(--borde, #343434); }
-  .grupo-jugador:last-child { border-bottom: 0; }
-  .grupo-jugador > summary {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 16px;
-    cursor: pointer;
-    list-style: none;
-  }
-  .grupo-jugador > summary::-webkit-details-marker { display: none; }
-  .grupo-jugador > summary:hover { background: rgba(255,255,255,.035); }
-  .grupo-jugador__nombre { flex: 1; min-width: 0; }
-  .grupo-jugador__nombre strong { display: block; }
-  .grupo-jugador__nombre small { display: block; margin-top: 4px; color: var(--texto-secundario, #aaa); }
-  .grupo-jugador__accion { white-space: nowrap; }
-  .grupo-jugador__detalle { padding: 0 16px 16px; }
-  .cuota-detalle { padding: 14px 0; border-top: 1px solid rgba(255,255,255,.12); }
-  .cuota-detalle__cabecera { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-  .cuota-detalle__datos { color:var(--texto-secundario, #aaa); margin:5px 0 10px; }
-  .cuota-detalle .detalle-movimientos { margin-top:10px; }
-  .grupo-jugador__totales { color:var(--texto-secundario, #aaa); font-size:.9rem; }
-  @media (max-width: 600px) {
-    .grupo-jugador > summary { align-items:flex-start; }
-    .grupo-jugador__accion { font-size:.85rem; }
-  }
-
-
-  /* Controles de detalle: claros, accesibles y adaptables. */
-  .grupo-jugador > summary {
-    display: flex; align-items: center; gap: 14px; min-height: 88px;
-    padding: 17px 20px; cursor: pointer; list-style: none;
-    border-left: 3px solid transparent;
-    transition: background .18s ease, border-color .18s ease;
-  }
-  .grupo-jugador > summary::-webkit-details-marker { display: none; }
-  .grupo-jugador > summary::marker { content: ""; }
-  .grupo-jugador > summary:hover {
-    background: rgba(255,255,255,.045); border-left-color: #e85b2a;
-  }
-  .grupo-jugador > summary:focus-visible {
-    outline: 2px solid #f07845; outline-offset: -3px; border-radius: 8px;
-  }
-  .grupo-jugador__nombre { flex: 1; min-width: 0; display: block; }
-  .grupo-jugador__nombre strong {
-    display: block; color: #fff; font-size: 1rem; line-height: 1.35;
-    overflow-wrap: anywhere;
-  }
-  .grupo-jugador__nombre small {
-    display: block; margin-top: 4px; color: #b8b8b8; line-height: 1.45;
-  }
-  .grupo-jugador__indicadores, .grupo-cuotas__indicadores {
-    display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px;
-  }
-  .grupo-jugador__indicadores span, .grupo-cuotas__indicadores span {
-    display: inline-flex; align-items: center; min-height: 25px; padding: 4px 9px;
-    border: 1px solid rgba(255,255,255,.13); border-radius: 6px;
-    color: #dedede; background: rgba(255,255,255,.045);
-    font-size: .78rem; line-height: 1.25;
-  }
-  .grupo-jugador__indicadores .pendientes, .grupo-cuotas__indicadores .pendientes {
-    border-color: rgba(232,91,42,.35); color: #ffb49a; background: rgba(232,91,42,.12);
-  }
-  .grupo-jugador__toggle, .grupo-cuotas__toggle {
-    display: inline-flex; align-items: center; justify-content: center; gap: 11px;
-    min-width: 158px; min-height: 42px; padding: 9px 13px;
-    border: 1px solid rgba(232,91,42,.65); border-radius: 8px;
-    color: #fff; background: rgba(232,91,42,.16);
-    font-size: .86rem; font-weight: 700; text-align: center; flex-shrink: 0;
-  }
-  .grupo-jugador__toggle .cuando-abierto, .grupo-cuotas__toggle .cuando-abierto { display: none; }
-  .grupo-jugador[open] > summary .grupo-jugador__toggle,
-  .grupo-cuotas details[open] > .grupo-cuotas__resumen .grupo-cuotas__toggle {
-    background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.3);
-  }
-  .grupo-jugador[open] > summary .cuando-cerrado,
-  .grupo-cuotas details[open] > .grupo-cuotas__resumen .cuando-cerrado { display: none; }
-  .grupo-jugador[open] > summary .cuando-abierto,
-  .grupo-cuotas details[open] > .grupo-cuotas__resumen .cuando-abierto { display: inline; }
-  .grupo-jugador__flecha, .grupo-cuotas__flecha {
-    width: 9px; height: 9px; border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: rotate(45deg) translateY(-2px); transition: transform .18s ease;
-  }
-  .grupo-jugador[open] > summary .grupo-jugador__flecha,
-  .grupo-cuotas details[open] > .grupo-cuotas__resumen .grupo-cuotas__flecha {
-    transform: rotate(225deg) translateY(-1px);
-  }
-  .grupo-jugador__detalle, .grupo-cuotas__contenido {
-    padding: 14px 18px 18px; border-top: 1px solid rgba(255,255,255,.12);
-    background: rgba(255,255,255,.018);
-  }
-  .cuota-detalle, .cuota-individual {
-    margin: 9px 0; padding: 15px; border: 1px solid rgba(255,255,255,.13);
-    border-radius: 10px; background: rgba(255,255,255,.035);
-  }
-  .cuota-detalle:first-child, .cuota-individual:first-child { margin-top: 0; }
-  .cuota-detalle:last-child, .cuota-individual:last-child { margin-bottom: 0; }
-  .cuota-detalle__cabecera, .cuota-individual__cabecera {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; flex-wrap: wrap;
-  }
-  .cuota-detalle__cabecera strong, .cuota-individual__cabecera strong { color: #fff; }
-  .cuota-detalle__datos, .cuota-individual__datos {
-    margin: 7px 0 11px; color: #c2c2c2; line-height: 1.5;
-  }
-  .cuota-detalle .btn { margin-top: 2px; }
-  .cuota-detalle .form-pago {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    align-items: end; gap: 12px; margin-top: 13px; padding: 13px;
-    border: 1px solid rgba(232,91,42,.3); border-radius: 9px;
-    background: rgba(0,0,0,.16);
-  }
-  .cuota-detalle .form-pago .campo { display: grid; gap: 6px; }
-  .cuota-detalle .form-pago .btn { justify-self: start; }
-  .cuota-detalle .detalle-movimientos {
-    margin-top: 12px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,.1);
-  }
-  .cuota-detalle .detalle-movimientos summary {
-    display: inline-flex; align-items: center; min-height: 36px;
-    color: #ffc0a8; cursor: pointer; font-weight: 600;
-  }
-  .cuota-detalle .detalle-movimientos summary:focus-visible {
-    outline: 2px solid #f07845; outline-offset: 3px; border-radius: 4px;
-  }
-  .cuota-individual .historial-pagos { margin-top: 12px; }
-  .cuota-individual .pago {
-    margin-top: 9px; padding: 12px; border: 1px solid rgba(255,255,255,.1);
-    border-radius: 8px; background: rgba(0,0,0,.12);
-  }
-  @media (max-width: 640px) {
-    .grupo-jugador > summary, .grupo-cuotas__resumen {
-      align-items: flex-start; padding: 14px 12px; gap: 10px;
-    }
-    .grupo-jugador__toggle, .grupo-cuotas__toggle {
-      min-width: 0; min-height: 40px; padding: 8px 9px; font-size: .78rem; gap: 8px;
-    }
-    .grupo-jugador__indicadores span, .grupo-cuotas__indicadores span { font-size: .73rem; }
-    .grupo-jugador__detalle, .grupo-cuotas__contenido { padding: 10px; }
-    .cuota-detalle, .cuota-individual { padding: 12px; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .grupo-jugador > summary, .grupo-cuotas__resumen,
-    .grupo-jugador__flecha, .grupo-cuotas__flecha { transition: none; }
-  }
-
-
-
-  /* AJUSTE DE CONTRASTE PARA EL TEMA CLARO DEL SITIO */
-  .grupo-jugador,
-  .grupo-cuotas,
-  .grupo-jugador__detalle,
-  .grupo-cuotas__contenido {
-    color: #252525;
-  }
-
-  .grupo-jugador > summary,
-  .grupo-cuotas__resumen {
-    color: #252525;
-    background: #ffffff;
-  }
-
-  .grupo-jugador > summary:hover,
-  .grupo-cuotas__resumen:hover {
-    background: #f6f6f6;
-    border-left-color: #bd431b;
-  }
-
-  .grupo-jugador > summary:focus-visible,
-  .grupo-cuotas__resumen:focus-visible {
-    outline-color: #a93614;
-  }
-
-  .grupo-jugador__nombre strong,
-  .grupo-cuotas__nombre strong,
-  .cuota-detalle__cabecera strong,
-  .cuota-individual__cabecera strong {
-    color: #222222;
-  }
-
-  .grupo-jugador__nombre small,
-  .grupo-cuotas__nombre small,
-  .cuota-detalle__datos,
-  .cuota-individual__datos {
-    color: #5f6368;
-  }
-
-  .grupo-jugador__indicadores span,
-  .grupo-cuotas__indicadores span {
-    color: #454545;
-    background: #f4f4f4;
-    border-color: #d7d7d7;
-  }
-
-  .grupo-jugador__indicadores .pendientes,
-  .grupo-cuotas__indicadores .pendientes {
-    color: #842f16;
-    background: #fff0e9;
-    border-color: #e8b49f;
-  }
-
-  .grupo-jugador__toggle,
-  .grupo-cuotas__toggle {
-    color: #ffffff;
-    background: #b9431c;
-    border-color: #a83b18;
-  }
-
-  .grupo-jugador > summary:hover .grupo-jugador__toggle,
-  .grupo-cuotas__resumen:hover .grupo-cuotas__toggle {
-    background: #a83b18;
-  }
-
-  .grupo-jugador[open] > summary .grupo-jugador__toggle,
-  .grupo-cuotas details[open] > .grupo-cuotas__resumen .grupo-cuotas__toggle {
-    color: #292929;
-    background: #eeeeee;
-    border-color: #c7c7c7;
-  }
-
-  .grupo-jugador__detalle,
-  .grupo-cuotas__contenido {
-    color: #292929;
-    background: #f7f7f7;
-    border-top-color: #d9d9d9;
-  }
-
-  .cuota-detalle,
-  .cuota-individual {
-    color: #292929;
-    background: #ffffff;
-    border-color: #d8d8d8;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, .045);
-  }
-
-  .cuota-detalle .detalle-movimientos {
-    border-top-color: #e1e1e1;
-  }
-
-  .cuota-detalle .detalle-movimientos summary {
-    color: #a83b18;
-  }
-
-  .cuota-detalle .detalle-movimientos summary:focus-visible {
-    outline-color: #a93614;
-  }
-
-  .cuota-individual .pago {
-    color: #292929;
-    background: #f8f8f8;
-    border-color: #e0e0e0;
-  }
-
-  .grupo-jugador__flecha,
-  .grupo-cuotas__flecha {
-    border-color: currentColor;
-  }
-
-  @media (prefers-contrast: more) {
-    .grupo-jugador__toggle,
-    .grupo-cuotas__toggle {
-      border-width: 2px;
-    }
-    .cuota-detalle,
-    .cuota-individual {
-      border-width: 2px;
-    }
-  }
-
-
-
-  /* Últimos movimientos: filas compactas, sin perder la disposición horizontal. */
-  .movimientos-compactos > .pad:first-child {
-    padding-top: 12px;
-    padding-bottom: 10px;
-  }
-  .movimientos-compactos > .pad:first-child h2 {
-    margin: 0;
-  }
-  .movimientos-compactos > .mov {
-    display: flex;
-    flex-flow: row nowrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    min-height: 31px;
-    padding: 6px 12px;
-    border-top: 1px solid #e5e5e5;
-    line-height: 1.3;
-    background: #fff;
-  }
-  .movimientos-compactos > .mov:nth-child(odd) {
-    background: #fafafa;
-  }
-  .movimientos-compactos > .mov > span {
-    display: block;
-    flex: 1 1 auto;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    color: #303030;
-    font-size: .86rem;
-    line-height: 1.35;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .movimientos-compactos > .mov > span small {
-    display: inline;
-    margin: 0 0 0 4px;
-    color: #666;
-    font-size: .78rem;
-    white-space: nowrap;
-  }
-  .movimientos-compactos > .mov > small {
-    flex: 0 0 auto;
-    margin-left: auto !important;
-    color: #666;
-    font-size: .75rem;
-    line-height: 1.3;
-    text-align: right;
-    white-space: nowrap;
-  }
-  @media (max-width: 600px) {
-    .movimientos-compactos > .mov {
-      gap: 8px;
-      padding: 7px 9px;
-    }
-    .movimientos-compactos > .mov > span {
-      font-size: .79rem;
-    }
-    .movimientos-compactos > .mov > span small {
-      font-size: .72rem;
-    }
-    .movimientos-compactos > .mov > small {
-      font-size: .68rem;
-    }
-  }
-
-
-  /* DISENO COMPACTO AVISOS Y MONOGRAMAS DE ALUMNOS */
-
-  /* Listado de alumnos: filas más cuidadas y siglas tipo monograma. */
-  .grupos-jugadores {
-    overflow: hidden;
-    border: 1px solid #e4e7ec;
-    border-radius: 14px;
-    background: #fff;
-    box-shadow: 0 3px 12px rgba(25, 35, 50, .045);
-  }
-  .grupos-jugadores .grupo-jugador {
-    border-bottom: 1px solid #edf0f3;
-    background: #fff;
-  }
-  .grupos-jugadores .grupo-jugador:last-child {
-    border-bottom: 0;
-  }
-  .grupos-jugadores .grupo-jugador > summary {
-    min-height: 88px;
-    gap: 14px;
-    padding: 15px 18px;
-    border-left: 3px solid transparent;
-    background: #fff;
-    transition: background .16s ease, border-color .16s ease;
-  }
-  .grupos-jugadores .grupo-jugador > summary:hover {
-    border-left-color: #c64b20;
-    background: #fff9f6;
-  }
-  .grupos-jugadores .grupo-jugador > summary:focus-visible {
-    outline: 2px solid #b9471e;
-    outline-offset: -3px;
-  }
-  .grupos-jugadores .grupo-jugador > summary > .ini {
-    display: inline-grid;
-    place-items: center;
-    flex: 0 0 50px;
-    width: 50px;
-    height: 50px;
-    margin: 0;
-    border: 1px solid #f0c2ae;
-    border-radius: 15px;
-    color: #963b19;
-    background: linear-gradient(145deg, #fff8f4 0%, #ffe6da 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95),
-                0 2px 5px rgba(125, 55, 25, .08);
-    font-size: 1rem;
-    font-weight: 800;
-    letter-spacing: .045em;
-    line-height: 1;
-    text-transform: uppercase;
-  }
-  .grupos-jugadores .grupo-jugador__nombre {
-    min-width: 0;
-  }
-  .grupos-jugadores .grupo-jugador__nombre strong {
-    color: #202733;
-    font-size: .97rem;
-    line-height: 1.35;
-  }
-  .grupos-jugadores .grupo-jugador__nombre small {
-    margin-top: 3px;
-    color: #687385;
-    font-size: .78rem;
-  }
-  .grupos-jugadores .grupo-jugador__indicadores {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 8px;
-  }
-  .grupos-jugadores .grupo-jugador__indicadores > span {
-    min-height: 24px;
-    padding: 4px 8px;
-    border: 1px solid #e4e7ec;
-    border-radius: 7px;
-    color: #515b6b;
-    background: #f7f8fa;
-    font-size: .74rem;
-    line-height: 1.25;
-  }
-  .grupos-jugadores .grupo-jugador__indicadores > span.pendientes {
-    border-color: #f1c6b2;
-    color: #953d1b;
-    background: #fff3ed;
-  }
-  .grupos-jugadores .grupo-jugador__toggle {
-    min-width: 145px;
-    min-height: 38px;
-    padding: 8px 11px;
-    border: 1px solid #e9b49d;
-    border-radius: 9px;
-    color: #963b19;
-    background: #fff4ee;
-    font-size: .8rem;
-    font-weight: 700;
-  }
-  .grupos-jugadores .grupo-jugador > summary:hover .grupo-jugador__toggle {
-    color: #fff;
-    border-color: #a83b18;
-    background: #a83b18;
-  }
-  .grupos-jugadores .grupo-jugador[open] > summary .grupo-jugador__toggle {
-    color: #47505d;
-    border-color: #d9dee5;
-    background: #f3f5f7;
-  }
-  .grupos-jugadores .grupo-jugador__detalle {
-    border-top: 1px solid #e9edf2;
-    background: #f8f9fb;
-  }
-  @media (max-width: 640px) {
-    .grupos-jugadores .grupo-jugador > summary {
-      min-height: 0;
-      gap: 10px;
-      padding: 13px 11px;
-    }
-    .grupos-jugadores .grupo-jugador > summary > .ini {
-      flex-basis: 42px;
-      width: 42px;
-      height: 42px;
-      border-radius: 13px;
-      font-size: .9rem;
-    }
-    .grupos-jugadores .grupo-jugador__toggle {
-      min-width: 0;
-      min-height: 34px;
-      padding: 7px 8px;
-      font-size: .72rem;
-    }
-    .grupos-jugadores .grupo-jugador__indicadores > span {
-      font-size: .7rem;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .grupos-jugadores .grupo-jugador > summary {
-      transition: none;
-    }
-  }
-
-
-  /* RF-013 y RF-023: tabla de últimos movimientos */
-  .movimientos-cabecera { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; }
-  .movimientos-filtro { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; }
-  .tabla-movimientos { overflow-x:auto; border-top:1px solid var(--linea); }
-  .tabla-movimientos table { width:100%; min-width:820px; border-collapse:collapse; }
-  .tabla-movimientos th { text-align:left; font-size:.76rem; text-transform:uppercase; letter-spacing:.06em; color:#5c5a57; padding:10px 14px; border-bottom:1px solid var(--linea); white-space:nowrap; }
-  .tabla-movimientos td { padding:10px 14px; border-bottom:1px solid #efedea; vertical-align:middle; font-size:.95rem; }
-  .tabla-movimientos small { display:block; color:#6e6e74; font-size:.82rem; }
-  .tabla-movimientos .monto { text-align:right; font-weight:700; white-space:nowrap; }
-</style>
+<link rel="stylesheet" href="{% static 'css/gestion-tesoreria.css' %}">
 {% endblock %}
 {% block contenido %}
-<main class="pagina-operativa tesoreria"><div class="wrap">
-  <p class="etiqueta-seccion">Tesorería</p>
-  <section id="pagos">
-    <header class="portada-panel portada-tesoreria">
-      <div>
-        <h1>Pagos de {{ hoy|date:"F Y" }}</h1>
-        <p>Administra las cuotas y registra los pagos presenciales. Los pagos confirmados por Webpay se registran automáticamente.</p>
-        <a class="btn" href="{% url 'finanzas:crear_cuota' %}">Crear cuota</a>
-      </div>
-      <div class="cancha" aria-hidden="true"><i></i></div>
-    </header>
-
-    <div class="resumen">
-      <div class="kpi">
-        <span>Recaudado este mes</span>
-        <b>${{ recaudado_mes|floatformat:"0g" }}</b>
-      </div>
-      <div class="kpi">
-        <span>Cuotas pendientes</span>
-        <b>{{ cuotas_pendientes }}</b>
-      </div>
-      <div class="kpi">
-        <span>Pagadas por Webpay</span>
-        <b>{{ pagos_webpay_mes }}</b>
-      </div>
-      <div class="kpi">
-        <span>Registradas manualmente</span>
-        <b>{{ pagos_manuales_mes }}</b>
-      </div>
+<main class="pagina-operativa tesoreria gestion-tesoreria"><div class="wrap">
+  <header class="portada-panel portada-tesoreria">
+    <div>
+      <h1>Gestión de Tesorería</h1>
+      <p>Administra las mensualidades y consulta los movimientos financieros del club.</p>
     </div>
+    <a class="btn" href="{% url 'finanzas:crear_cuota' %}">Crear cuota</a>
+  </header>
 
+  {% include "finanzas/_resumen_tesoreria.html" %}
+
+  <nav class="tesoreria-pestanas" aria-label="Vistas de Tesorería">
+    <a href="?{{ consulta_cuotas }}#lista-pagos"{% if vista == "cuotas" %} aria-current="page"{% endif %}>Gestión de cuotas</a>
+    <a href="?{{ parametros_mov }}#movimientos"{% if vista == "movimientos" %} aria-current="page"{% endif %}>Historial de movimientos</a>
+  </nav>
+
+  <section{% if vista != "cuotas" %} hidden{% endif %}>
     <form class="tarjeta pad filtros-cuotas" method="get" action="{% url 'finanzas:tesoreria' %}#lista-pagos">
-      <h2>Filtrar cuotas</h2>
+      <h2>Gestión de cuotas</h2>
+      <input type="hidden" name="vista" value="cuotas">
+      {% for clave, valor in filtros.items %}{% if clave != "buscar" and clave != "estado" and clave != "periodo" and clave != "orden" %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endif %}{% endfor %}
       <div class="filtros-cuotas-campos">
         <label class="campo">
           Buscar jugador
-          <input type="search" name="buscar" value="{{ filtro_buscar }}" maxlength="100" placeholder="Nombre o apellido">
+          <input type="search" name="buscar" value="{{ filtro_buscar }}" maxlength="100" placeholder="Nombre, apellido o RUT">
         </label>
         <label class="campo">
           Estado
@@ -565,93 +45,83 @@
           Período
           <input type="month" name="periodo" value="{{ filtro_periodo }}">
         </label>
+        <label class="campo">Ordenar por
+          <select name="orden">
+            <option value="prioridad">Vencidas y pendientes primero</option>
+            <option value="nombre"{% if orden_cuotas == "nombre" %} selected{% endif %}>Apellido y nombre</option>
+            <option value="deuda"{% if orden_cuotas == "deuda" %} selected{% endif %}>Mayor deuda vencida</option>
+            <option value="reciente"{% if orden_cuotas == "reciente" %} selected{% endif %}>Período más reciente</option>
+          </select>
+        </label>
       </div>
       <div class="filtros-cuotas-acciones">
         <button class="btn chico" type="submit">Aplicar filtros</button>
-        <a class="btn gris chico" href="{% url 'finanzas:tesoreria' %}#lista-pagos">Limpiar</a>
+        <a class="btn gris chico" href="{% querystring filtros buscar=None estado=None periodo=None orden=None vista='cuotas' %}#lista-pagos">Limpiar</a>
       </div>
     </form>
 
     <div class="tarjeta grupos-jugadores" id="lista-pagos">
+      <p class="tesoreria-conteo">
+        {{ total_jugadores_cuotas }} jugador{{ total_jugadores_cuotas|pluralize:"es" }} · {{ total_cuotas_filtradas }} cuota{{ total_cuotas_filtradas|pluralize }}{% if filtros_activos %} con los filtros aplicados{% endif %}
+        <small>Los contadores y la deuda del jugador abarcan todos sus períodos. La tabla muestra las cuotas que coinciden con los filtros.</small>
+      </p>
       {% for grupo in pagina_jugadores %}
-        <details class="grupo-jugador"{% if abrir_jugador == grupo.jugador.pk %} open{% endif %}>
-          <summary class="grupo-jugador__resumen">
-            <span class="ini" aria-hidden="true">{{ grupo.jugador.nombres|first }}{{ grupo.jugador.apellidos|first }}</span>
+        <details class="grupo-jugador" name="jugadores-tesoreria" id="jugador-{{ grupo.jugador_id }}"{% if grupo.abierto %} open{% endif %}>
+          <summary>
             <span class="grupo-jugador__nombre">
               <strong>{{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}</strong>
-              <small>{{ grupo.jugador.categoria_actual|default:"Sin categoría" }}</small>
-              <span class="grupo-jugador__indicadores">
-                <span>{{ grupo.cuotas|length }} cuota{{ grupo.cuotas|length|pluralize }} registrada{{ grupo.cuotas|length|pluralize }}</span>
-                <span class="pendientes">{{ grupo.cuotas_pendientes|length }} sin pagar</span>
-                {% if grupo.cuotas_vencidas %}<span class="pendientes">{{ grupo.cuotas_vencidas|length }} vencida{{ grupo.cuotas_vencidas|length|pluralize }}</span>{% endif %}
-                <span>Total pendiente: ${{ grupo.total_pendiente|floatformat:"0g" }}</span>
-              </span>
+              <small>{{ grupo.jugador.categoria_actual|default:"Sin categoría" }} · {{ grupo.jugador.rut }}</small>
             </span>
-            <span class="grupo-jugador__toggle">
-              <span class="cuando-cerrado">Ver cuotas y pagos</span>
-              <span class="cuando-abierto">Ocultar cuotas</span>
-              <span class="grupo-jugador__flecha" aria-hidden="true"></span>
+            <span class="grupo-jugador__indicadores">
+              <span class="pill no">{{ grupo.vencidas }} vencida{{ grupo.vencidas|pluralize }}</span>
+              <span class="pill esp">{{ grupo.por_vencer }} por vencer</span>
+              <span class="pill ok">{{ grupo.pagadas }} pagada{{ grupo.pagadas|pluralize }}</span>
             </span>
+            <span>Deuda total <strong>&#36;{{ grupo.monto_pendiente|floatformat:"0g" }}</strong></span>
           </summary>
-
           <div class="grupo-jugador__detalle">
-            {% for cuota in grupo.cuotas %}
-              <article class="cuota-detalle" id="cuota-{{ cuota.pk }}">
-                <div class="cuota-detalle__cabecera">
-                  <strong>Mensualidad · {{ cuota.periodo|date:"F Y" }}</strong>
-                  {% if cuota.estado_visual == "VENCIDA" %}
-                    <span class="pill no">Vencida</span>
-                  {% elif cuota.estado == "PENDIENTE" %}
-                    <span class="pill esp">Pendiente</span>
-                  {% elif cuota.estado == "PAGADA" %}
-                    <span class="pill ok">Pagada</span>
-                  {% else %}
-                    <span class="pill gris">Anulada</span>
-                  {% endif %}
-                </div>
-                <p class="cuota-detalle__datos">
-                  ${{ cuota.monto|floatformat:"0g" }} · Vence {{ cuota.fecha_vencimiento|date:"d/m/Y" }}
-                </p>
-
-                {% if cuota.estado == "PENDIENTE" %}
-                  {% if cuota.tiene_pago_iniciado %}
-                    <span class="pill esp">Pago por verificar</span>
-                  {% else %}
-                    <button type="button" class="btn chico" data-reg="{{ cuota.pk }}">Registrar pago</button>
-                  {% endif %}
-                {% endif %}
-
-                {% with movimientos=cuota.pagos.all %}
-                  {% if movimientos %}
-                    <details class="detalle-movimientos">
-                      <summary>Historial de movimientos</summary>
-                      {% for pago in movimientos %}
-                        <dl class="datos-perfil">
-                          <dt>Folio interno</dt><dd>{{ pago.orden_compra }}</dd>
-                          <dt>Medio de pago</dt><dd>{{ pago.get_medio_pago_display }}</dd>
-                          <dt>Estado</dt><dd>{{ pago.get_estado_display }}</dd>
-                          <dt>Monto</dt><dd>${{ pago.monto|floatformat:"0g" }}</dd>
-                          {% if pago.fecha_transaccion %}<dt>Fecha de transacción</dt><dd>{{ pago.fecha_transaccion|date:"d/m/Y H:i" }}</dd>{% endif %}
-                          {% if pago.referencia %}<dt>Referencia</dt><dd>{{ pago.referencia }}</dd>{% endif %}
-                          {% if pago.detalle_tarjeta %}<dt>Tipo de pago</dt><dd>{{ pago.detalle_tarjeta }}</dd>{% endif %}
-                          {% if pago.codigo_autorizacion %}<dt>Código de autorización</dt><dd>{{ pago.codigo_autorizacion }}</dd>{% endif %}
-                        </dl>
-                      {% endfor %}
-                    </details>
-                  {% endif %}
-                {% endwith %}
-
-                {% if cuota.estado == "PENDIENTE" and not cuota.tiene_pago_iniciado %}
+            <p class="tesoreria-cuotas-visibles">
+              Se muestra{{ grupo.cuotas|length|pluralize:"n" }} {{ grupo.cuotas|length }} de {{ grupo.total }} cuota{{ grupo.total|pluralize }} registrada{{ grupo.total|pluralize }}{% if filtros_activos %} · {{ grupo.filtradas }} coincide{{ grupo.filtradas|pluralize:"n" }} con los filtros{% endif %}.
+            </p>
+            <div class="tabla-tesoreria">
+              <table aria-label="Cuotas de {{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}">
+                <thead><tr><th scope="col">Período</th><th scope="col">Vencimiento</th><th scope="col" class="tesoreria-importe">Monto</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
+                <tbody>
+                {% for cuota in grupo.cuotas %}
+                  <tr id="cuota-{{ cuota.pk }}">
+                    <td><strong>{{ cuota.periodo|date:"F Y"|capfirst }}</strong><small>{{ cuota.concepto }}</small></td>
+                    <td>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</td>
+                    <td class="tesoreria-importe">&#36;{{ cuota.monto|floatformat:"0g" }}</td>
+                    <td>{% if cuota.estado_visual == "VENCIDA" %}<span class="pill no">Vencida</span>{% elif cuota.estado == "PENDIENTE" %}<span class="pill esp">Pendiente</span>{% elif cuota.estado == "PAGADA" %}<span class="pill ok">Pagada</span>{% else %}<span class="pill gris">Anulada</span>{% endif %}</td>
+                    <td><div class="tesoreria-acciones-fila">
+                      {% if cuota.estado == "PENDIENTE" %}
+                        {% if cuota.tiene_pago_iniciado %}<span class="pill esp">Pago por verificar</span>
+                        {% else %}<button type="button" class="btn chico" data-reg aria-controls="f{{ cuota.pk }}" aria-expanded="{% if abrir_cuota == cuota.pk %}true{% else %}false{% endif %}">Registrar pago</button>{% endif %}
+                      {% endif %}
+                      <button type="button" class="btn gris chico" data-detalle="detalle-cuota-{{ cuota.pk }}" aria-haspopup="dialog">Ver detalle</button>
+                      <template id="detalle-cuota-{{ cuota.pk }}" data-titulo="Detalle de la cuota">
+                        {% include "finanzas/_datos_cuota_tesoreria.html" with jugador=grupo.jugador %}
+                        {% for pago in cuota.pagos.all %}
+                          {% include "finanzas/_detalle_movimiento.html" %}
+                        {% empty %}
+                          <p class="sub tesoreria-sin-movimientos">Esta cuota aún no tiene movimientos.</p>
+                        {% endfor %}
+                      </template>
+                    </div></td>
+                  </tr>
+                  {% if cuota.estado == "PENDIENTE" and not cuota.tiene_pago_iniciado %}
+                    <tr class="fila-formulario"><td colspan="5">
                   <form method="post" action="{% url 'finanzas:registrar_pago_manual' cuota.pk %}" class="form-pago{% if abrir_cuota != cuota.pk %} oculto{% endif %}" id="f{{ cuota.pk }}" data-pago-manual novalidate
                         data-jugador="{{ grupo.jugador.nombres }} {{ grupo.jugador.apellidos }}"
-                        data-cuota="{% if cuota.concepto %}{{ cuota.concepto }}{% else %}Mensualidad · {{ cuota.periodo|date:'F Y'|capfirst }}{% endif %} (vence {{ cuota.fecha_vencimiento|date:'d/m/Y' }})"
+                        data-cuota="{{ cuota.periodo|date:'F Y'|capfirst }} · {{ cuota.concepto }}"
                         data-monto="${{ cuota.monto|floatformat:'0g' }}">
                     {% csrf_token %}
-                    {# Al volver se conservan los filtros y la página del listado #}
-                    <input type="hidden" name="volver_buscar" value="{{ filtro_buscar }}">
-                    <input type="hidden" name="volver_estado" value="{{ filtro_estado }}">
-                    <input type="hidden" name="volver_periodo" value="{{ filtro_periodo }}">
+                    {% for clave, valor in filtros.items %}<input type="hidden" name="volver_{{ clave }}" value="{{ valor }}">{% endfor %}
                     <input type="hidden" name="volver_page" value="{{ pagina_actual }}">
+                    {% if jugador_cuotas == grupo.jugador_id|stringformat:"s" %}
+                      <input type="hidden" name="volver_jugador_cuotas" value="{{ jugador_cuotas }}">
+                      <input type="hidden" name="volver_cuotas_page" value="{{ grupo.cuotas.number }}">
+                    {% endif %}
                     <label class="campo">
                       Medio de pago
                       <select name="medio_pago">
@@ -666,48 +136,39 @@
                              value="{% if abrir_cuota == cuota.pk %}{{ referencia_previa }}{% endif %}">
                       <span class="yerro" data-error-referencia role="alert"></span>
                     </label>
-                    <button type="submit" class="btn chico">Confirmar pago</button>
+                    <button type="submit" class="btn chico">Revisar pago</button>
                   </form>
-                {% endif %}
-              </article>
-            {% endfor %}
+                    </td></tr>
+                  {% endif %}
+                {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            {% querystring filtros page=pagina_actual vista="cuotas" jugador_cuotas=grupo.jugador_id as consulta_interna %}
+            {% with destino=grupo.jugador_id|stringformat:"s" %}
+              {% include "finanzas/_paginacion_tesoreria.html" with pagina=grupo.cuotas consulta=consulta_interna|slice:"1:" parametro="cuotas_page" destino="jugador-"|add:destino etiqueta="Páginas de las cuotas del jugador" %}
+            {% endwith %}
           </div>
         </details>
       {% empty %}
-        <div class="pad">
-          {% if filtros_activos %}
-            <h2>No hay cuotas que coincidan con los filtros</h2>
-            <p class="sub">Prueba con otro jugador, estado o período, o limpia los filtros.</p>
-          {% else %}
-            <h2>No hay cuotas registradas</h2>
-            <p class="sub">Crea la primera cuota para comenzar a administrar los pagos.</p>
-          {% endif %}
-        </div>
+        <p class="pad">{% if filtros_activos %}No hay cuotas que coincidan con los filtros.{% else %}Todavía no hay cuotas registradas.{% endif %}</p>
       {% endfor %}
     </div>
+    {% include "finanzas/_paginacion_tesoreria.html" with pagina=pagina_jugadores consulta=consulta_cuotas parametro="page" destino="lista-pagos" etiqueta="Páginas de jugadores" %}
+  </section>
 
-    {% if pagina_jugadores.has_other_pages %}
-      <nav class="acc" style="margin-top:16px" aria-label="Paginación de alumnos">
-        {% if pagina_jugadores.has_previous %}
-          <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ pagina_jugadores.previous_page_number }}#lista-pagos">Anterior</a>
-        {% endif %}
-        <span>Página {{ pagina_jugadores.number }} de {{ pagina_jugadores.paginator.num_pages }}</span>
-        {% if pagina_jugadores.has_next %}
-          <a class="btn gris chico" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ pagina_jugadores.next_page_number }}#lista-pagos">Siguiente</a>
-        {% endif %}
-      </nav>
-    {% endif %}
-
-    <div class="tarjeta movimientos-compactos" style="margin-top:24px" id="movimientos">
+    <div class="tarjeta movimientos-compactos" id="movimientos"{% if vista != "movimientos" %} hidden{% endif %}>
       <div class="pad movimientos-cabecera">
         <div>
           <h2>Historial de movimientos</h2>
-          <p class="sub" style="margin:4px 0 0">
-            {% if hay_filtros_mov %}{{ pagina_movimientos.paginator.count }} movimiento{{ pagina_movimientos.paginator.count|pluralize }} con los filtros aplicados.{% else %}Todos los pagos, del más nuevo al más antiguo.{% endif %}
-          </p>
+          <p class="sub">{{ pagina_movimientos.paginator.count }} movimiento{{ pagina_movimientos.paginator.count|pluralize }}</p>
         </div>
         <form method="get" action="#movimientos" class="movimientos-filtro" novalidate>
-          {% for clave, valor in request.GET.items %}{% if clave != "medio_mov" and clave != "estado_mov" and clave != "mov_desde" and clave != "mov_hasta" and clave != "mov_page" %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endif %}{% endfor %}
+          <input type="hidden" name="vista" value="movimientos">
+          {% for clave, valor in filtros.items %}{% if clave != "buscar_mov" and clave != "medio_mov" and clave != "estado_mov" and clave != "mov_desde" and clave != "mov_hasta" %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endif %}{% endfor %}
+          <label class="campo">Buscar jugador
+            <input type="search" name="buscar_mov" value="{{ filtro_buscar_mov }}" placeholder="Nombre, apellido o RUT" maxlength="100">
+          </label>
           <label class="campo" style="margin:0">Medio de pago
             <select name="medio_mov">
               <option value="">Todos</option>
@@ -729,7 +190,7 @@
             {% if errores_mov.mov_hasta %}<span class="yerro" role="alert">{{ errores_mov.mov_hasta }}</span>{% endif %}
           </label>
           <button type="submit" class="btn gris chico">Filtrar</button>
-          {% if hay_filtros_mov %}<a class="btn gris chico" href="?{% for clave, valor in request.GET.items %}{% if clave != "medio_mov" and clave != "estado_mov" and clave != "mov_desde" and clave != "mov_hasta" and clave != "mov_page" %}{{ clave }}={{ valor|urlencode }}&amp;{% endif %}{% endfor %}#movimientos">Limpiar</a>{% endif %}
+          {% if hay_filtros_mov %}<a class="btn gris chico" href="{% querystring filtros buscar_mov=None medio_mov=None estado_mov=None mov_desde=None mov_hasta=None vista='movimientos' %}#movimientos">Limpiar</a>{% endif %}
         </form>
       </div>
       {% if ultimos_pagos %}
@@ -741,9 +202,9 @@
               <th scope="col">Jugador</th>
               <th scope="col">Medio y detalle</th>
               <th scope="col">Registrado por</th>
-              <th scope="col" class="monto">Monto</th>
+              <th scope="col" class="tesoreria-importe">Monto</th>
               <th scope="col">Estado</th>
-              <th scope="col">Folio</th>
+              <th scope="col">Detalle</th>
             </tr>
           </thead>
           <tbody>
@@ -755,9 +216,15 @@
                 <small>{% if pago.detalle_tarjeta %}{{ pago.detalle_tarjeta }}{% if pago.codigo_autorizacion %} · Aut. {{ pago.codigo_autorizacion }}{% endif %}{% elif pago.referencia %}{% if pago.medio_pago == "TRANSFERENCIA" %}N° {% else %}Ref. {% endif %}{{ pago.referencia }}{% elif pago.codigo_autorizacion %}Aut. {{ pago.codigo_autorizacion }}{% else %}Sin referencia{% endif %}</small>
               </td>
               <td>{{ pago.usuario.get_full_name|default:pago.usuario.rut }}<small>{% if pago.medio_pago == "WEBPAY" %}Pago en línea{% else %}Registro manual{% endif %}</small></td>
-              <td class="monto">${{ pago.monto|floatformat:"0g" }}</td>
+              <td class="tesoreria-importe">${{ pago.monto|floatformat:"0g" }}</td>
               <td>{% if pago.estado == "CONFIRMADO" %}<span class="pill ok">Confirmado</span>{% elif pago.estado == "INICIADO" %}<span class="pill esp">En curso</span>{% else %}<span class="pill no">{{ pago.get_estado_display }}</span>{% endif %}</td>
-              <td><small style="margin:0">{{ pago.orden_compra|slice:":10" }}…</small></td>
+              <td>
+                <button type="button" class="btn gris chico" data-detalle="detalle-pago-{{ pago.pk }}" aria-haspopup="dialog">Ver detalle</button>
+                <template id="detalle-pago-{{ pago.pk }}" data-titulo="Detalle del movimiento">
+                  {% include "finanzas/_datos_cuota_tesoreria.html" with cuota=pago.cuota jugador=pago.cuota.jugador %}
+                  {% include "finanzas/_detalle_movimiento.html" %}
+                </template>
+              </td>
             </tr>
           {% endfor %}
           </tbody>
@@ -766,16 +233,22 @@
       {% else %}
         <div class="pad"><p class="sub">{% if hay_filtros_mov %}No hay movimientos que coincidan con los filtros. Prueba con otras fechas, estado o medio de pago.{% else %}Todavía no hay movimientos registrados.{% endif %}</p></div>
       {% endif %}
-      {% if pagina_movimientos.has_other_pages %}
-        <nav class="acc pad" aria-label="Páginas del historial de movimientos">
-          {% if pagina_movimientos.has_previous %}<a class="btn gris chico" href="?{% if parametros_mov %}{{ parametros_mov }}&amp;{% endif %}mov_page={{ pagina_movimientos.previous_page_number }}#movimientos">Anterior</a>{% endif %}
-          <span>Página {{ pagina_movimientos.number }} de {{ pagina_movimientos.paginator.num_pages }}</span>
-          {% if pagina_movimientos.has_next %}<a class="btn gris chico" href="?{% if parametros_mov %}{{ parametros_mov }}&amp;{% endif %}mov_page={{ pagina_movimientos.next_page_number }}#movimientos">Siguiente</a>{% endif %}
-        </nav>
-      {% endif %}
+      {% include "finanzas/_paginacion_tesoreria.html" with pagina=pagina_movimientos consulta=parametros_mov parametro="mov_page" destino="movimientos" etiqueta="Páginas del historial" %}
+    </div>
+
+</div></main>
+<dialog class="modal-beca tesoreria-detalle" id="modal-detalle-tesoreria" aria-labelledby="titulo-detalle-tesoreria">
+  <section class="modal-beca__contenido">
+    <header class="tesoreria-detalle-cabecera">
+      <h2 id="titulo-detalle-tesoreria" data-titulo-detalle></h2>
+      <button type="button" class="btn gris chico" data-cerrar-detalle aria-label="Cerrar detalle" autofocus>×</button>
+    </header>
+    <div data-contenido-detalle></div>
+    <div class="modal-beca__acciones">
+      <button type="button" class="btn gris" data-cerrar-detalle>Cerrar</button>
     </div>
   </section>
-</div></main>
+</dialog>
 <dialog class="modal-beca" id="modal-confirmar-pago" aria-labelledby="titulo-modal-pago">
   <section class="modal-beca__contenido">
     <div class="modal-beca__encabezado">
@@ -797,94 +270,7 @@
     </div>
   </section>
 </dialog>
-<style>
-  /* Mismo formato que el modal de finalización de becas */
-  .modal-beca { width:min(92vw,560px); max-width:560px; max-height:90vh; padding:0; border:0; border-radius:16px; color:#202938; background:#fff; box-shadow:0 24px 70px rgba(0,0,0,.28); }
-  .modal-beca::backdrop { background:rgba(15,23,42,.64); backdrop-filter:blur(3px); }
-  .modal-beca__contenido { padding:clamp(20px,4vw,30px); }
-  .modal-beca__etiqueta { display:inline-block; margin-bottom:9px; color:#9b3434; font-size:.78rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
-  .modal-beca__encabezado h2 { margin:0 0 10px; font-size:1.45rem; }
-  .modal-beca__encabezado p { margin:0 0 18px; line-height:1.55; color:#4b5563; }
-  .modal-beca__acciones { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:22px; }
-  .modal-beca__confirmar { border:1px solid #922b2b; background:#a83232; color:#fff; }
-  .modal-beca__confirmar:hover { background:#872626; }
-  .modal-pago__datos { display:grid; grid-template-columns:max-content 1fr; gap:8px 16px; margin:0; padding:14px 16px; border:1px solid #e5e1dc; border-radius:10px; background:#faf8f6; }
-  .modal-pago__datos dt { color:#6b6b70; font-size:.9rem; }
-  .modal-pago__datos dd { margin:0; font-weight:700; overflow-wrap:anywhere; }
-  @media (max-width:480px) { .modal-beca__acciones { flex-direction:column-reverse; } .modal-beca__acciones button { width:100%; } }
-</style>
-<script>
-// Pago manual: en una transferencia el número es obligatorio y se avisa junto
-// al campo (el servidor también lo valida). Antes de registrar se muestra un
-// resumen para confirmar, y el formulario se envía una sola vez.
-const modalPago = document.getElementById("modal-confirmar-pago");
-let formularioPendiente = null;
-document.querySelectorAll("form[data-pago-manual]").forEach(form => {
-  const medio = form.elements.medio_pago;
-  const referencia = form.elements.referencia;
-  const etiqueta = form.querySelector("[data-etiqueta-referencia]");
-  const error = form.querySelector("[data-error-referencia]");
-  form.dataset.enviando = "";
-  function actualizar() {
-    const transferencia = medio.value === "TRANSFERENCIA";
-    etiqueta.textContent = transferencia ? "Número de transferencia (obligatorio)" : "Referencia del comprobante (opcional)";
-    referencia.placeholder = transferencia ? "Ej.: 123456789" : "Número de comprobante";
-    if (!transferencia || referencia.value.trim()) error.textContent = "";
-  }
-  medio.addEventListener("change", actualizar);
-  referencia.addEventListener("input", actualizar);
-  form.addEventListener("submit", event => {
-    if (form.dataset.confirmado === "1") {
-      if (form.dataset.enviando === "1") { event.preventDefault(); return; }
-      form.dataset.enviando = "1";
-      return;
-    }
-    event.preventDefault();
-    if (medio.value === "TRANSFERENCIA" && !referencia.value.trim()) {
-      error.textContent = "Indica el número de la transferencia.";
-      referencia.focus();
-      return;
-    }
-    if (!modalPago || typeof modalPago.showModal !== "function") {
-      form.dataset.confirmado = "1"; form.requestSubmit(); return;
-    }
-    const esTransferencia = medio.value === "TRANSFERENCIA";
-    modalPago.querySelector("[data-modal-jugador]").textContent = form.dataset.jugador;
-    modalPago.querySelector("[data-modal-cuota]").textContent = form.dataset.cuota;
-    modalPago.querySelector("[data-modal-monto]").textContent = form.dataset.monto;
-    modalPago.querySelector("[data-modal-medio]").textContent = medio.options[medio.selectedIndex].text;
-    modalPago.querySelector("[data-modal-ref-etiqueta]").textContent = esTransferencia ? "N° de transferencia" : "Referencia";
-    modalPago.querySelector("[data-modal-referencia]").textContent = referencia.value.trim() || "Sin referencia";
-    formularioPendiente = form;
-    modalPago.showModal();
-    modalPago.querySelector("[data-confirmar-modal-pago]").focus();
-  });
-  actualizar();
-});
-if (modalPago) {
-  modalPago.querySelector("[data-cerrar-modal-pago]").addEventListener("click", () => modalPago.close());
-  modalPago.addEventListener("click", evento => { if (evento.target === modalPago) modalPago.close(); });
-  modalPago.querySelector("[data-confirmar-modal-pago]").addEventListener("click", () => {
-    if (!formularioPendiente) return;
-    const boton = modalPago.querySelector("[data-confirmar-modal-pago]");
-    boton.disabled = true; boton.textContent = "Registrando…";
-    formularioPendiente.dataset.confirmado = "1";
-    formularioPendiente.requestSubmit();
-  });
-}
-window.addEventListener("pageshow", () => {
-  document.querySelectorAll("form[data-pago-manual]").forEach(f => { f.dataset.enviando = ""; f.dataset.confirmado = ""; });
-  if (modalPago) { const b = modalPago.querySelector("[data-confirmar-modal-pago]"); b.disabled = false; b.textContent = "Confirmar pago"; }
-});
-
-const listaPagos = document.getElementById("lista-pagos");
-if (listaPagos) {
-  listaPagos.addEventListener("click", event => {
-    const boton = event.target.closest("[data-reg]");
-    if (!boton) return;
-    const formulario = document.getElementById("f" + boton.dataset.reg);
-    if (formulario) formulario.classList.toggle("oculto");
-  });
-}
-</script>
+{% endblock %}
+{% block extra_js %}
+<script defer src="{% static 'js/gestion-tesoreria.js' %}"></script>
 {% endblock %}
