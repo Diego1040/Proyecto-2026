@@ -1,31 +1,12 @@
-{% extends "base.html" %}
-{% block titulo %}Seguimiento de cobranza — Ayllu Basket{% endblock %}
-{% block contenido %}
-<main class="wrap pagina-operativa">
-  <header class="cabecera">
-    <p class="etiqueta-seccion">Tesorería</p>
-    <h1>Seguimiento de cobranza</h1>
-    <p class="sub">Selecciona un jugador para consultar sus avisos o registrar una nueva comunicación.</p>
-  </header>
-
-  <section class="tarjeta pad seguimiento-cobranza">
-    <h2>Seleccionar jugador</h2>
-    <p class="sub">Podrás revisar el historial de avisos y registrar el medio de contacto utilizado.</p>
-    <form method="get" action="{% url 'finanzas:cobranza_jugador' %}">
-      {{ seleccion_cobranza.jugador.as_field_group }}
-      <button class="btn" type="submit" style="margin-top:14px">Ver historial y registrar aviso</button>
-    </form>
+{% extends "finanzas/cobranza_base.html" %}
+{% load static %}
+{% block seccion %}
+  {% include "finanzas/_nav_cobranza.html" with activa="registro" %}
+  <section class="tarjeta pad cobranza-registro">
+    <h2>Seguimiento de cobranza</h2>
+    {% include "finanzas/_buscador_cobranza.html" %}
   </section>
-</main>
-<style>
-  .seguimiento-cobranza { max-width: 820px; }
-  .seguimiento-cobranza h2 { margin-top: 0; }
-  .seguimiento-cobranza form { display: grid; gap: 10px; }
-  .seguimiento-cobranza form button { justify-self: start; }
-  .seguimiento-cobranza form select { width: 100%; min-height: 42px; }
-  @media (max-width: 600px) {
-    .seguimiento-cobranza { padding: 16px; }
-    .seguimiento-cobranza form button { width: 100%; }
-  }
-</style>
+{% endblock %}
+{% block scripts_cobranza %}
+  <script defer src="{% static 'js/buscador-seleccionable.js' %}"></script>
 {% endblock %}

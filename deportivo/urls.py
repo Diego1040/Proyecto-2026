@@ -26,6 +26,7 @@ urlpatterns = [
         name="editar_planificacion",
     ),
     path("calendario/", views.calendario, name="calendario"),
+    path("calendario/avisos/<int:pk>/leido/", views.marcar_aviso_partido_leido, name="marcar_aviso_partido_leido"),
     path(
         "calendario/<int:pk>/eliminar/",
         views.eliminar_evento,

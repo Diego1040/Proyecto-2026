@@ -41,6 +41,11 @@
 }
 
 .estado-form.error-acta { color: #a32a20; }
+.zona-pdf-acta { display: grid; justify-items: start; gap: .6rem; padding: 1rem; border: 2px dashed var(--linea); border-radius: .5rem; min-width: 0; }
+.zona-pdf-acta.arrastrando { border-color: currentColor; background: var(--papel); }
+.zona-pdf-acta input { max-width: 100%; }
+.zona-pdf-acta [role="status"] { margin: 0; overflow-wrap: anywhere; }
+.zona-pdf-acta [role="status"]:empty, .zona-pdf-acta [hidden] { display: none; }
 .ficha-acta #motivo-bloqueo { margin-bottom: 1rem; }
 
 @media (max-width: 760px) {

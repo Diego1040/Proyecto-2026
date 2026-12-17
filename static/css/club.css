@@ -501,3 +501,5 @@ label.campo { display: grid; gap: 5px; margin: 0; color: #514c47; font-weight: 6
   }
 }
 /* END RF-016 compact panel alert */
+
+.menu-club .contador-financiero, .menu-club .acceso-cuotas-restringidas { background: #a52b24; color: white; border-radius: .4rem; padding: .12rem .4rem; }

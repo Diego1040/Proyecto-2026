@@ -352,7 +352,7 @@ def actas(request):
                         titulo_normalizado=Lower("titulo"))
     campo = columnas[orden.lstrip("-")]
     filas = filas.order_by(("-" if orden.startswith("-") else "") + campo, "-acta_id")
-    pagina = Paginator(filas, 8).get_page(request.GET.get("page"))
+    pagina = Paginator(filas, 12).get_page(request.GET.get("page"))
     cabeceras = []
     for clave, etiqueta in (("codigo", "Código"), ("titulo", "Título"), ("fecha", "Fecha de reunión")):
         direccion = "ascending" if clave == orden else "descending" if orden == "-" + clave else ""
@@ -562,7 +562,7 @@ def sanciones(request):
     criterios = [prefijo + campo_orden for campo_orden in encabezados[campo][1]]
     if campo != "folio":
         criterios.append("-pk")
-    pagina = Paginator(queryset.order_by(*criterios), 15).get_page(request.GET.get("pagina"))
+    pagina = Paginator(queryset.order_by(*criterios), 12).get_page(request.GET.get("pagina"))
     pagina.rango = pagina.paginator.get_elided_page_range(pagina.number)
     cabeceras = [
         (etiqueta, "-" + clave if orden == clave else clave,
@@ -588,7 +588,17 @@ def sanciones(request):
 def sancion_detalle(request, pk):
     get_object_or_404(Sancion, pk=pk)
     sancion = services.consultar_sancion(usuario=request.user, sancion_id=pk)
-    return render(request, "institucional/sancion_detalle.html", {"sancion": sancion, "eventos": sancion.eventos.select_related("actor")})
+    return _render_sancion_detalle(request, sancion)
+
+
+def _render_sancion_detalle(request, sancion, *, accion="", form=None):
+    contexto = {"sancion": sancion, "eventos": sancion.eventos.select_related("actor"), "modal_abierto": accion}
+    if permisos.puede_resolver_sanciones(request.user) and sancion.estado != Sancion.Estado.ANULADA:
+        inicial = {"revision": sancion.revision}
+        contexto["form_anular"] = form if accion == "anular" else SancionAnulacionForm(initial=inicial)
+        if sancion.estado == Sancion.Estado.REGISTRADA:
+            contexto["form_resolver"] = form if accion == "resolver" else SancionResolucionForm(initial=inicial)
+    return render(request, "institucional/sancion_detalle.html", contexto)
 
 
 @acceso_requerido(permisos.puede_registrar_sanciones)
@@ -641,6 +651,8 @@ def sancion_accion(request, pk, accion):
         else:
             messages.success(request, "Cambio registrado en la bitácora privada.")
             return redirect(reverse("institucional:sancion_detalle", args=[pk], query=request.GET))
+    if not corregir and request.POST.get("desde_modal") == "1":
+        return _render_sancion_detalle(request, sancion, accion=accion, form=form)
     titulos = {"corregir": "Corregir datos", "resolver": "Resolver expediente", "anular": "Anular expediente"}
     botones = {"corregir": "Guardar corrección", "resolver": "Resolver expediente", "anular": "Anular expediente"}
     return render(request, "institucional/sancion_form.html", {

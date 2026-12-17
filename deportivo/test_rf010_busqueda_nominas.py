@@ -56,12 +56,25 @@ class NuevaNominaBusquedaTest(TestCase):
             'id="filtro-asistencia"', "Alta (75% o más)", "Sin registros",
             'id="orden-jugadores"', "Mayor asistencia",
             'id="solo-alertas"', "Solo con alerta de salud",
-            'id="paginas-jugadores"', "Seleccionar todos",
-            "Primeros 12", "Quitar selección",
+            'id="paginas-jugadores"', "Seleccionar todos los resultados",
+            "Completar con los primeros resultados", "Quitar selección", "Limpiar filtros",
         ):
             self.assertContains(respuesta, texto)
-        # Las páginas de la lista usan el mismo tamaño que el resto del sistema.
-        self.assertContains(respuesta, "var POR_PAGINA = 20;")
+        self.assertContains(respuesta, "var POR_PAGINA = 12;")
+        self.assertContains(respuesta, "0 de 2 seleccionados")
+        self.assertContains(respuesta, 'id="generar-nomina" type="submit" aria-describedby="contador" disabled')
+
+    def test_limite_de_seleccion_usa_todos_los_disponibles_con_tope_de_doce(self):
+        for i, dv in enumerate("K864209753753"):
+            Jugador.objects.create(
+                rut=f"23000{i:03}-{dv}", nombres=f"Jugador {i}", apellidos="Prueba",
+                fecha_nacimiento=date(2011, 3, 1), rama=Categoria.Rama.VARONES,
+                estado=Jugador.Estado.ACTIVO, categoria_actual=self.u15,
+            )
+        respuesta = self.client.get(self.url, {"categoria": self.u15.pk})
+        self.assertEqual(respuesta.context["total_disponibles"], 15)
+        self.assertEqual(respuesta.context["limite_seleccion"], 12)
+        self.assertEqual(respuesta.context["por_pagina_jugadores"], 12)
 
     def test_cada_jugador_trae_los_datos_para_buscar_y_filtrar(self):
         respuesta = self.client.get(self.url, {"categoria": self.u15.pk})

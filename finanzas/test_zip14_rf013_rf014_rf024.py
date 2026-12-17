@@ -48,11 +48,17 @@ class HistorialMovimientosTests(BaseInterfazFinanzas):
         self.assertContains(respuesta, "Ingresa una fecha válida.")
 
     def test_pagina_el_historial_y_conserva_los_filtros(self):
-        for mes in range(1, 12):
+        for mes in range(1, 13):
             self.pago(mes)
+        anterior = Cuota.objects.create(
+            jugador=self.jugador, periodo=date(2025, 12, 1),
+            fecha_vencimiento=date(2025, 12, 31), monto=20000, estado=Cuota.Estado.PAGADA,
+        )
+        Pago.objects.create(cuota=anterior, usuario=self.tesorero, monto=anterior.monto,
+                            estado=Pago.Estado.CONFIRMADO)
         respuesta = self.client.get(self.url, {"estado_mov": "CONFIRMADO"})
-        self.assertEqual(len(respuesta.context["ultimos_pagos"]), 10)
-        self.assertContains(respuesta, "estado_mov=CONFIRMADO&amp;mov_page=2")
+        self.assertEqual(len(respuesta.context["ultimos_pagos"]), 12)
+        self.assertContains(respuesta, "mov_page=2#movimientos")
         segunda = self.client.get(self.url, {"estado_mov": "CONFIRMADO", "mov_page": 2})
         self.assertEqual(len(segunda.context["ultimos_pagos"]), 1)
 
@@ -64,7 +70,7 @@ class EstadoCuentaTests(BaseInterfazFinanzas):
     def test_muestra_total_pagado_y_jugador_al_dia(self):
         self.pago(3)
         self.pago(4)
-        respuesta = self.client.get(reverse("finanzas:mis_cuotas"))
+        respuesta = self.client.get(reverse("finanzas:mis_cuotas"), {"vista": "historial", "anio": "todos"})
         self.assertContains(respuesta, "Total pagado")
         self.assertContains(respuesta, "$40.000")
         self.assertContains(respuesta, "2 cuotas pagadas")
@@ -75,7 +81,7 @@ class EstadoCuentaTests(BaseInterfazFinanzas):
             jugador=self.jugador, concepto="Mensualidad", periodo=date(2026, 1, 1),
             monto=Decimal("20000"), fecha_vencimiento=date(2026, 1, 10), estado=Cuota.Estado.PENDIENTE,
         )
-        respuesta = self.client.get(reverse("finanzas:mis_cuotas"))
+        respuesta = self.client.get(reverse("finanzas:mis_cuotas"), {"vista": "historial", "anio": "todos"})
         self.assertNotContains(respuesta, "✓ Al día")
         self.assertContains(respuesta, "1 vencida")
 
@@ -157,7 +163,7 @@ class AvisosApoderadoSinCuentaTests(BaseInterfazFinanzas):
         aviso = AvisoCobranza.objects.get()
         self.assertIsNone(aviso.usuario_destinatario)
         self.assertEqual(aviso.destinatario, "Claudia Rojas")
-        self.assertContains(respuesta, "no tiene cuenta, así que no lo verá en Mis cuotas")
+        self.assertContains(respuesta, "no tiene cuenta, así que no lo verá en Avisos de Tesorería")
 
     def test_correo_a_apoderado_sin_cuenta_se_rechaza_junto_al_campo(self):
         respuesta = self.client.post(self.url, self.datos(

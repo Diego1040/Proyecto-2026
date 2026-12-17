@@ -58,10 +58,10 @@ class FinalizacionBecaRF015Tests(TestCase):
             self.url,
             {"motivo_finalizacion": "Finaliza por solicitud formal del apoderado."},
         )
-        respuesta = self.client.get(reverse("finanzas:listar_becas"))
-        self.assertContains(respuesta, "Finalizada")
-        self.assertContains(respuesta, "Responsable:")
-        self.assertContains(respuesta, "Ver motivo")
+        respuesta = self.client.get(reverse("finanzas:listar_becas"), {"vista": "historial"})
+        self.assertContains(respuesta, "Finalizada anticipadamente")
+        self.assertContains(respuesta, "<dt>Responsable</dt>", html=True)
+        self.assertContains(respuesta, "Ver detalle")
         self.assertContains(respuesta, "Finaliza por solicitud formal del apoderado.")
 
     def test_solo_se_acepta_post(self):
@@ -74,8 +74,7 @@ class FinalizacionBecaRF015Tests(TestCase):
         respuesta = self.client.get(reverse("finanzas:listar_becas"))
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "<dialog", html=False)
-        self.assertContains(respuesta, "js-abrir-modal-beca")
-        self.assertContains(respuesta, "showModal")
+        self.assertContains(respuesta, f'data-abrir-beca="beca-{self.beca.pk}-finalizar"')
         self.assertContains(respuesta, "Motivo de finalización")
         self.assertContains(respuesta, "Cancelar")
         self.assertContains(respuesta, "Confirmar finalización")

@@ -27,6 +27,7 @@
 .hu19-drop.hu19-arrastrando { border-color: var(--naranja); background: var(--naranja-suave); }
 .hu19-drop input[type=file] { width: 100%; }
 .hu19-seleccion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; overflow-wrap: anywhere; }
+.hu19-seleccion [data-hu19-archivo] { flex: 1 1 12rem; min-width: 0; }
 .hu19-error, .hu19 .errorlist { color: #922619; }
 .hu19-indicadores, .hu19-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 9px; margin-block: 16px; }
 .hu19-indicadores div, .hu19-datos div { background: #f6f4f0; border: 1px solid var(--linea); border-radius: 8px; padding: 11px; }
@@ -53,6 +54,7 @@
 .hu19-rut { display: block; white-space: nowrap; }
 .hu19-bloque { display: block; }
 .hu19-etiqueta { display: inline-block; border-radius: 6px; padding: 3px 7px; font-weight: 650; }
+.hu19-bloqueo { padding: 6px 8px; border-inline-start: 3px solid #9a3729; color: #8b2618; background: #fff0ea; }
 .hu19 .hu19-observaciones { margin-top: 4px; color: #744210; background: #fff8e9; border-color: #e9d9b6; }
 .hu19-motivos, .hu19-observaciones ul { margin: 0; padding-left: 16px; }
 .hu19 .cat-paginas { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }

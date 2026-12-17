@@ -24,8 +24,9 @@
 .guardar{position:sticky;bottom:0;background:var(--blanco);border-top:1px solid var(--linea);padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .seleccion{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
 /* RF-010: buscador, filtros, orden y páginas de la lista de jugadores */
-.herramientas-nomina{display:grid;grid-template-columns:minmax(200px,2fr) minmax(170px,1fr) minmax(190px,1fr) auto;gap:12px;align-items:end;background:var(--blanco);border:1px solid var(--linea);border-radius:10px;padding:14px 16px;margin:0 0 12px}
+.herramientas-nomina{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:12px;align-items:end;background:var(--blanco);border:1px solid var(--linea);border-radius:10px;padding:14px 16px;margin:0 0 12px}
 .herramientas-nomina .campo{margin:0}
+.herramientas-nomina .btn{justify-self:end}
 .buscador{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:1px solid #bcb6b0;border-radius:6px;background:var(--blanco);color:var(--gris)}
 .buscador:focus-within{outline:2px solid var(--naranja);outline-offset:1px}
 .buscador input{flex:1;min-width:0;border:0!important;box-shadow:none!important;outline:0!important;padding:10px 0;background:transparent}
@@ -36,15 +37,15 @@
 .paginas-jugadores button{min-width:40px;min-height:40px;padding:6px 10px;border:1px solid #bcb6b0;border-radius:6px;background:var(--blanco);font:600 .95rem "Barlow",system-ui,sans-serif;cursor:pointer}
 .paginas-jugadores button[aria-current="page"]{background:var(--accion);border-color:var(--accion);color:#fff}
 .paginas-jugadores button:disabled{opacity:.45;cursor:not-allowed}
-.jug[hidden],.paginas-jugadores[hidden]{display:none}
+.jug[hidden],.paginas-jugadores[hidden],.seleccion button[hidden]{display:none}
 .jug.marcado{background:#fff8f4}
 .jug mark{background:#ffe3c9;color:inherit;border-radius:3px;padding:0 1px}
 .sin-resultados{padding:18px 16px;color:var(--gris);margin:0}
 #contador.lleno{color:var(--verde);font-weight:700}
 #contador.fuera{color:var(--rojo);font-weight:700}
 .herramientas-nomina select{width:100%;min-width:0;padding-right:28px}
-@media(max-width:960px){.herramientas-nomina{grid-template-columns:1fr 1fr}.herramientas-nomina .campo:first-child{grid-column:1/-1}}
-@media(max-width:700px){.herramientas-nomina{grid-template-columns:1fr 1fr}.herramientas-nomina .campo:first-child{grid-column:1/-1}.resultado-lista{margin-left:0;width:100%}}
+@media(max-width:700px){.herramientas-nomina{grid-template-columns:repeat(2,minmax(0,1fr))}.herramientas-nomina .campo:first-child{grid-column:1/-1}.resultado-lista{margin-left:0;width:100%}}
+@media(max-width:400px){.herramientas-nomina{grid-template-columns:minmax(0,1fr)}.herramientas-nomina .btn{justify-self:start}}
 .alerta-salud{display:inline-block;margin:4px 6px 0 0;padding:2px 8px;border-radius:4px;background:var(--rojo-fondo);color:var(--rojo);font-weight:600;font-size:.8rem}
 .jug-bloqueado{opacity:.75;cursor:not-allowed}
 .no-disponibles{margin-top:16px}
@@ -141,7 +142,7 @@
       </div>
       {% endif %}
 
-      {% if candidatos %}
+      {% if total_disponibles %}
       <div class="herramientas-nomina" role="search" aria-label="Buscar y filtrar jugadores">
         <label class="campo">Buscar jugador
           <span class="buscador">
@@ -165,11 +166,12 @@
           </select>
         </label>
         <label class="check-h"><input type="checkbox" id="solo-alertas"> Solo con alerta de salud</label>
+        <button type="button" class="btn gris chico" id="limpiar-filtros-jugadores" disabled>Limpiar filtros</button>
       </div>
       <div class="seleccion">
-        <button type="button" class="btn gris chico" id="seleccionar-todos">Seleccionar todos</button>
-        <button type="button" class="btn gris chico" id="seleccionar-primeros">Primeros {{ max_jugadores }}</button>
-        <button type="button" class="btn gris chico" id="quitar-seleccion">Quitar selección</button>
+        <button type="button" class="btn gris chico" id="seleccionar-todos" hidden>Seleccionar todos los resultados</button>
+        <button type="button" class="btn gris chico" id="seleccionar-primeros" hidden>Completar con los primeros resultados</button>
+        <button type="button" class="btn gris chico" id="quitar-seleccion" disabled>Quitar selección</button>
         <span class="resultado-lista" id="resultado-lista" aria-live="polite"></span>
       </div>
       {% endif %}
@@ -193,12 +195,15 @@
       {% endif %}{% empty %}
         <p class="vacio">No hay jugadores activos en {{ categoria }}.</p>
       {% endfor %}
+        {% if candidatos and not total_disponibles %}
+          <p class="vacio">No hay jugadores habilitados para esta fecha.</p>
+        {% endif %}
 
         {% if candidatos %}
           <nav class="paginas-jugadores" id="paginas-jugadores" aria-label="Páginas de jugadores" hidden></nav>
           <div class="guardar">
-            <span class="sub" id="contador">0 seleccionados</span>
-            <button class="btn" type="submit">Generar nómina</button>
+            <span class="sub" id="contador" aria-live="polite">0 de {{ limite_seleccion }} seleccionados</span>
+            <button class="btn" id="generar-nomina" type="submit" aria-describedby="contador" disabled>Generar nómina</button>
           </div>
         {% endif %}
       </div>
@@ -247,7 +252,7 @@
 
     <script>
     (function () {
-      var max = Number("{{ max_jugadores }}");
+      var max = Number("{{ limite_seleccion }}");
       var min = Number("{{ min_jugadores }}");
       var POR_PAGINA = {{ por_pagina_jugadores }};
       var contador = document.getElementById('contador');
@@ -269,30 +274,55 @@
       var soloAlertas = document.getElementById('solo-alertas');
       var paginas = document.getElementById('paginas-jugadores');
       var resultado = document.getElementById('resultado-lista');
+      var generar = document.getElementById('generar-nomina');
+      var limpiar = document.getElementById('limpiar-filtros-jugadores');
+      var seleccionarTodos = document.getElementById('seleccionar-todos');
+      var seleccionarPrimeros = document.getElementById('seleccionar-primeros');
+      var quitar = document.getElementById('quitar-seleccion');
       var pagina = 1;
+      var resultados = [];
       var normalizar = function (texto) {
         return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
       };
 
       function actualizar() {
-        var n = datos.filter(function (d) { return d.caja.checked; }).length;
+        var seleccion = datos.filter(function (d) { return d.caja.checked; });
+        var n = seleccion.length;
+        var fuera = seleccion.filter(function (d) { return d.fila.hidden; }).length;
+        var cupos = Math.max(0, max - n);
+        var sinElegir = resultados.filter(function (d) { return !d.caja.checked; }).length;
         var texto = n + ' de ' + max + ' seleccionado' + (n === 1 ? '' : 's');
         if (n > max) { texto += ' · quita ' + (n - max); }
-        else if (n === max) { texto += ' · máximo alcanzado'; }
-        else if (n > 0 && n < min) { texto += ' · mínimo ' + min; }
+        else if (max < min) { texto += ' · se necesitan al menos ' + min + ' jugadores habilitados'; }
+        else if (n < min) { texto += ' · mínimo ' + min; }
+        if (fuera) { texto += ' · ' + fuera + ' fuera de la página o de los filtros'; }
         contador.textContent = texto;
-        contador.classList.toggle('lleno', n === max);
+        contador.classList.toggle('lleno', n === max && n >= min);
         contador.classList.toggle('fuera', n > max || (n > 0 && n < min));
-        datos.forEach(function (d) { d.fila.classList.toggle('marcado', d.caja.checked); });
+        generar.disabled = n < min || n > max;
+        if (quitar) {
+          quitar.disabled = !n;
+          seleccionarTodos.hidden = !sinElegir || sinElegir > cupos;
+          seleccionarPrimeros.hidden = !cupos || sinElegir <= cupos;
+          limpiar.disabled = !buscar.value && !filtroAsistencia.value &&
+            orden.value === 'apellido' && !soloAlertas.checked;
+        }
+        datos.forEach(function (d) {
+          d.fila.classList.toggle('marcado', d.caja.checked);
+          d.caja.disabled = !d.caja.checked && !cupos;
+        });
       }
 
       function visibles() {
         var t = buscar ? normalizar(buscar.value.trim()) : '';
-        var tRut = t.replace(/[^0-9k]/g, '');
+        var tRut = /^\d[\dk.-]*$/.test(t) ? t.replace(/[^0-9k]/g, '') : '';
+        var palabras = t.split(/\s+/);
         var nivel = filtroAsistencia ? filtroAsistencia.value : '';
         var lista = datos.filter(function (d) {
           var a = d.asistencia;
-          var coincide = !t || normalizar(d.nombre).indexOf(t) >= 0 || (tRut && d.rut.indexOf(tRut) >= 0);
+          var nombre = normalizar(d.nombre);
+          var coincide = palabras.every(function (palabra) { return nombre.includes(palabra); })
+            || (tRut && d.rut.includes(tRut));
           var porNivel = !nivel
             || (nivel === 'alta' && a >= 75)
             || (nivel === 'media' && a >= 50 && a < 75)
@@ -320,8 +350,8 @@
       }
 
       function mostrar() {
-        if (!datos.length) { return; }
-        var lista = visibles();
+        if (!datos.length) { actualizar(); return; }
+        var lista = resultados = visibles();
         var total = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
         pagina = Math.min(Math.max(pagina, 1), total);
         var desde = (pagina - 1) * POR_PAGINA;
@@ -369,22 +399,27 @@
         // Enter en el buscador no debe enviar la nómina
         buscar.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
       }
-      // "Seleccionar todos" y "Primeros 12" respetan la búsqueda, los filtros y el orden elegido
-      // (con "Mayor asistencia", "Primeros 12" son los 12 que más entrenan).
-      var seleccionarTodos = document.getElementById('seleccionar-todos');
       if (seleccionarTodos) {
-        seleccionarTodos.addEventListener('click', function () {
-          visibles().forEach(function (d) { d.caja.checked = true; });
+        function completarSeleccion() {
+          var n = datos.filter(function (d) { return d.caja.checked; }).length;
+          resultados.filter(function (d) { return !d.caja.checked; })
+            .slice(0, Math.max(0, max - n)).forEach(function (d) { d.caja.checked = true; });
+          actualizar();
+        }
+        seleccionarTodos.addEventListener('click', completarSeleccion);
+        seleccionarPrimeros.addEventListener('click', completarSeleccion);
+        quitar.addEventListener('click', function () {
+          datos.forEach(function (d) { d.caja.checked = false; });
           actualizar();
         });
-        document.getElementById('seleccionar-primeros').addEventListener('click', function () {
-          datos.forEach(function (d) { d.caja.checked = false; });
-          visibles().slice(0, max).forEach(function (d) { d.caja.checked = true; });
-          actualizar();
-        });
-        document.getElementById('quitar-seleccion').addEventListener('click', function () {
-          datos.forEach(function (d) { d.caja.checked = false; });
-          actualizar();
+        limpiar.addEventListener('click', function () {
+          buscar.value = '';
+          filtroAsistencia.value = '';
+          orden.value = 'apellido';
+          soloAlertas.checked = false;
+          pagina = 1;
+          mostrar();
+          buscar.focus();
         });
       }
       if (contador) { mostrar(); }

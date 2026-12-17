@@ -1,8 +1,11 @@
-{% extends "finanzas/tesoreria.html" %}
+{% extends "base.html" %}
+{% load static %}
 
 {% block titulo %}Crear cuota · Tesorería · Ayllu Basket{% endblock %}
 
-{% block estilos_pagina %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/tesoreria.css' %}">
+<link rel="stylesheet" href="{% static 'css/becas.css' %}">
 <style>
 .alta-cuota .wrap{max-width:720px}
 .alta-cuota .volver{display:inline-block;color:var(--naranja-texto);margin-bottom:14px}
@@ -25,12 +28,13 @@
 .alta-cuota .ayuda{margin:0;color:var(--texto-suave,var(--tinta));font-size:.76rem;line-height:1.25}
 .alta-cuota .acciones{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:2px}
 .alta-cuota .acciones a{color:var(--tinta)}
-.alta-cuota .btn{background:var(--naranja-texto)}
+.alta-cuota .acciones .btn{background:var(--naranja-texto)}
+.alta-cuota [data-quitar-seleccion]{justify-self:start}
 @media(max-width:600px){.alta-cuota .fechas{grid-template-columns:minmax(0,1fr);gap:11px}}
 </style>
 {% endblock %}
 
-{% block contenido_tesoreria %}
+{% block contenido %}
 <main class="pagina-operativa alta-cuota">
   <div class="wrap">
     <a class="volver" href="{% url 'finanzas:tesoreria' %}">← Volver a Tesorería</a>
@@ -39,17 +43,28 @@
       <p class="sub">Registra una mensualidad pendiente para un jugador del club.</p>
     </div>
 
-    <form method="post" class="tarjeta pad" novalidate>
+    <form method="post" class="tarjeta pad" data-crear-cuota data-area-confirmar data-titulo="Confirmar creación de cuota">
       {% csrf_token %}
       {% if form.non_field_errors %}
         <div class="errores-generales" role="alert">{{ form.non_field_errors }}</div>
       {% endif %}
 
-      <div class="campo{% if form.jugador.errors %} has-errors{% endif %}">
-        {{ form.jugador.label_tag }}
+      <div class="campo{% if form.jugador.errors %} has-errors{% endif %}" data-buscador-seleccionable
+           data-url="{% url 'finanzas:consultar_cuota' %}">
+        <label for="buscar-jugador-cuota">Buscar jugador *</label>
         {{ form.jugador }}
-        {% if form.jugador.errors %}<div class="errores-campo" role="alert">{% for error in form.jugador.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+        <input type="search" id="buscar-jugador-cuota" value="{{ seleccionado.nombre|default:'' }}"
+               maxlength="100" autocomplete="off" placeholder="Nombre, apellido o RUT"
+               aria-controls="resultados-jugador-cuota" aria-describedby="estado-buscador-cuota" data-buscar required>
+        <small id="estado-buscador-cuota" role="status" data-estado-buscador>
+          {% if seleccionado %}Seleccionado: {{ seleccionado.nombre }} · {{ seleccionado.detalle }}{% else %}Elige un jugador del listado.{% endif %}
+        </small>
+        <div id="resultados-jugador-cuota" class="buscador-resultados" data-resultados hidden></div>
+        <button type="button" class="btn gris chico" data-quitar-seleccion{% if not seleccionado %} hidden{% endif %}>Limpiar selección</button>
+        {% if form.jugador.errors %}<div class="errores-campo" role="alert">{{ form.jugador.errors }}</div>{% endif %}
+        {{ seleccionado|json_script:"jugador-cuota-inicial" }}
       </div>
+      <p class="becas-antecedentes" data-antecedentes-cuota hidden></p>
 
       <div class="campo{% if form.concepto.errors %} has-errors{% endif %}">
         {{ form.concepto.label_tag }}
@@ -69,15 +84,17 @@
           {{ form.fecha_vencimiento.label_tag }}
           {{ form.fecha_vencimiento }}
           {% if form.fecha_vencimiento.errors %}<div class="errores-campo" role="alert">{% for error in form.fecha_vencimiento.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
-          <p class="ayuda" id="vencimiento-ayuda">Selecciona primero el período para ver el rango permitido.</p>
+          <p class="ayuda" id="vencimiento-ayuda">Se sugiere el último día del período. Puedes editarlo.</p>
         </div>
       </div>
+
+      <p class="alerta-visual alerta-visual--warning" data-disponibilidad-cuota role="status" hidden></p>
 
       <div class="campo{% if form.monto.errors %} has-errors{% endif %}">
         {{ form.monto.label_tag }}
         {{ form.monto }}
         {% if form.monto.errors %}<div class="errores-campo" id="monto-error" role="alert">{% for error in form.monto.errors %}<p>{{ error }}</p>{% endfor %}</div>{% else %}<div class="errores-campo" id="monto-error" aria-live="polite"></div>{% endif %}
-        <p class="ayuda" id="monto-ayuda">Monto entre $1 y el máximo configurado.</p>
+        <p class="ayuda" id="monto-ayuda">Monto editable entre $1 y &#36;{{ form.monto.field.widget.attrs.max|floatformat:"0g" }} CLP.</p>
       </div>
 
       <div class="acciones">
@@ -88,131 +105,9 @@
   </div>
 </main>
 
-<script>
-(() => {
-  const root = document.querySelector(".alta-cuota");
-  if (!root) return;
-
-  const jugador = root.querySelector('[data-role="jugador-cuota"]');
-  const periodo = root.querySelector('[data-role="periodo-cuota"]');
-  const vencimiento = root.querySelector('[data-role="vencimiento-cuota"]');
-  const monto = root.querySelector('[data-role="monto-cuota"]');
-  const periodoAyuda = root.querySelector("#periodo-ayuda");
-  const vencimientoAyuda = root.querySelector("#vencimiento-ayuda");
-  const montoAyuda = root.querySelector("#monto-ayuda");
-  const montoError = root.querySelector("#monto-error");
-
-  if (!jugador || !periodo || !vencimiento || !monto) return;
-
-  const mesActual = periodo.dataset.mesActual || "";
-  const maxPeriodo = periodo.max || "";
-  const formatoMes = (valor) => {
-    if (!/^\d{4}-\d{2}$/.test(valor)) return valor;
-    const [anio, mes] = valor.split("-").map(Number);
-    return new Intl.DateTimeFormat("es-CL", { month: "long", year: "numeric" })
-      .format(new Date(anio, mes - 1, 1));
-  };
-  const formatoFecha = (valor) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) return valor;
-    const [anio, mes, dia] = valor.split("-").map(Number);
-    return new Intl.DateTimeFormat("es-CL").format(new Date(anio, mes - 1, dia));
-  };
-  const sumarMeses = (mes, cantidad) => {
-    const [anio, numeroMes] = mes.split("-").map(Number);
-    const fecha = new Date(anio, numeroMes - 1 + cantidad, 1);
-    return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}`;
-  };
-
-  function actualizarRangoPeriodo() {
-    const opcion = jugador.options[jugador.selectedIndex];
-    const fechaIngreso = opcion ? (opcion.dataset.fechaIngreso || "") : "";
-    const minimo = fechaIngreso ? fechaIngreso.slice(0, 7) : mesActual;
-    if (minimo) periodo.min = minimo;
-    else periodo.removeAttribute("min");
-    if (maxPeriodo) periodo.max = maxPeriodo;
-
-    if (minimo && maxPeriodo) {
-      periodoAyuda.textContent = `Período permitido: ${formatoMes(minimo)} a ${formatoMes(maxPeriodo)}.`;
-    } else if (minimo) {
-      periodoAyuda.textContent = `Período permitido desde ${formatoMes(minimo)}.`;
-    }
-    actualizarRangoVencimiento();
-  }
-
-  function actualizarRangoVencimiento() {
-    const valor = periodo.value;
-    if (!/^\d{4}-\d{2}$/.test(valor)) {
-      vencimiento.removeAttribute("min");
-      vencimiento.removeAttribute("max");
-      vencimientoAyuda.textContent = "Selecciona un período para calcular el vencimiento.";
-      return;
-    }
-
-    const minimo = `${valor}-01`;
-    const maximo = `${sumarMeses(valor, 3)}-01`;
-    vencimiento.min = minimo;
-    vencimiento.max = maximo;
-    vencimientoAyuda.textContent = `Vencimiento permitido: ${formatoFecha(minimo)} a ${formatoFecha(maximo)}.`;
-  }
-
-  function actualizarMonto() {
-    const maximo = Number(monto.max || "0");
-    const digitosMaximos = Number(monto.dataset.maxDigits || "0");
-    let ultimoValorValido = monto.value;
-    if (maximo > 0) {
-      montoAyuda.textContent = `Monto permitido: $1 a $${new Intl.NumberFormat("es-CL").format(maximo)} CLP.`;
-    }
-
-    const mostrarErrorMonto = (mensaje) => {
-      monto.setCustomValidity(mensaje);
-      montoError.textContent = "";
-      const elemento = document.createElement("p");
-      elemento.textContent = mensaje;
-      montoError.appendChild(elemento);
-      montoError.dataset.clientError = "true";
-    };
-
-    const permitidas = ["Backspace", "Delete", "Tab", "ArrowLeft", "ArrowRight", "Home", "End", "Enter"];
-    monto.addEventListener("keydown", (evento) => {
-      if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
-      if (permitidas.includes(evento.key) || /^\d$/.test(evento.key)) return;
-      evento.preventDefault();
-      mostrarErrorMonto("Ingresa el monto solo con números, sin puntos ni letras.");
-    });
-    monto.addEventListener("paste", (evento) => {
-      const texto = (evento.clipboardData || window.clipboardData).getData("text").trim();
-      if (!/^\d+$/.test(texto)) {
-        evento.preventDefault();
-        mostrarErrorMonto("Ingresa el monto solo con números, sin puntos ni letras.");
-      }
-    });
-
-    monto.addEventListener("input", () => {
-      if (digitosMaximos > 0 && monto.value.length > digitosMaximos) {
-        monto.value = ultimoValorValido;
-        mostrarErrorMonto(`El monto admite como máximo ${digitosMaximos} dígitos.`);
-        return;
-      }
-
-      const valor = monto.value.trim() === "" ? NaN : Number(monto.value);
-      if (Number.isFinite(valor) && maximo > 0 && valor > maximo) {
-        mostrarErrorMonto(`El monto no puede superar $${new Intl.NumberFormat("es-CL").format(maximo)} CLP.`);
-      } else {
-        monto.setCustomValidity("");
-        if (montoError.dataset.clientError === "true") {
-          montoError.textContent = "";
-          delete montoError.dataset.clientError;
-        }
-        ultimoValorValido = monto.value;
-      }
-    });
-  }
-
-  jugador.addEventListener("change", actualizarRangoPeriodo);
-  periodo.addEventListener("change", actualizarRangoVencimiento);
-  periodo.addEventListener("input", actualizarRangoVencimiento);
-  actualizarRangoPeriodo();
-  actualizarMonto();
-})();
-</script>
+{% endblock %}
+{% block extra_js %}
+  {% include "deportivo/_confirmar.html" %}
+  <script defer src="{% static 'js/buscador-seleccionable.js' %}"></script>
+  <script defer src="{% static 'js/crear-cuota.js' %}"></script>
 {% endblock %}

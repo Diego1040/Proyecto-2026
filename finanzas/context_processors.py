@@ -17,7 +17,14 @@ def avisos_tesoreria_no_leidos(request):
 
         casos_morosidad = len(obtener_resumen_morosidad())
 
+    restriccion = False
+    if getattr(usuario, "jugador", None) or getattr(usuario, "apoderado", None):
+        from .views import _jugadores_autorizados_para_cuotas
+        from .services import obtener_resumen_morosidad
+        ids = _jugadores_autorizados_para_cuotas(usuario).values_list("pk", flat=True)
+        restriccion = bool(obtener_resumen_morosidad(jugadores=ids))
     return {
+        "restriccion_financiera_menu": restriccion,
         "avisos_tesoreria_no_leidos": cantidad,
         "morosidad_menu_total": casos_morosidad,
     }

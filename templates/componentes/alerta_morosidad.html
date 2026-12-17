@@ -1,0 +1,19 @@
+      <span class="alerta-morosidad-panel__icono" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3l-7.5-13.1a2 2 0 0 0-3.4 0Z"/>
+          <path d="M12 9v4m0 4h.01"/>
+        </svg>
+      </span>
+      <div class="alerta-morosidad-panel__contenido">
+        <p class="alerta-morosidad-panel__titulo" id="titulo-alerta-morosidad">
+          Restricción de convocatoria por morosidad
+        </p>
+        <ul class="alerta-morosidad-panel__jugadores">
+          {% for alerta in alertas %}
+            <li><strong>{{ alerta.jugador.nombres }} {{ alerta.jugador.apellidos }}</strong> · {{ alerta.meses_impagos }} mensualidades vencidas · ${{ alerta.deuda_vencida|floatformat:"0g" }}</li>
+          {% endfor %}
+        </ul>
+        <p class="alerta-morosidad-panel__nota">
+          Cuotas vencidas que requieren atención. La restricción impide la convocatoria a partidos. La asistencia a entrenamientos sigue disponible.
+        </p>
+      </div>

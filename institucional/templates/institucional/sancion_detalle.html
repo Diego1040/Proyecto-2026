@@ -1,4 +1,5 @@
 {% extends "institucional/disciplina_base.html" %}
+{% load static %}
 {% block institucional %}
 <a class="boton boton-secundario" href="{% url 'institucional:sanciones' %}{% querystring %}">← Volver a expedientes</a>
 <p class="etiqueta-seccion">Comité de Disciplina · Confidencial</p><h1>Expediente {{ sancion.folio }}</h1>
@@ -22,19 +23,27 @@
     <h3>Decisión de anulación</h3><p class="evento-meta">{{ sancion.anulada_en|date:"d/m/Y H:i" }} · {{ sancion.anulada_por.get_full_name|default:sancion.anulada_por.rut }}</p>
     <div class="texto-largo">{{ sancion.decision_anulacion }}</div>
   </section>{% endif %}
-  {% if sancion.estado != 'ANULADA' %}<div class="acciones-form expediente-seccion">
-    {% if institucional_accesos.resolver_sanciones and sancion.estado == 'REGISTRADA' %}<a class="boton" href="{% url 'institucional:sancion_resolver' sancion.pk %}{% querystring %}">Resolver expediente</a>{% endif %}
+  {% if sancion.estado != 'ANULADA' %}<div class="acciones-form expediente-seccion acciones-disciplina">
+    {% if form_resolver %}<a class="boton" data-abrir-disciplina="resolver" href="{% url 'institucional:sancion_resolver' sancion.pk %}{% querystring %}">Resolver expediente</a>{% endif %}
     {% if institucional_accesos.corregir_sanciones %}<a class="boton boton-secundario" href="{% url 'institucional:sancion_corregir' sancion.pk %}{% querystring %}">Corregir datos</a>{% endif %}
-    {% if institucional_accesos.resolver_sanciones %}<a class="boton destructiva" href="{% url 'institucional:sancion_anular' sancion.pk %}{% querystring %}">Anular expediente</a>{% endif %}
+    {% if form_anular %}<a class="boton boton-secundario accion-anular" data-abrir-disciplina="anular" href="{% url 'institucional:sancion_anular' sancion.pk %}{% querystring %}">Anular expediente</a>{% endif %}
   </div>{% endif %}
 </article>
 <section class="tarjeta"><h2>Bitácora privada</h2>
 {% for evento in eventos %}<article class="evento-disciplinario"><h3>{{ evento.get_accion_display }}</h3>
 <p class="evento-meta"><time datetime="{{ evento.fecha|date:'c' }}">{{ evento.fecha|date:"d/m/Y H:i" }}</time> · {{ evento.actor.get_full_name|default:evento.actor.rut }}</p>
 {% if evento.justificacion %}<p class="fundamento"><strong>Justificación</strong><br>{{ evento.justificacion|linebreaksbr }}</p>{% endif %}
-{% if evento.cambios %}<details><summary id="cambios-{{ evento.pk }}">Consultar cambios registrados</summary>
+{% if evento.accion == "REGISTRADA" %}
+<details><summary>Consultar datos originales</summary>
+<p>Estos datos corresponden a la creación del expediente.</p>
+<dl class="expediente-datos">{% for etiqueta, valor in evento.datos_originales %}<div><dt>{{ etiqueta }}</dt><dd>{{ valor|linebreaksbr }}</dd></div>{% endfor %}</dl>
+</details>
+{% elif evento.cambios %}<details><summary id="cambios-{{ evento.pk }}">Consultar cambios registrados</summary>
 <p class="ayuda-tabla" id="ayuda-cambios-{{ evento.pk }}">← Desliza para comparar el contenido anterior y el posterior →</p>
 <div class="tabla-contenedor" role="region" tabindex="0" aria-labelledby="cambios-{{ evento.pk }}" aria-describedby="ayuda-cambios-{{ evento.pk }}"><table class="tabla-ayllu tabla-cambios"><thead><tr><th scope="col">Campo</th><th scope="col">Antes</th><th scope="col">Después</th></tr></thead><tbody>{% for cambio in evento.cambios %}<tr><td>{{ cambio.campo }}</td><td>{{ cambio.antes|default:"—"|linebreaksbr }}</td><td>{{ cambio.despues|default:"—"|linebreaksbr }}</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}
 </article>{% endfor %}</section>
 
+{% if form_resolver %}{% include "institucional/sancion_modal.html" with accion="resolver" form=form_resolver titulo="Resolver expediente" confirmar="Confirmar resolución" ruta="institucional:sancion_resolver" %}{% endif %}
+{% if form_anular %}{% include "institucional/sancion_modal.html" with accion="anular" form=form_anular titulo="Anular expediente" confirmar="Confirmar anulación" ruta="institucional:sancion_anular" %}{% endif %}
+{% if form_anular or form_resolver %}<script defer src="{% static 'institucional/disciplina_modales.js' %}"></script>{% endif %}
 {% endblock %}

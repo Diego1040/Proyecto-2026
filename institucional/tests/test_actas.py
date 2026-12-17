@@ -39,6 +39,20 @@ class ActasTest(BaseInstitucionalTest):
         html = self.client.get(detalle).content.decode()
         self.assertLess(html.index(f"<h2>{v.titulo}</h2>"), html.index(f"<h2>{b.titulo}</h2>"))
 
+    def test_selector_pdf_en_alta_edicion_y_correccion(self):
+        self.client.force_login(self.secretaria)
+        version = self.crear(pdf())
+        for url in (
+            reverse("institucional:acta_nueva"),
+            reverse("institucional:acta_editar", args=[version.pk]),
+        ):
+            with self.subTest(url=url):
+                self.assertContains(self.client.get(url), "data-zona-pdf", count=1)
+        services.publicar_acta(usuario=self.secretaria, version_id=version.pk)
+        respuesta = self.client.get(reverse("institucional:acta_version_nueva", args=[version.acta_id]))
+        self.assertContains(respuesta, "data-zona-pdf", count=1)
+        self.assertContains(respuesta, "data-quitar-seleccion")
+
     def test_pdf_en_linea_aplica_el_mismo_acceso_a_borradores_e_historial(self):
         primera = self.crear(pdf())
         services.publicar_acta(usuario=self.secretaria, version_id=primera.pk)
@@ -341,7 +355,7 @@ class ActasTest(BaseInstitucionalTest):
     def test_filtros_una_fila_por_acta_pagina_y_retorno(self):
         from datetime import date
         self.client.force_login(self.secretaria)
-        for i in range(9):
+        for i in range(13):
             services.crear_acta(usuario=self.secretaria, datos=self.datos(titulo=f"Jornada {i}", fecha_reunion=date(2020, 1, 2)))
         v = self.crear(pdf())
         services.publicar_acta(usuario=self.secretaria, version_id=v.pk)
@@ -349,14 +363,14 @@ class ActasTest(BaseInstitucionalTest):
                                     datos=self.datos(titulo="Borrador reservado", motivo_cambio="Ajustar el título"))
         url = reverse("institucional:actas")
         self.assertEqual(self.client.get(url).context["pagina"].paginator.count, 1)
-        self.assertEqual(self.client.get(url, {"anio": ""}).context["pagina"].paginator.count, 10)
+        self.assertEqual(self.client.get(url, {"anio": ""}).context["pagina"].paginator.count, 14)
         for estado in ("vigente", "pendiente"):
             pagina = self.client.get(url, {"estado": estado, "q": v.acta.codigo}).context["pagina"]
             self.assertEqual([fila.pk for fila in pagina], [v.pk])
         params = {"anio": "2020", "orden": "-codigo", "q": "Jornada", "estado": "borrador", "desde": "2020-01-02", "hasta": "2020-01-02", "page": "2"}
         respuesta = self.client.get(url, params)
         pagina = respuesta.context["pagina"]
-        self.assertEqual((pagina.paginator.count, len(pagina), pagina.number), (9, 1, 2))
+        self.assertEqual((pagina.paginator.count, len(pagina), pagina.number), (13, 1, 2))
         detalle = self.client.get(reverse("institucional:acta_detalle", args=[pagina[0].acta_id]), params)
         self.assertContains(detalle, "anio=2020&amp;orden=-codigo&amp;q=Jornada&amp;estado=borrador&amp;desde=2020-01-02&amp;hasta=2020-01-02&amp;page=2")
         self.assertIn("hasta", self.client.get(url, {"desde":"2020-02-01", "hasta":"2020-01-01"}).context["filtros"].errors)

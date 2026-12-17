@@ -1,8 +1,5 @@
-{% extends "base.html" %}
-{% load static %}
-{% block titulo %}Morosidad — Ayllu Basket{% endblock %}
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/tesoreria.css' %}">
+{% extends "finanzas/cobranza_base.html" %}
+{% block estilos_cobranza %}
 <style>
   /* Historial de correos: filas compactas con detalle desplegable. */
   .correos-cobranza-compactos__encabezado { padding-top: 13px; padding-bottom: 11px; }
@@ -142,85 +139,66 @@
 
 </style>
 {% endblock %}
-{% block contenido %}
-<main class="pagina-operativa tesoreria"><div class="wrap">
-<p class="etiqueta-seccion">Tesorería</p>
-<section id="morosidad">
-
-  <div class="cabecera">
-    <h1>Alertas de morosidad</h1>
-    <p class="sub">
-      Jugadores con dos o más períodos mensuales vencidos e impagos.
-    </p>
+{% block seccion %}
+  <div class="cobranza-indicadores" aria-label="Indicadores de morosidad">
+    <div class="kpi"><span>Jugadores con restricción</span><b{% if total_restringidos %} class="cobranza-critico"{% endif %}>{{ total_restringidos }}</b></div>
+    <div class="kpi"><span>Deuda vencida del listado</span><b>${{ deuda_total|floatformat:"0g" }}</b></div>
+    <div class="kpi"><span>Umbral de bloqueo</span><b>{{ umbral_morosidad }} períodos</b></div>
   </div>
-
-  
-
-  <div class="resumen">
-    <div class="kpi">
-      <span>Jugadores que alcanzan el umbral</span>
-      <b>{{ morosos|length }}</b>
+  {% include "finanzas/_nav_cobranza.html" with activa="morosidad" %}
+  <form class="tarjeta pad cobranza-filtros" method="get">
+    <label>Buscar jugador
+      <input type="search" name="q" value="{{ request.GET.q }}" placeholder="Nombre, apellido o RUT" maxlength="100">
+    </label>
+    <label>Categoría
+      <select name="categoria">
+        <option value="">Todas</option>
+        {% for c in categorias %}<option{% if request.GET.categoria == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Ordenar por
+      <select name="orden">
+        <option value="deuda">Mayor deuda vencida</option>
+        <option value="nombre"{% if request.GET.orden == 'nombre' %} selected{% endif %}>Nombre (A–Z)</option>
+        <option value="meses"{% if request.GET.orden == 'meses' %} selected{% endif %}>Más períodos vencidos</option>
+      </select>
+    </label>
+    <div class="cobranza-linea">
+      <button class="btn" type="submit">Filtrar</button>
+      <a class="btn gris" href="{{ request.path }}">Limpiar filtros</a>
     </div>
-
-    <div class="kpi">
-      <span>Umbral de bloqueo</span>
-      <b>{{ umbral_morosidad }} meses</b>
-    </div>
-  </div>
-
-  <div class="tarjeta">
-
-    {% for registro in morosos %}
-
-      <div class="fila-j">
-
-        <span class="ini">
-          {{ registro.jugador.nombres|first|upper }}{{ registro.jugador.apellidos|first|upper }}
-        </span>
-
-        <span class="nom">
-          {{ registro.jugador.nombres }}
-          {{ registro.jugador.apellidos }}
-
-          <small>
-            {{ registro.jugador.categoria_actual|default:"Sin categoría" }}
-            · {{ registro.meses_impagos }} períodos vencidos
-          </small>
-        </span>
-
-        <span class="acc">
-          <span class="pill no">Alcanza umbral</span>
-
-          <strong>
-            ${{ registro.deuda_vencida|floatformat:"0g" }}
-          </strong>
-        </span>
-
+  </form>
+  <section class="tarjeta" id="morosidad" aria-labelledby="titulo-jugadores-morosos">
+    <header class="pad cobranza-linea cobranza-recuento">
+      <h2 id="titulo-jugadores-morosos">Jugadores con morosidad</h2>
+      <span class="sub">{{ pagina.paginator.count }} resultado{{ pagina.paginator.count|pluralize }}</span>
+    </header>
+    {% if morosos %}
+      <div class="cobranza-tabla" tabindex="0" role="region" aria-label="Tabla de jugadores con morosidad">
+        <table>
+          <thead><tr><th scope="col">Jugador</th><th scope="col">Períodos vencidos</th><th scope="col">Deuda vencida</th><th scope="col">Teléfono de contacto</th><th scope="col">Última gestión</th><th scope="col">Acción</th></tr></thead>
+          <tbody>
+            {% for registro in morosos %}
+              <tr>
+                <td><strong>{{ registro.jugador.nombres }} {{ registro.jugador.apellidos }}</strong><small>{{ registro.jugador.categoria_actual|default:"Sin categoría" }}</small></td>
+                <td><span class="pill no">{{ registro.meses_impagos }} vencidos</span></td>
+                <td><strong class="cobranza-monto">${{ registro.deuda_vencida|floatformat:"0g" }}</strong></td>
+                <td>{% if registro.telefono %}
+                  <span data-texto-telefono>{{ registro.telefono }}</span>
+                  <button type="button" class="btn gris chico" data-copiar-tabla aria-label="Copiar teléfono de {{ registro.jugador.nombres }} {{ registro.jugador.apellidos }}">Copiar</button>
+                {% else %}<small>Sin teléfono registrado</small>{% endif %}</td>
+                <td>{% if registro.ultima %}{{ registro.ultima.fecha_aviso|date:"d/m/Y" }}<small>{{ registro.ultima.medio }}</small>{% else %}<small>Sin gestiones</small>{% endif %}</td>
+                <td><a class="btn chico" href="{% url 'finanzas:cobranza_jugador' %}?jugador={{ registro.jugador.pk }}">Registrar aviso</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
-
-    {% empty %}
-
-      <div class="pad">
-        <h2>No hay jugadores en morosidad crítica</h2>
-        <p class="sub">
-          Actualmente no hay jugadores que acumulen dos o más
-          períodos vencidos e impagos sin una beca vigente.
-        </p>
-      </div>
-
-    {% endfor %}
-
-  </div>
-
-  <p class="sub" style="margin-top:12px">
-    El listado se actualiza automáticamente según los registros de cuotas
-    y las becas vigentes.
-  </p>
-
-
-
-
-
+      {% include "finanzas/_paginacion_tesoreria.html" with parametro="page" destino="morosidad" etiqueta="Páginas de jugadores" %}
+    {% else %}
+      <p class="cobranza-vacio">{% if total_restringidos %}No hay coincidencias para los filtros.{% else %}No hay jugadores en morosidad crítica{% endif %}</p>
+    {% endif %}
+  </section>
   <div class="tarjeta correos-cobranza-compactos" style="margin-top:24px" aria-labelledby="titulo-correos-finanzas">
     <div class="pad correos-cobranza-compactos__encabezado">
       <h2 id="titulo-correos-finanzas">Últimos correos de cobranza</h2>
@@ -301,6 +279,4 @@
     </nav>
   {% endif %}
 
-</section>
-</div></main>
 {% endblock %}

@@ -6,6 +6,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from usuarios.models import Apoderado, ApoderadoJugador, Jugador, Usuario
+from .becas import jugadores_elegibles, periodo_superpuesto, termino_beca
 from .models import AvisoCobranza, Beca, Cuota, sumar_meses
 
 from django.db.models import Q
@@ -38,6 +39,8 @@ def telefono_contacto(usuario=None, apoderado=None):
 
 
 class AvisoCobranzaForm(forms.ModelForm):
+    detalle = forms.CharField(label="Mensaje para el destinatario", max_length=300,
+                              widget=forms.Textarea(attrs={"rows": 3, "maxlength": 300}))
     clave_registro = forms.UUIDField(initial=uuid4, widget=forms.HiddenInput)
     usuario_destinatario = forms.ModelChoiceField(
         queryset=Usuario.objects.none(),
@@ -95,6 +98,8 @@ class AvisoCobranzaForm(forms.ModelForm):
                     is_active=True,
                 ).distinct().order_by("last_name", "first_name", "rut")
 
+        hoy = timezone.localdate()
+        self.fields["fecha_aviso"].widget.attrs.update(min=(hoy - timedelta(days=365)).isoformat(), max=hoy.isoformat())
         self.jugador = jugador
         self.contacto = None
         self.fields["usuario_destinatario"].queryset = destinatarios
@@ -132,6 +137,8 @@ class AvisoCobranzaForm(forms.ModelForm):
         usuario = datos.get("usuario_destinatario")
         apoderado = datos.get("apoderado_sin_cuenta")
         medio = datos.get("medio")
+        if medio == MEDIO_CORREO and datos.get("fecha_aviso") and datos["fecha_aviso"] != timezone.localdate():
+            self.add_error("fecha_aviso", "El correo se envía hoy. Usa la fecha actual.")
         if not usuario and not apoderado:
             self.add_error("usuario_destinatario", "Elige a quién se le avisó.")
             return datos
@@ -196,27 +203,12 @@ class AvisoCobranzaForm(forms.ModelForm):
 MONTO_MAXIMO_CUOTA = getattr(settings, "AYLLU_MONTO_MAXIMO_CUOTA", 200000)
 
 
-class JugadorFechaIngresoSelect(forms.Select):
-    """Agrega la fecha de ingreso como dato del option para ajustar el rango del mes."""
-
-    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
-        option = super().create_option(
-            name, value, label, selected, index, subindex=subindex, attrs=attrs,
-        )
-        jugador = getattr(value, "instance", None)
-        fecha_ingreso = getattr(jugador, "fecha_ingreso", None)
-        option.setdefault("attrs", {})["data-fecha-ingreso"] = (
-            fecha_ingreso.isoformat() if fecha_ingreso else ""
-        )
-        return option
-
-
 class CuotaForm(forms.ModelForm):
     jugador = forms.ModelChoiceField(
         queryset=Jugador.objects.none(),
         label="Jugador",
         empty_label="Selecciona un jugador",
-        widget=JugadorFechaIngresoSelect(),
+        widget=forms.HiddenInput(),
     )
 
     periodo = forms.DateField(
@@ -243,29 +235,23 @@ class CuotaForm(forms.ModelForm):
             "fecha_vencimiento": "Fecha de vencimiento",
         }
         widgets = {
-            "concepto": forms.TextInput(
-                attrs={"placeholder": "Cuota mensual"}
-            ),
             "monto": forms.NumberInput(
                 attrs={"min": "1", "step": "1"}
             ),
             "fecha_vencimiento": forms.DateInput(
-                attrs={"type": "date"}
+                attrs={"type": "date"}, format="%Y-%m-%d"
             ),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["concepto"].disabled = True
         self.fields["jugador"].queryset = Jugador.objects.exclude(
             estado=Jugador.Estado.RECHAZADO,
         ).order_by(
             "apellidos",
             "nombres",
         )
-
-        self.fields["jugador"].widget.attrs.update({
-            "data-role": "jugador-cuota",
-        })
 
         hoy = timezone.localdate()
         self.fields["periodo"].widget.attrs.update({
@@ -277,6 +263,9 @@ class CuotaForm(forms.ModelForm):
             "data-role": "vencimiento-cuota",
         })
         maximo_monto = int(MONTO_MAXIMO_CUOTA)
+        if self.instance._state.adding:
+            self.initial["concepto"] = Cuota._meta.get_field("concepto").get_default()
+            self.initial.setdefault("monto", min(19000, maximo_monto))
         self.fields["monto"].widget.attrs.update({
             "min": "1",
             "max": str(maximo_monto),
@@ -284,13 +273,11 @@ class CuotaForm(forms.ModelForm):
             "inputmode": "numeric",
             "data-role": "monto-cuota",
             "data-max-digits": str(len(str(maximo_monto))),
+            "aria-describedby": "monto-ayuda monto-error",
         })
 
     def clean_monto(self):
         monto = self.cleaned_data["monto"]
-        texto = str(self.data.get(self.add_prefix("monto"), "")).strip()
-        if not texto.isdigit():
-            raise forms.ValidationError("Ingresa el monto solo con números, sin puntos ni letras.")
         if monto > MONTO_MAXIMO_CUOTA:
             raise forms.ValidationError(f"El monto no puede superar ${MONTO_MAXIMO_CUOTA:,.0f}.".replace(",", "."))
         return monto
@@ -304,6 +291,10 @@ class CuotaForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        monto = str(self.data.get(self.add_prefix("monto"), "")).strip()
+        if monto and not (monto.isascii() and monto.isdecimal()):
+            self.errors.pop("monto", None)
+            self.add_error("monto", "Ingresa el monto solo con números, sin puntos ni letras.")
         periodo = cleaned_data.get("periodo")
         jugador = cleaned_data.get("jugador")
         vencimiento = cleaned_data.get("fecha_vencimiento")
@@ -357,108 +348,41 @@ class PagoManualForm(forms.Form):
 
 
 class BecaForm(forms.ModelForm):
-    jugador = forms.ModelChoiceField(
-        queryset=Jugador.objects.none(),
-        label="Jugador",
-        empty_label="Selecciona un jugador",
-    )
-
+    jugador = forms.ModelChoiceField(queryset=Jugador.objects.none(), widget=forms.HiddenInput)
     fecha_inicio = forms.DateField(
-        label="Fecha de inicio de la beca",
-        widget=forms.DateInput(
-            attrs={"type": "date"},
-        ),
+        label="Fecha de inicio", widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+    )
+    observaciones = forms.CharField(
+        label="Motivo de otorgamiento", min_length=10, max_length=500,
+        widget=forms.Textarea(attrs={"rows": 4}),
     )
 
     class Meta:
         model = Beca
-        fields = (
-            "jugador",
-            "fecha_inicio",
-            "observaciones",
-        )
-        labels = {
-            "observaciones": "Observaciones administrativas",
-        }
-        widgets = {
-            "observaciones": forms.Textarea(
-                attrs={
-                    "rows": 3,
-                    "placeholder": (
-                        "Motivo de la beca o antecedentes "
-                        "de la evaluación"
-                    ),
-                }
-            ),
-        }
+        fields = ("jugador", "fecha_inicio", "observaciones")
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, hoy=None, **kwargs):
         super().__init__(*args, **kwargs)
-
-        self.fields["jugador"].queryset = (
-            Jugador.objects.filter(
-                estado=Jugador.Estado.ACTIVO,
-            ).order_by(
-                "apellidos",
-                "nombres",
-            )
+        self.hoy = hoy or timezone.localdate()
+        self.fields["jugador"].queryset = jugadores_elegibles()
+        self.minimo = self.hoy - timedelta(days=365)
+        self.maximo = self.hoy + timedelta(days=365)
+        self.fields["fecha_inicio"].widget.attrs.update(
+            min=self.minimo.isoformat(), max=self.maximo.isoformat(),
         )
+
+    def clean_fecha_inicio(self):
+        inicio = self.cleaned_data["fecha_inicio"]
+        if inicio < self.minimo:
+            raise forms.ValidationError("La beca no puede comenzar hace más de un año.")
+        if inicio > self.maximo:
+            raise forms.ValidationError("La beca puede comenzar como máximo dentro de un año.")
+        return inicio
 
     def clean(self):
-        cleaned_data = super().clean()
-
-        jugador = cleaned_data.get("jugador")
-        fecha_inicio = cleaned_data.get("fecha_inicio")
-
-        if fecha_inicio:
-            hoy = timezone.localdate()
-            if fecha_inicio < hoy - timedelta(days=365):
-                self.add_error("fecha_inicio", "La beca no puede comenzar hace más de un año.")
-                return cleaned_data
-            if fecha_inicio > hoy + timedelta(days=365):
-                self.add_error("fecha_inicio", "La beca puede comenzar como máximo dentro de un año.")
-                return cleaned_data
-
-        if not jugador or not fecha_inicio:
-            return cleaned_data
-
-        fecha_termino = (
-            sumar_meses(fecha_inicio, 6)
-            - timedelta(days=1)
-        )
-
-        becas_superpuestas = Beca.objects.filter(
-             jugador=jugador,
-             fecha_inicio__lte=fecha_termino,
-             fecha_termino__gte=fecha_inicio,
-        ).filter(
-        Q(estado__in=[
-        Beca.Estado.ACTIVA,
-        Beca.Estado.RENOVADA,
-    ])
-    | Q(
-        estado=Beca.Estado.FINALIZADA,
-        fecha_finalizacion__isnull=True,
-    )
-    | Q(
-        estado=Beca.Estado.FINALIZADA,
-        fecha_finalizacion__gte=fecha_inicio,
-    )
-)
-
-
-        if self.instance.pk:
-            becas_superpuestas = becas_superpuestas.exclude(
-                pk=self.instance.pk,
-            )
-
-        if becas_superpuestas.exists():
-            self.add_error(
-                "jugador",
-                (
-                    "Este jugador ya tiene una beca activa "
-                    "que se superpone con el período seleccionado."
-                ),
-            )
-
-        return cleaned_data
+        datos = super().clean()
+        jugador = datos.get("jugador")
+        inicio = datos.get("fecha_inicio")
+        if jugador and inicio and periodo_superpuesto(jugador.becas.all(), inicio, termino_beca(inicio)):
+            self.add_error("fecha_inicio", "El período se superpone con otra beca de este jugador.")
+        return datos

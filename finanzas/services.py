@@ -8,7 +8,7 @@ from .models import (
     Beca, Cuota, NotificacionFinanciera, CorreoFinanzasVerificado,
 )
 
-from django.db.models import Count, Exists, OuterRef, Q, Sum
+from django.db.models import Count, Exists, F, OuterRef, Q, Sum
 from usuarios.models import Jugador, PeriodoInactividad
 
 
@@ -25,6 +25,9 @@ def jugadores_con_cobertura_mensual(periodo):
     ).filter(
         Q(estado__in=[Beca.Estado.ACTIVA, Beca.Estado.RENOVADA])
         | Q(estado=Beca.Estado.FINALIZADA, fecha_finalizacion__gt=fin)
+        # Cerrar después del término conserva la cobertura del período original,
+        # incluso si la decisión se registra en el mismo mes del término.
+        | Q(estado=Beca.Estado.FINALIZADA, fecha_finalizacion__gt=F("fecha_termino"))
     )
     inactividades = PeriodoInactividad.objects.filter(
         jugador_id=OuterRef("pk"), fecha_inicio__lte=fin,
@@ -77,7 +80,7 @@ def jugador_bloqueado_por_morosidad(jugador, fecha=None):
     return False
 
 
-def obtener_resumen_morosidad(fecha=None):
+def obtener_resumen_morosidad(fecha=None, jugadores=None):
     """
     Obtiene los jugadores con dos o más períodos vencidos e impagos,
     excluyendo a quienes tienen una beca completa vigente.
@@ -86,11 +89,11 @@ def obtener_resumen_morosidad(fecha=None):
         fecha = timezone.localdate()
 
     # Agrupar las cuotas vencidas por jugador.
+    cuotas = Cuota.objects.filter(estado=Cuota.Estado.PENDIENTE, fecha_vencimiento__lt=fecha)
+    if jugadores is not None:
+        cuotas = cuotas.filter(jugador_id__in=jugadores)
     resumenes = list(
-        Cuota.objects.filter(
-            estado=Cuota.Estado.PENDIENTE,
-            fecha_vencimiento__lt=fecha,
-        )
+        cuotas
         .values("jugador_id")
         .annotate(
             meses_impagos=Count("periodo", distinct=True),

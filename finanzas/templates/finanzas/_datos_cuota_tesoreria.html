@@ -1,0 +1,8 @@
+<dl class="tesoreria-detalle-datos">
+  <dt>Jugador</dt><dd>{{ jugador.nombres }} {{ jugador.apellidos }}</dd>
+  <dt>Período</dt><dd>{{ cuota.periodo|date:"F Y"|capfirst }}</dd>
+  <dt>Concepto</dt><dd>{{ cuota.concepto }}</dd>
+  <dt>Monto de la cuota</dt><dd>&#36;{{ cuota.monto|floatformat:"0g" }}</dd>
+  <dt>Vencimiento</dt><dd>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</dd>
+  <dt>Estado de la cuota</dt><dd>{% if cuota.estado_visual == "VENCIDA" or cuota.estado == "PENDIENTE" and cuota.fecha_vencimiento < hoy %}Vencida{% else %}{{ cuota.get_estado_display }}{% endif %}</dd>
+</dl>

@@ -183,6 +183,44 @@ class DisciplinaTest(BaseInstitucionalTest):
         self.client.force_login(self.admin)
         self.assertNotContains(self.client.get(reverse("panel")), "confidencial")
 
+    def test_modales_de_cierre_y_presentacion_de_la_bitacora(self):
+        sancion = self.registrar()
+        self.client.force_login(self.comite)
+        detalle = reverse("institucional:sancion_detalle", args=[sancion.pk])
+        resolver = reverse("institucional:sancion_resolver", args=[sancion.pk])
+        anular = reverse("institucional:sancion_anular", args=[sancion.pk])
+        respuesta = self.client.get(detalle, {"pagina": "2"})
+        self.assertContains(respuesta, 'id="modal-resolver"')
+        self.assertContains(respuesta, 'id="modal-anular"')
+        self.assertContains(respuesta, f'action="{resolver}?pagina=2"')
+        self.assertContains(respuesta, "Estos datos corresponden a la creación del expediente.")
+        self.assertNotContains(respuesta, ">Antes</th>")
+
+        datos = {"revision": 1, "desde_modal": "1"}
+        errores = self.client.post(resolver, {**datos, "resolucion": "Breve"})
+        self.assertContains(errores, 'aria-describedby="consecuencia-resolver" data-reabrir')
+        self.assertIn("resolucion", errores.context["form_resolver"].errors)
+        self.assertEqual(sancion.eventos.count(), 1)
+        self.assertRedirects(
+            self.client.post(resolver, {**datos, "resolucion": "Resolución formal del Comité"}),
+            detalle,
+        )
+        respuesta = self.client.get(detalle)
+        self.assertNotContains(respuesta, 'id="modal-resolver"')
+        self.assertContains(respuesta, 'id="modal-anular"')
+        self.assertRedirects(
+            self.client.post(anular, {**datos, "revision": 2, "justificacion": "Duplicidad del registro"}),
+            detalle,
+        )
+        respuesta = self.client.get(detalle)
+        self.assertNotContains(respuesta, 'id="modal-anular"')
+        self.assertContains(respuesta, ">Antes</th>", count=2)
+        eventos = list(respuesta.context["eventos"])
+        self.assertEqual([evento.accion for evento in eventos], ["ANULADA", "RESUELTA", "REGISTRADA"])
+        self.assertEqual({cambio["campo"] for cambio in eventos[0].cambios}, {"Estado", "Decisión de anulación"})
+        self.assertEqual({cambio["campo"] for cambio in eventos[1].cambios}, {"Estado", "Resolución"})
+        self.assertIn(("Estado", "Registrada"), eventos[2].datos_originales)
+
     def test_selector_incluye_aprobado_temporalmente_inactivo_sin_modificarlo(self):
         PeriodoInactividad.objects.create(jugador=self.jugador, motivo="RECESO_PERSONAL", fecha_inicio=timezone.localdate())
         self.jugador.refresh_from_db()
@@ -220,7 +258,7 @@ class DisciplinaTest(BaseInstitucionalTest):
         with self.assertRaises(ValidationError):
             services.anular_sancion(usuario=self.comite, sancion_id=sancion.pk,
                                     revision=1, justificacion="x")
-    def test_lista_filtra_por_nombre_rut_estado_y_pagina_de_quince(self):
+    def test_lista_filtra_por_nombre_rut_estado_y_pagina_de_doce(self):
         for numero in range(21):
             services.registrar_sancion(
                 usuario=self.comite, jugador=self.jugador, fecha=timezone.localdate(),
@@ -232,13 +270,13 @@ class DisciplinaTest(BaseInstitucionalTest):
         primera = self.client.get(url, {"q": "Deportista"})
         self.assertEqual(primera.status_code, 200)
         self.assertEqual(primera.context["pagina"].paginator.count, 21)
-        self.assertEqual(len(primera.context["pagina"].object_list), 15)
+        self.assertEqual(len(primera.context["pagina"].object_list), 12)
         self.assertTrue(primera.context["pagina"].has_next())
         self.assertIn("q=Deportista", primera.context["parametros"])
         self.assertContains(primera, "Registrar expediente")
 
         segunda = self.client.get(url, {"q": "Deportista", "pagina": "2"})
-        self.assertEqual(len(segunda.context["pagina"].object_list), 6)
+        self.assertEqual(len(segunda.context["pagina"].object_list), 9)
         self.assertEqual(segunda.context["pagina"].number, 2)
         ascendente = self.client.get(url, {"orden": "folio", "categoria": "CONDUCTA_ANTIDEPORTIVA"})
         descendente = self.client.get(url, {"orden": "-folio"})

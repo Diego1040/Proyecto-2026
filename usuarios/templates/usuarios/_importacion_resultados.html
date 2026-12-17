@@ -21,7 +21,7 @@
       {% if hay_filtros %}<a class="boton-linea" href="{{ request.path }}">Limpiar filtros</a>{% else %}<button type="button" class="boton-linea" disabled>Limpiar filtros</button>{% endif %}
     </div>
   </form>
-  <p class="sub">{{ pagina.paginator.count }} {{ pagina.paginator.count|pluralize:"resultado,resultados" }}. El número de fila corresponde al Excel original.</p>
+  <p class="sub">{% if pagina.has_other_pages %}Mostrando {{ pagina.start_index }}–{{ pagina.end_index }} de {% endif %}{{ pagina.paginator.count }} {{ pagina.paginator.count|pluralize:"resultado,resultados" }}. El número de fila corresponde al Excel original.</p>
   {% if pagina.object_list %}
     <div class="hu19-tabla" role="region" tabindex="0" aria-labelledby="hu19-resultados">
       <table class="tabla-ayllu">
@@ -35,7 +35,12 @@
               <td>{{ fila.categoria|default_if_none:"—" }}{% if fila.deportivo %}<span class="sub hu19-bloque">{{ fila.deportivo|capfirst|lower|capfirst }}</span>{% endif %}</td>
               <td><span class="hu19-etiqueta hu19-{{ fila.grupo }}">{{ fila.etiqueta }}</span></td>
               <td>
-                {% if fila.motivos %}<ul class="hu19-motivos">{% for motivo in fila.motivos %}<li>{{ motivo }}</li>{% endfor %}</ul>{% endif %}
+                {% if fila.motivos %}
+                  <div{% if fila.grupo == "errores" %} class="hu19-bloqueo"{% endif %}>
+                    {% if fila.grupo == "errores" %}<strong>Impide importar</strong>{% endif %}
+                    <ul class="hu19-motivos">{% for motivo in fila.motivos %}<li>{{ motivo }}</li>{% endfor %}</ul>
+                  </div>
+                {% endif %}
                 {% if fila.advertencias %}
                   <details class="hu19-observaciones"><summary>Advertencias administrativas</summary>
                     <ul>{% for advertencia in fila.advertencias %}<li>{{ advertencia }}</li>{% endfor %}</ul>

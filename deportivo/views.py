@@ -10,10 +10,12 @@ from datetime import date as _date, time as _time, timedelta
 from django.http import QueryDict, HttpResponse
 import csv
 
+from django.db import transaction
 from django.db.models import Q, Count, Case, When, Value, IntegerField
 from django.views.decorators.http import require_POST
 
 from .models import Asistencia, Entrenamiento, Evento, Nomina, ReporteLesion
+from .avisos import avisos_vigentes, crear_avisos_partido
 from usuarios.models import CategoriaAlertaSalud, SubcategoriaAlertaSalud, TemporalidadAlertaSalud
 from .nomina_pdf import generar_pdf_nomina
 from .permisos import categorias_propias, categorias_visibles, es_administracion, es_entrenador, puede_crear_deportivo
@@ -561,6 +563,7 @@ def _contexto_form_evento(usuario, previo=None, evento=None):
 TIPO_FILTRO_ENTRENAMIENTO = "ENTRENAMIENTO"
 AVISO_REVISAR_CAMPOS = "Revisa los campos marcados: cada uno indica qué corregir."
 POR_PAGINA = 20  # Todos los listados muestran 20 registros por página
+POR_PAGINA_CANDIDATOS_NOMINA = 12
 
 
 def _paginar(request, registros):
@@ -590,19 +593,21 @@ def calendario(request):
 
         categoria, datos, descripcion, errores, errores_campo = _leer_evento(request, usuario)
         if not errores:
-            evento = Evento.objects.create(
-                categoria=categoria,
-                descripcion=descripcion,
-                creado_por=usuario,
-                **datos,
-            )
-            registrar_auditoria(
-                usuario=usuario,
-                accion="EVENTO_CREADO",
-                entidad="Evento",
-                entidad_id=evento.pk,
-                detalle={"titulo": evento.titulo, "fecha": str(evento.fecha)},
-            )
+            with transaction.atomic():
+                evento = Evento.objects.create(
+                    categoria=categoria,
+                    descripcion=descripcion,
+                    creado_por=usuario,
+                    **datos,
+                )
+                crear_avisos_partido(evento)
+                registrar_auditoria(
+                    usuario=usuario,
+                    accion="EVENTO_CREADO",
+                    entidad="Evento",
+                    entidad_id=evento.pk,
+                    detalle={"titulo": evento.titulo, "fecha": str(evento.fecha)},
+                )
             messages.success(request, f"Evento \"{evento.titulo}\" publicado.")
             return redirect("deportivo:calendario")
         # Con errores se vuelve a mostrar el formulario con lo que ya se escribió
@@ -654,6 +659,15 @@ def calendario(request):
     return render(request, "deportivo/calendario.html", contexto)
 
 
+@login_required
+@require_POST
+def marcar_aviso_partido_leido(request, pk):
+    avisos = avisos_vigentes(request.user)
+    aviso = get_object_or_404(avisos, pk=pk)
+    avisos.filter(pk=aviso.pk, leido_en__isnull=True).update(leido_en=timezone.now())
+    return redirect("panel")
+
+
 def _evento_editable(request, pk):
     """Evento que el usuario puede modificar o eliminar (None = sin permiso)."""
     evento = get_object_or_404(Evento, pk=pk)
@@ -693,14 +707,17 @@ def editar_evento(request, pk):
                 setattr(evento, campo, valor)
             evento.categoria = categoria
             evento.descripcion = descripcion
-            evento.save()
-            registrar_auditoria(
-                usuario=usuario,
-                accion="EVENTO_EDITADO",
-                entidad="Evento",
-                entidad_id=evento.pk,
-                detalle={"antes": antes, "despues": {"titulo": evento.titulo, "fecha": str(evento.fecha), "hora": str(evento.hora), "lugar": evento.lugar}},
-            )
+            with transaction.atomic():
+                evento.save()
+                if (evento.tipo, evento.categoria_id) != (originales["tipo"], originales["categoria_id"]):
+                    evento.avisos.all().delete()
+                registrar_auditoria(
+                    usuario=usuario,
+                    accion="EVENTO_EDITADO",
+                    entidad="Evento",
+                    entidad_id=evento.pk,
+                    detalle={"antes": antes, "despues": {"titulo": evento.titulo, "fecha": str(evento.fecha), "hora": str(evento.hora), "lugar": evento.lugar}},
+                )
             messages.success(request, f"Evento \"{evento.titulo}\" actualizado.")
             return redirect("deportivo:calendario")
         previo = request.POST
@@ -877,6 +894,7 @@ def nueva_nomina(request):
             return redirect("deportivo:ver_nomina", pk=nomina.pk)
 
     candidatos = candidatos_nomina(categoria, fecha_partido) if categoria else []
+    total_disponibles = sum(c["disponible"] for c in candidatos)
     # Alertas de salud sin repetir: las que tienen el mismo título se muestran una vez
     # (el detalle de todas queda en el texto al pasar el cursor).
     for candidato in candidatos:
@@ -894,10 +912,12 @@ def nueva_nomina(request):
         "categoria": categoria,
         "evento": evento,
         "candidatos": candidatos,
-        "cantidad_no_disponibles": sum(1 for c in candidatos if not c["disponible"]),
+        "cantidad_no_disponibles": len(candidatos) - total_disponibles,
+        "total_disponibles": total_disponibles,
+        "limite_seleccion": min(total_disponibles, MAX_JUGADORES_NOMINA),
         "fecha_maxima": hoy + timedelta(days=365),
         "max_jugadores": MAX_JUGADORES_NOMINA,
-        "por_pagina_jugadores": POR_PAGINA,
+        "por_pagina_jugadores": POR_PAGINA_CANDIDATOS_NOMINA,
         "min_jugadores": minimo_jugadores_nomina(),
         "asistencia_minima": asistencia_minima_nomina(),
         "dias_asistencia": DIAS_ASISTENCIA_NOMINA,

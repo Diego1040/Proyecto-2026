@@ -76,6 +76,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'institucional.context_processors.accesos_institucionales',
                 "finanzas.context_processors.avisos_tesoreria_no_leidos",
+                "deportivo.context_processors.avisos_deportivos_no_leidos",
             ],
         },
     },

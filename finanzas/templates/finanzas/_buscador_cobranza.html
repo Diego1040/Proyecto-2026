@@ -1,0 +1,12 @@
+<div class="cobranza-buscador" data-buscador-seleccionable data-url="{% url 'finanzas:cobranza_jugador' %}">
+  <label for="buscar-jugador">Buscar jugador</label>
+  <input type="hidden" name="jugador" value="{{ seleccionado.id|default:'' }}">
+  <input type="search" id="buscar-jugador" value="{{ seleccionado.nombre|default:'' }}" placeholder="Nombre, apellido o RUT"
+         maxlength="100" autocomplete="off" aria-controls="resultados-cobranza" aria-describedby="estado-busqueda-cobranza" data-buscar>
+  <small class="sub" id="estado-busqueda-cobranza" role="status" data-estado-buscador>
+    {% if seleccionado %}Selección actual · {{ seleccionado.detalle }}{% else %}Selecciona un jugador para consultar sus antecedentes y registrar un aviso.{% endif %}
+  </small>
+  <div class="buscador-resultados" id="resultados-cobranza" data-resultados hidden></div>
+  <button type="button" class="btn gris chico" data-quitar-seleccion{% if not seleccionado %} hidden{% endif %}>Limpiar selección</button>
+  {% if seleccionado %}{{ seleccionado|json_script:"jugador-cobranza-inicial" }}{% endif %}
+</div>
