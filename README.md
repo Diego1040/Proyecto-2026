@@ -18,6 +18,8 @@ Equipo: Miguel, Diego y Bryan · Docente: Rodrigo Tapia Santis
 
 HU-23 (asistente virtual) fue excluida del alcance por indicación del docente.
 
+Consulta las [decisiones pendientes con el equipo y el club](DECISIONES_PENDIENTES.md) para los temas de acceso, contacto y vinculaciones.
+
 ## Tecnologías
 
 - Python 3.12 o superior

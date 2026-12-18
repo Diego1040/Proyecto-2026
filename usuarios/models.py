@@ -602,6 +602,11 @@ class ApoderadoJugador(models.Model):
                 fields=["apoderado", "jugador"],
                 name="unique_apoderado_jugador",
             ),
+            models.UniqueConstraint(
+                fields=["jugador"],
+                condition=models.Q(activo=True, es_principal=True),
+                name="unique_principal_activo_jugador",
+            ),
         ]
 
     def __str__(self):

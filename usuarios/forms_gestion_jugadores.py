@@ -62,33 +62,29 @@ class FiltrosJugadores(forms.Form):
         self.fields["acceso"].choices = opciones
 
 
-class AntecedentesJugadorForm(forms.Form):
+class AntecedentesPersonaForm(forms.Form):
     nombres = forms.CharField(label="Nombres", max_length=100, min_length=2)
     apellidos = forms.CharField(label="Apellidos", max_length=100, min_length=2)
     telefono = forms.CharField(
         label="Teléfono personal del jugador", max_length=20, required=False,
         validators=[validar_telefono],
     )
-    telefono_contacto_apoderado_importado = forms.CharField(
-        label="Teléfono de contacto del apoderado importado",
-        max_length=20, required=False, validators=[validar_telefono],
-        help_text="Antecedente informado por el club, pendiente de verificar su identidad y representación.",
-    )
     revision = forms.CharField(widget=forms.HiddenInput)
 
-    def __init__(self, *args, jugador, es_menor, **kwargs):
-        self.jugador = jugador
-        self.revision = jugador.updated_at.isoformat()
+    def __init__(self, *args, persona, omitir=(), **kwargs):
+        self.persona = persona
+        self.revision = persona.updated_at.isoformat()
         super().__init__(*args, **kwargs)
-        if jugador.usuario_id:
+        if persona.usuario_id:
             self.fields.pop("nombres")
             self.fields.pop("apellidos")
-        self.fields.pop("telefono" if es_menor else "telefono_contacto_apoderado_importado")
+        for nombre in omitir:
+            self.fields.pop(nombre)
         for nombre, campo in self.fields.items():
             if nombre == "revision":
                 self.initial[nombre] = self.revision
                 continue
-            valor = getattr(jugador, nombre)
+            valor = getattr(persona, nombre)
             if nombre in ("nombres", "apellidos"):
                 self.initial[nombre] = valor
                 campo.widget.attrs.update(pattern=CARACTERES_NOMBRE + "{2,100}", title="Usa letras, espacios, guiones o apóstrofes.")
@@ -117,9 +113,6 @@ class AntecedentesJugadorForm(forms.Form):
     def clean_telefono(self):
         return validar_telefono(self.cleaned_data["telefono"])
 
-    def clean_telefono_contacto_apoderado_importado(self):
-        return validar_telefono(self.cleaned_data["telefono_contacto_apoderado_importado"])
-
     def clean(self):
         datos = super().clean()
         if set(self.data) - {"csrfmiddlewaretoken", *self.fields}:
@@ -135,7 +128,7 @@ class AntecedentesJugadorForm(forms.Form):
         for nombre, valor in self.cleaned_data.items():
             if nombre == "revision":
                 continue
-            anterior = getattr(self.jugador, nombre)
+            anterior = getattr(self.persona, nombre)
             if nombre.startswith("telefono"):
                 try:
                     anterior = validar_telefono(anterior)
@@ -144,3 +137,18 @@ class AntecedentesJugadorForm(forms.Form):
             if anterior != valor:
                 cambios[nombre] = valor
         return cambios
+
+
+class AntecedentesJugadorForm(AntecedentesPersonaForm):
+    telefono_contacto_apoderado_importado = forms.CharField(
+        label="Teléfono de contacto del apoderado importado",
+        max_length=20, required=False, validators=[validar_telefono],
+        help_text="Antecedente informado por el club, pendiente de verificar su identidad y representación.",
+    )
+
+    def __init__(self, *args, jugador, es_menor, **kwargs):
+        omitir = ("telefono" if es_menor else "telefono_contacto_apoderado_importado",)
+        super().__init__(*args, persona=jugador, omitir=omitir, **kwargs)
+
+    def clean_telefono_contacto_apoderado_importado(self):
+        return validar_telefono(self.cleaned_data["telefono_contacto_apoderado_importado"])

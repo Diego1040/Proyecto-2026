@@ -1,7 +1,9 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static rut_presentacion %}
 
-{% block titulo %}Mi pupilo — Ayllu Basket{% endblock %}
+{% block titulo %}Mis jugadores — Ayllu Basket{% endblock %}
+
+{% block extra_js %}{{ block.super }}<script defer src="{% static 'js/rut.js' %}"></script>{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/portal-apoderado.css' %}">
@@ -14,7 +16,7 @@
     <header class="pa-heading">
       <div>
         <span class="pa-eyebrow">Portal del apoderado</span>
-        <h1>Mi pupilo</h1>
+        <h1>Mis jugadores</h1>
         <p>Consulta la información de los jugadores vinculados a tu cuenta.</p>
       </div>
       <div class="pa-user">
@@ -29,7 +31,7 @@
     <section class="pa-section-heading">
       <div>
         <h2>Jugadores asociados</h2>
-        <p>Información personal y deportiva de tus pupilos.</p>
+        <p>Información personal y deportiva de los jugadores vinculados.</p>
       </div>
       <a class="pa-button"
          href="{% url 'agregar_jugador_apoderado' %}">
@@ -77,7 +79,7 @@
             <div class="pa-data-grid">
               <div class="pa-data">
                 <span>RUT</span>
-                <strong>{{ vinculo.jugador.rut }}</strong>
+                <strong data-rut-visible>{{ vinculo.jugador.rut|rut_visible }}</strong>
               </div>
 
               <div class="pa-data">
@@ -92,7 +94,7 @@
 
               <div class="pa-data">
                 <span>Procedencia</span>
-                <strong>{{ vinculo.jugador.get_procedencia_display }}</strong>
+                <strong>{{ vinculo.jugador.get_procedencia_display|default:"Sin registrar" }}</strong>
               </div>
 
               {% if not vinculo.puede_gestionar %}

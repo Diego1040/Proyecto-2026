@@ -7,8 +7,8 @@
 {% block modulo %}
 <a class="cat-volver" href="{% url 'panel' %}">← Volver a mi panel</a>
 <nav class="cat-botones gj-nav" aria-label="Gestión administrativa">
-  <a class="btn" href="{% url 'gestion_jugadores' %}" aria-current="page">Jugadores</a>
-  <span class="gj-nav-pendiente" aria-disabled="true">Apoderados</span>
+  <a class="btn{% if seccion == 'apoderados' %} gris{% endif %}" href="{% url 'gestion_jugadores' %}"{% if seccion != 'apoderados' %} aria-current="page"{% endif %}>Jugadores</a>
+  <a class="btn{% if seccion != 'apoderados' %} gris{% endif %}" href="{% url 'gestion_apoderados' %}"{% if seccion == 'apoderados' %} aria-current="page"{% endif %}>Apoderados</a>
   <span class="gj-nav-pendiente" aria-disabled="true">Solicitudes de acceso</span>
 </nav>
 {% block gestion %}{% endblock %}
@@ -17,4 +17,5 @@
 {{ block.super }}
 <script defer src="{% static 'js/rut.js' %}"></script>
 <script defer src="{% static 'js/gestion-jugadores.js' %}"></script>
+<script defer src="{% static 'js/gestion-vinculos.js' %}"></script>
 {% endblock %}

@@ -23,6 +23,7 @@
   const iniciales = JSON.parse(document.getElementById("gj-valor-inicial").textContent);
   const modal = document.querySelector("[data-gj-modal]");
   const descartar = modal?.querySelector("[data-gj-descartar]");
+  const editados = new Set();
   let enviando = false;
 
   function valorComparable(campo) {
@@ -44,13 +45,16 @@
       else if (!campo.validity.valid) {
         mensaje = campo.validity.customError ? campo.validationMessage : (campo.title || "Revisa el valor de este campo.");
       }
-      error.textContent = mensaje;
+      error.textContent = editados.has(campo) || campo.validity.customError ? mensaje : "";
       valido = valido && !mensaje;
     }
     confirmar.disabled = enviando || !valido || !hayCambios() || Boolean(descartar && !descartar.hidden);
     return !confirmar.disabled;
   }
-  form.addEventListener("input", actualizar);
+  form.addEventListener("input", evento => {
+    editados.add(evento.target);
+    actualizar();
+  });
   form.addEventListener("focusout", actualizar);
   document.addEventListener("submit", (evento) => {
     if (evento.target !== form) return;
@@ -73,6 +77,7 @@
         return;
       }
       form.reset();
+      editados.clear();
       campos.forEach(campo => campo.setCustomValidity(""));
       descartar.hidden = true;
       modal.close();

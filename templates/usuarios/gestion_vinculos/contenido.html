@@ -1,0 +1,50 @@
+{% load rut_presentacion %}
+<header class="gj-modal-cabecera">
+  <h2>{{ titulo }}</h2>
+  {% if request.GET.fragmento == "1" %}<button class="btn gris chico" type="button" data-gj-vinculo-cerrar aria-label="Cerrar">✕</button>{% endif %}
+</header>
+<p class="sub">{{ persona.nombres }} {{ persona.apellidos }} · <span data-gj-rut>{{ persona.rut|rut_visible }}</span></p>
+{% if accion == "crear" and not seleccionado %}
+  {% if form %}{{ form.errors }}{% endif %}
+  <form method="get" action="{{ url }}" data-gj-vinculo-buscar class="gj-formulario">
+    <input type="hidden" name="volver" value="{{ volver }}">
+    <div class="cat-campo"><label for="gj-buscar-vinculo">Buscar {% if origen == "jugador" %}apoderado{% else %}jugador menor{% endif %} por nombre o RUT</label>
+      <input id="gj-buscar-vinculo" name="q" type="search" value="{{ consulta }}" maxlength="100" required minlength="2" autocomplete="off" aria-controls="gj-coincidencias" placeholder="Nombre o RUT">
+    </div>
+    <button class="btn" type="submit" data-gj-busqueda-manual>Buscar</button>
+    <div id="gj-coincidencias" aria-live="polite" data-gj-coincidencias>{% include "usuarios/gestion_vinculos/resultados.html" %}</div>
+  </form>
+{% elif seleccionado %}
+  <div class="gj-seleccion-vinculo"><strong>{{ seleccionado.nombres }} {{ seleccionado.apellidos }}</strong><br><span data-gj-rut>{{ seleccionado.rut|rut_visible }}</span>
+    {% if accion == "crear" %}<a class="cat-enlace" data-gj-vinculo-paso href="{{ url }}">Cambiar selección</a>{% endif %}
+  </div>
+  {% if url_existente %}
+    <p class="cat-aviso">Ya existe una relación entre estas fichas.</p>
+    <a class="btn" data-gj-vinculo-paso href="{{ url_existente }}">{{ accion_existente }}</a>
+  {% elif form %}
+    {% if accion == "desvincular" %}<p>Se retirará el acceso asociado a este vínculo y se conservará su historial. Las demás relaciones y la cuenta del apoderado seguirán vigentes.</p>{% else %}
+      <p class="cat-nota">Solo consulta permite visualizar los perfiles y asistencia autorizados. La autorización de gestión permite, además, consultar y pagar cuotas y reportar salud de jugadores aprobados según las reglas del sistema. Una cuenta sin acceso habilitado no puede ingresar.</p>
+    {% endif %}
+    <form method="post" action="{{ url }}" data-gj-vinculo-form class="gj-formulario" novalidate>
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for campo in form.hidden_fields %}{{ campo }}{{ campo.errors }}{% endfor %}
+      {% for campo in form.visible_fields %}
+      {% if campo.name != "confirmar_sustitucion" or principal or campo.errors %}
+      <div class="cat-campo"{% if campo.name == "confirmar_sustitucion" %} data-gj-sustitucion{% endif %}>
+        {% if campo.name == "confirmar_sustitucion" and principal %}<p class="cat-nota">Principal activo actual: <strong>{{ principal.apoderado.nombres }} {{ principal.apoderado.apellidos }}</strong> · <span data-gj-rut>{{ principal.apoderado.rut|rut_visible }}</span>.</p>{% endif %}
+        {% if campo.field.widget.input_type == 'checkbox' %}<div class="gj-casilla">{{ campo }}{{ campo.label_tag }}</div>{% else %}{{ campo.label_tag }}{{ campo }}{% endif %}
+        {% if campo.help_text %}<small class="cat-nota">{{ campo.help_text }}</small>{% endif %}
+        {{ campo.errors }}
+        <small class="gj-error" data-gj-error aria-live="polite"></small>
+      </div>
+      {% endif %}
+      {% endfor %}
+      <div class="cat-botones">
+        <a class="btn gris" data-gj-vinculo-cancelar href="{{ volver }}">Cancelar</a>
+        <button class="btn" type="submit">{% if accion == "desvincular" %}Confirmar desvinculación{% elif accion == "editar" %}Guardar cambios{% else %}Confirmar vínculo{% endif %}</button>
+      </div>
+    </form>
+    {% if form.valores_editables %}{{ form.valores_editables|json_script:"gj-vinculo-inicial" }}{% endif %}
+  {% endif %}
+{% endif %}

@@ -1,0 +1,8 @@
+<div class="gj-acciones-vinculo">
+  {% if vinculo.activo %}
+    {% if es_menor %}<a class="btn gris chico" data-gj-vinculo href="{% url 'gestion_vinculo_existente' origen origen_id 'editar' vinculo.pk %}?volver={{ url_detalle|urlencode:'' }}"><span aria-hidden="true">✎</span> Editar vínculo</a>{% endif %}
+    <a class="btn peligro chico" data-gj-vinculo href="{% url 'gestion_vinculo_existente' origen origen_id 'desvincular' vinculo.pk %}?volver={{ url_detalle|urlencode:'' }}"><svg class="ico" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 15-2 2a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2M3 3l18 18"/></svg> Desvincular</a>
+  {% elif es_menor %}
+    <a class="btn chico" data-gj-vinculo href="{% url 'gestion_vinculo_existente' origen origen_id 'rehabilitar' vinculo.pk %}?volver={{ url_detalle|urlencode:'' }}"><span aria-hidden="true">↶</span> Rehabilitar vínculo</a>
+  {% else %}—{% endif %}
+</div>

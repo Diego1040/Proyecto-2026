@@ -66,5 +66,13 @@
     });
   });
 
-  window.AylluRut = { formatear: formatear, esValido: esValido };
+  function formatearTextos(raiz) {
+    raiz.querySelectorAll("[data-rut-visible]").forEach(function (elemento) {
+      var rut = elemento.textContent.trim();
+      if (esValido(rut)) elemento.textContent = formatear(rut);
+    });
+  }
+
+  formatearTextos(document);
+  window.AylluRut = { formatear: formatear, esValido: esValido, formatearTextos: formatearTextos };
 })();

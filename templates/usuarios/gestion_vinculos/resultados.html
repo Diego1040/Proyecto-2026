@@ -1,0 +1,12 @@
+{% load rut_presentacion %}
+{% if resultados %}
+<ul class="gj-resultados-vinculo" aria-label="Coincidencias">
+  {% for registro in resultados %}
+  <li><a data-gj-vinculo-paso href="{{ url }}&amp;seleccionado={{ registro.pk }}">
+    <strong>{{ registro.nombres }} {{ registro.apellidos }}</strong>
+    <small><span data-rut-visible>{{ registro.rut|rut_visible }}</span>{% if origen == "apoderado" %} · {{ registro.edad }} años{% endif %}{% if registro.estado_vinculo %} · {{ registro.estado_vinculo }}{% endif %}</small>
+  </a></li>
+  {% endfor %}
+</ul>
+{% if hay_mas %}<p class="cat-nota gj-estado-busqueda">Se muestran 8 resultados. Refina la búsqueda.</p>{% endif %}
+{% elif consulta|length >= 2 %}<p class="cat-nota gj-estado-busqueda">No se encontraron fichas compatibles.</p>{% endif %}

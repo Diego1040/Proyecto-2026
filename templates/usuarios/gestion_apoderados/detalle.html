@@ -1,0 +1,45 @@
+{% extends "usuarios/gestion_jugadores/base.html" %}
+{% block titulo %}Ficha de {{ apoderado.nombres }} {{ apoderado.apellidos }} · Ayllu Basket{% endblock %}
+{% block gestion %}
+<a class="cat-volver" href="{{ volver }}">← {{ volver_etiqueta }}</a>
+<header class="cat-cabecera">
+  <div><h1>{{ apoderado.nombres }} {{ apoderado.apellidos }}</h1><p class="sub">Ficha de apoderado · <span data-gj-rut>{{ apoderado.rut }}</span></p></div>
+  <a class="btn" data-gj-abrir-edicion href="{{ url_edicion }}?volver={{ volver|urlencode:'' }}">{{ form.titulo_edicion }}</a>
+</header>
+<dl class="tarjeta cat-identidad gj-identidad">
+  <div><dt>RUT</dt><dd data-gj-rut>{{ apoderado.rut }}</dd></div>
+  <div><dt>Teléfono</dt><dd>{{ telefono_visible|default:"Sin registrar" }}</dd></div>
+  <div><dt>Correo registrado</dt><dd>{{ apoderado.email|default:"Sin registrar" }}</dd></div>
+  <div><dt>Estado de cuenta</dt><dd><span class="cat-estado gj-acceso-{{ apoderado.estado_cuenta }}">{{ cuenta_etiqueta }}</span></dd></div>
+  {% if apoderado.usuario %}<div><dt>Correo de autenticación</dt><dd>{{ apoderado.usuario.email|default:"Sin registrar" }}</dd></div>{% endif %}
+</dl>
+<div class="gj-vinculos-cabecera"><h2 class="cat-contador">Jugadores vinculados</h2>
+  <a class="btn" data-gj-vinculo href="{% url 'gestion_vinculo_nuevo' 'apoderado' apoderado.pk 'crear' %}?volver={{ url_detalle|urlencode:'' }}">Vincular jugador</a>
+</div>
+{% if vinculos %}
+<div class="tarjeta gj-tabla-vinculos" role="region" aria-label="Tabla de jugadores vinculados" tabindex="0">
+  <table aria-label="Jugadores vinculados">
+    <thead><tr><th scope="col">Jugador</th><th scope="col">Categoría / edad</th><th scope="col">Parentesco</th><th scope="col">Principal</th><th scope="col">Autorización de gestión</th><th scope="col">Estado del vínculo</th><th scope="col">Acciones</th></tr></thead>
+    <tbody>
+    {% for vinculo in vinculos %}
+      <tr{% if not vinculo.activo %} class="gj-vinculo-historico"{% endif %}>
+        <td><a class="cat-enlace" href="{{ vinculo.url_ficha_relacionada }}"><strong>{{ vinculo.jugador.nombres }} {{ vinculo.jugador.apellidos }}</strong></a><br><small data-gj-rut>{{ vinculo.jugador.rut }}</small></td>
+        <td>{{ vinculo.jugador.categoria_actual|default:"Sin asignar" }}<br><small>{{ vinculo.jugador.edad }} años</small></td>
+        <td>{{ vinculo.parentesco|default:"Sin registrar" }}</td>
+        <td>{{ vinculo.es_principal|yesno:"Sí,No" }}</td>
+        <td>{% if vinculo.puede_gestionar %}Sí{% if not vinculo.activo %} (histórica){% elif apoderado.estado_cuenta != "activa" %} (sin acceso){% endif %}{% else %}No{% endif %}</td>
+        <td><span class="cat-estado {% if vinculo.activo %}cat-estado-activo{% endif %}">{{ vinculo.activo|yesno:"Activo,Histórico (inactivo)" }}</span></td>
+        <td>{% if vinculo.jugador.edad < 18 %}{% include "usuarios/gestion_vinculos/acciones.html" with origen="apoderado" origen_id=apoderado.pk es_menor=True %}{% else %}{% include "usuarios/gestion_vinculos/acciones.html" with origen="apoderado" origen_id=apoderado.pk es_menor=False %}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}<p class="tarjeta cat-dato">Sin jugadores vinculados.</p>{% endif %}
+{% include "usuarios/gestion_vinculos/modal.html" %}
+<dialog class="tarjeta gj-modal" data-gj-modal data-gj-detalle="{{ url_detalle }}" aria-labelledby="gj-titulo-edicion" {% if abrir_edicion %}data-gj-autoabrir{% endif %}>
+  <header class="gj-modal-cabecera"><h2 id="gj-titulo-edicion">{{ form.titulo_edicion }}</h2><button class="btn gris chico" type="button" data-gj-cerrar aria-label="Cerrar edición">✕</button></header>
+  {% include "usuarios/gestion_jugadores/formulario_edicion.html" with en_modal=True %}
+</dialog>
+{% if abrir_edicion %}<noscript><p><a href="{{ url_edicion }}?volver={{ volver|urlencode:'' }}">Abrir formulario completo</a></p></noscript>{% endif %}
+{% endblock %}

@@ -19,10 +19,11 @@ from .forms_gestion_jugadores import (
     AntecedentesJugadorForm, FiltrosJugadores,
 )
 from .models import ApoderadoJugador, Jugador
+from .navegacion_gestion import enlace_ficha_relacionada, navegacion_ficha
 from .permisos import administracion_requerida
 from .services import registrar_auditoria
 from .validators import validar_telefono
-from .views_categorias import buscar_jugador, regreso
+from .views_categorias import buscar_jugador
 from .views_inactividad import jugadores_operativos
 
 
@@ -123,12 +124,15 @@ def listado(request):
 
 
 def contexto_ficha(request, jugador):
-    volver = regreso(request, reverse("gestion_jugadores"), {"gestion_jugadores"})
-    url_detalle = reverse("detalle_gestion_jugador", args=[jugador.pk], query={"volver": volver})
+    navegacion = navegacion_ficha(
+        request, pk=jugador.pk, listado="gestion_jugadores", ficha="detalle_gestion_jugador",
+        listado_relacionado="gestion_apoderados", ficha_relacionada="detalle_gestion_apoderado",
+    )
     vinculos = jugador.vinculos_apoderados.select_related("apoderado__usuario").annotate(
         estado_cuenta=estado_cuenta("apoderado__usuario__"),
     ).order_by("-activo", "-es_principal", "apoderado__apellidos", "apoderado__nombres", "pk")
     for vinculo in vinculos:
+        vinculo.url_ficha_relacionada = enlace_ficha_relacionada("detalle_gestion_apoderado", vinculo.apoderado_id, navegacion)
         vinculo.cuenta_etiqueta = ACCESOS[vinculo.estado_cuenta]
         vinculo.telefono_visible = telefono_visible(vinculo.apoderado.telefono)
     operable = jugadores_operativos().filter(pk=jugador.pk).exists()
@@ -137,7 +141,10 @@ def contexto_ficha(request, jugador):
         request.user.has_perm("usuarios.change_periodoinactividad")
     ) and (operable or jugador.periodos_inactividad.exists())
     return {
-        "jugador": jugador, "vinculos": vinculos, "volver": volver, "url_detalle": url_detalle,
+        "jugador": jugador, "vinculos": vinculos, **navegacion,
+        "url_edicion": reverse("editar_gestion_jugador", args=[jugador.pk]),
+        "volver_etiqueta": "Volver a jugadores" if navegacion["desde_listado"] else "Volver al apoderado",
+        "seccion": "jugadores",
         "acceso_etiqueta": ACCESOS[jugador.estado_acceso],
         "cuenta_etiqueta": ACCESOS[jugador.estado_cuenta_propia],
         "acceso_habilitado": jugador.estado_acceso in ACCESOS_HABILITADOS,

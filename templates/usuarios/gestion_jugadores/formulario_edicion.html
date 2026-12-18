@@ -1,5 +1,4 @@
-{% if jugador.usuario_id %}<p class="cat-nota">Esta ficha tiene una cuenta asociada. Los nombres y apellidos requieren revisión de identidad antes de modificarse.</p>{% endif %}
-<form method="post" action="{% url 'editar_gestion_jugador' jugador.pk %}?volver={{ volver|urlencode:'' }}{% if en_modal %}&amp;modal=1{% endif %}" class="gj-formulario" novalidate data-gestionar-antecedentes{% if abrir_edicion %} data-edicion-con-errores{% endif %}>
+<form method="post" action="{{ url_edicion }}?volver={{ volver|urlencode:'' }}{% if en_modal %}&amp;modal=1{% endif %}" class="gj-formulario" novalidate data-gestionar-antecedentes{% if abrir_edicion %} data-edicion-con-errores{% endif %}>
   {% csrf_token %}
   {{ form.revision }}
   {{ form.non_field_errors }}{{ form.revision.errors }}
@@ -13,7 +12,7 @@
   {% endfor %}
   <div class="cat-botones">
     {% if en_modal %}<button class="btn gris" type="button" data-gj-cerrar>Cancelar</button>{% else %}<a class="btn gris" href="{{ url_detalle }}">Cancelar</a>{% endif %}
-    <button class="btn" type="submit">Confirmar cambios</button>
+    <button class="btn" type="submit">Guardar cambios</button>
   </div>
   {% if en_modal %}
   <div class="cat-aviso gj-descartar" data-gj-descartar hidden>

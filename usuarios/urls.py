@@ -6,6 +6,7 @@ from . import views_categorias
 from . import views_inactividad
 from . import views_gestion_usuarios
 from . import views_gestion_jugadores
+from . import views_gestion_apoderados, views_gestion_vinculos
 from . import views_mi_cuenta
 
 urlpatterns = [
@@ -15,6 +16,11 @@ urlpatterns = [
     path("administracion/jugadores/", views_gestion_jugadores.listado, name="gestion_jugadores"),
     path("administracion/jugadores/<int:pk>/", views_gestion_jugadores.detalle, name="detalle_gestion_jugador"),
     path("administracion/jugadores/<int:pk>/editar/", views_gestion_jugadores.editar, name="editar_gestion_jugador"),
+    path("administracion/apoderados/", views_gestion_apoderados.listado, name="gestion_apoderados"),
+    path("administracion/apoderados/<int:pk>/", views_gestion_apoderados.detalle, name="detalle_gestion_apoderado"),
+    path("administracion/apoderados/<int:pk>/editar/", views_gestion_apoderados.editar, name="editar_gestion_apoderado"),
+    path("administracion/vinculos/<str:origen>/<int:pk>/<str:accion>/", views_gestion_vinculos.operacion, name="gestion_vinculo_nuevo"),
+    path("administracion/vinculos/<str:origen>/<int:pk>/<str:accion>/<int:vinculo_id>/", views_gestion_vinculos.operacion, name="gestion_vinculo_existente"),
     path("administracion/inactividad/", views_inactividad.listado, name="gestion_inactividad"),
     path("administracion/inactividad/<int:pk>/", views_inactividad.detalle, name="inactividad_jugador"),
     path("administracion/usuarios/", views_gestion_usuarios.listado_usuarios, name="gestion_usuarios"),
