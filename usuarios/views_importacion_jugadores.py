@@ -5,11 +5,8 @@ import logging
 import re
 import unicodedata
 from datetime import date
-from functools import wraps
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.http import FileResponse, Http404
 from django.shortcuts import redirect, render
@@ -19,8 +16,6 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from openpyxl import load_workbook
 
-from deportivo.permisos import es_administracion
-
 from . import temporales_importacion_jugadores as temporales
 from .forms import ImportacionJugadoresForm
 from .importacion_jugadores import (
@@ -28,6 +23,7 @@ from .importacion_jugadores import (
     importar_archivo_jugadores, validar_archivo_jugadores,
 )
 from .plantilla_importacion_jugadores import preparar_plantilla_jugadores
+from .permisos import administracion_requerida
 
 
 logger = logging.getLogger(__name__)
@@ -41,16 +37,6 @@ RESULTADOS = {
     "POLÍTICA PENDIENTE": ("errores", "Requiere revisión"),
     "EXISTENTE SIN CAMBIOS": ("existentes", "Existente sin cambios"),
 }
-
-
-def administracion_requerida(vista):
-    @login_required
-    @wraps(vista)
-    def protegida(request, *args, **kwargs):
-        if not request.user.is_active or not es_administracion(request.user):
-            raise PermissionDenied
-        return vista(request, *args, **kwargs)
-    return protegida
 
 
 def _sesion(request):

@@ -76,7 +76,37 @@ _SCRIPT_TELEFONO = """<script>(function(){if(window.aylluTelefono)return;window.
 function f(v){var d=(v||"").replace(/\\D/g,"");function q(x){if(x.indexOf("569")===0)return x.slice(3);if(x.indexOf("56")===0)return x.slice(2);return x;}
 d=q(d);if(d.length>8)d=q(d);if(d.length>8&&d.charAt(0)==="9")d=d.slice(1);d=d.slice(0,8);
 return "+56 9 "+(d.length>4?d.slice(0,4)+" "+d.slice(4):d);}
-function iniciar(i){if(i.value)i.value=f(i.value);
+function completo(v){var d=v.trim().replace(/[\\s\\-().]/g,""),m=/^(?:\\+?56)?(9[0-9]{8})$/.exec(d);
+return m?"+56 9 "+m[1].slice(1,5)+" "+m[1].slice(5):null;}
+function estricto(i){
+var prefijo="+56 9 ",anterior=i.value;
+function cambiar(v){i.value=v;anterior=v;i.setCustomValidity("");}
+function avisar(){i.setCustomValidity("Pega un celular chileno válido con ocho dígitos después de +56 9.");i.dispatchEvent(new Event("input",{bubbles:true}));}
+if(completo(i.value))cambiar(completo(i.value));
+i.addEventListener("focus",function(){if(!i.value)cambiar(prefijo);});
+i.addEventListener("beforeinput",function(e){
+if(e.inputType.indexOf("insert")===0&&e.inputType!=="insertFromPaste"&&e.data!==null){
+if(/^[0-9]{1,8}$/.test(e.data)&&(!i.value||(i.selectionStart===0&&i.selectionEnd===i.value.length))){
+e.preventDefault();cambiar(prefijo+e.data.slice(0,4)+(e.data.length>4?" "+e.data.slice(4):""));i.dispatchEvent(new Event("input",{bubbles:true}));return;}
+if(!/^[0-9]+$/.test(e.data)||i.selectionStart<prefijo.length||i.value.slice(prefijo.length).replace(/\\D/g,"").length-i.value.slice(i.selectionStart,i.selectionEnd).replace(/\\D/g,"").length+e.data.length>8)e.preventDefault();
+}
+});
+i.addEventListener("input",function(e){
+if(!e.isTrusted)return;
+if(!i.value){cambiar("");return;}
+if(i.value.indexOf(prefijo)===0&&/^[0-9 ]{0,9}$/.test(i.value.slice(prefijo.length))){
+var d=i.value.slice(prefijo.length).replace(/ /g,"");
+if(d.length<=8){cambiar(prefijo+d.slice(0,4)+(d.length>4?" "+d.slice(4):""));return;}
+}
+i.value=anterior;
+});
+i.addEventListener("paste",function(e){e.preventDefault();var v=e.clipboardData.getData("text"),n=completo(v);
+if(!n&&/^[0-9]{8}$/.test(v.trim()))n=completo("9"+v.trim());
+if(!n){avisar();return;}cambiar(n);i.dispatchEvent(new Event("input",{bubbles:true}));});
+i.addEventListener("blur",function(){if(i.value===prefijo)cambiar("");});
+i.form?.addEventListener("reset",function(){setTimeout(function(){anterior=i.value;i.setCustomValidity("");},0);});
+}
+function iniciar(i){if(i.dataset.telefono==="cl-estricto"){estricto(i);return;}if(i.value)i.value=f(i.value);
 i.addEventListener("focus",function(){if(!i.value)i.value="+56 9 ";});
 i.addEventListener("input",function(){i.value=f(i.value);});
 i.addEventListener("blur",function(){if(i.value.replace(/\\D/g,"")==="569")i.value="";});}

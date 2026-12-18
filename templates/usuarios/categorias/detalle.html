@@ -1,7 +1,7 @@
 {% extends "usuarios/categorias/base.html" %}
 {% block titulo %}Categoría de {{ jugador.nombres }} {{ jugador.apellidos }} · Ayllu Basket{% endblock %}
 {% block modulo %}
-<a class="cat-volver" href="{{ volver }}">← Volver a categorías</a>
+<a class="cat-volver" href="{{ volver }}">← {% if volver_a_ficha %}Volver a la ficha{% else %}Volver a categorías{% endif %}</a>
 <header class="cat-cabecera"><div><h1>{{ jugador.nombres }} {{ jugador.apellidos }}</h1>
 </div></header>
 <dl class="tarjeta cat-identidad">

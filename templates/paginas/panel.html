@@ -76,6 +76,7 @@
     {% if es_administracion %}
       <section class="grupo-tareas">
         <h2>Gestión de jugadores</h2>
+        {% include "componentes/acceso.html" with destino="gestion_jugadores" titulo="Gestionar jugadores" descripcion="Consultar fichas deportivas, antecedentes y estado de acceso." %}
         {% if perms.usuarios.view_periodoinactividad or perms.usuarios.change_periodoinactividad %}
           {% include "componentes/acceso.html" with destino="gestion_inactividad" titulo="Gestión de inactividad" descripcion="Registrar recesos, reincorporaciones y consultar el historial." %}
         {% endif %}

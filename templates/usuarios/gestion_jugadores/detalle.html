@@ -1,0 +1,86 @@
+{% extends "usuarios/gestion_jugadores/base.html" %}
+{% block titulo %}Ficha de {{ jugador.nombres }} {{ jugador.apellidos }} · Ayllu Basket{% endblock %}
+{% block gestion %}
+<a class="cat-volver" href="{{ volver }}">← Volver a jugadores</a>
+<header class="cat-cabecera">
+  <div><h1>{{ jugador.nombres }} {{ jugador.apellidos }}</h1><p class="sub">Ficha deportiva · <span data-gj-rut>{{ jugador.rut }}</span></p></div>
+  <a class="btn" data-gj-abrir-edicion href="{% url 'editar_gestion_jugador' jugador.pk %}?volver={{ volver|urlencode:'' }}">{{ form.titulo_edicion }}</a>
+</header>
+<dl class="tarjeta cat-identidad gj-identidad">
+  <div><dt>RUT</dt><dd data-gj-rut>{{ jugador.rut }}</dd></div>
+  <div><dt>Fecha de nacimiento</dt><dd>{{ jugador.fecha_nacimiento|date:"d/m/Y" }}</dd></div>
+  <div><dt>Edad cronológica</dt><dd>{{ jugador.edad }} años · {% if jugador.es_menor %}Menor de edad{% else %}Adulto{% endif %}</dd></div>
+  <div><dt>Rama deportiva</dt><dd>{{ jugador.get_rama_display }}</dd></div>
+  <div><dt>Categoría</dt><dd>{{ jugador.categoria_actual|default:"Sin asignar" }}{% if jugador.categoria_actual and not jugador.categoria_actual.activa %} (histórica){% endif %}</dd></div>
+  <div><dt>Estado deportivo</dt><dd><span class="cat-estado cat-estado-{{ jugador.estado|lower }}">{{ jugador.get_estado_display }}</span></dd></div>
+  <div><dt>Estado de acceso</dt><dd><span class="cat-estado gj-acceso-{{ jugador.estado_acceso }}">{{ acceso_etiqueta }}</span></dd></div>
+  <div><dt>Solicitud de inscripción</dt><dd>{% if solicitud %}Con solicitud asociada · {{ solicitud.get_estado_display }}{% else %}Sin solicitud asociada{% endif %}</dd></div>
+</dl>
+<div class="cat-par">
+  <section class="tarjeta cat-dato gj-seccion">
+    <h2>Información de contacto</h2>
+    <dl class="cat-datos">
+      {% if jugador.es_menor or jugador.telefono_contacto_apoderado_importado %}
+      <dt>Teléfono de contacto del apoderado importado{% if not jugador.es_menor %} (histórico){% endif %}</dt><dd>{{ telefono_importado|default:"Sin registrar" }}</dd>
+      <dd class="cat-nota">Antecedente informado por el club. La identidad y representación deben verificarse.</dd>
+      {% endif %}
+      {% if not jugador.es_menor or jugador.telefono %}
+      <dt>{% if jugador.es_menor %}Teléfono registrado en la ficha (por verificar){% else %}Teléfono personal del jugador{% endif %}</dt><dd>{{ telefono_personal|default:"Sin registrar" }}</dd>
+      {% endif %}
+      {% if jugador.email %}<dt>Correo de la ficha</dt><dd>{{ jugador.email }}</dd>{% endif %}
+    </dl>
+  </section>
+  <section class="tarjeta cat-dato gj-seccion">
+    <h2>Cuenta personal</h2>
+    {% if jugador.usuario %}
+    <dl class="cat-datos">
+      <dt>RUT de la cuenta</dt><dd data-gj-rut>{{ jugador.usuario.rut }}</dd>
+      <dt>Correo de la cuenta</dt><dd>{{ jugador.usuario.email|default:"Sin registrar" }}</dd>
+      <dt>Estado de la cuenta</dt><dd><span class="cat-estado gj-acceso-{{ jugador.estado_cuenta_propia }}">{{ cuenta_etiqueta }}</span></dd>
+    </dl>
+    {% if jugador.es_menor %}<p class="cat-nota">El acceso del menor se evalúa mediante sus apoderados vinculados.</p>{% endif %}
+    {% elif jugador.es_menor %}<p>El acceso del menor se gestiona mediante sus apoderados.</p>
+    {% else %}<p>Sin cuenta personal asociada.</p>{% endif %}
+  </section>
+</div>
+<h2 class="cat-contador">Apoderados vinculados</h2>
+{% if vinculos %}
+<div class="tarjeta gj-tabla-vinculos" role="region" aria-label="Tabla de apoderados vinculados" tabindex="0">
+  <table aria-label="Apoderados vinculados">
+    <thead><tr>
+      <th scope="col">Apoderado</th><th scope="col">Parentesco</th><th scope="col">Principal</th>
+      <th scope="col">Autorización de gestión</th><th scope="col">Estado de la cuenta</th>
+      <th scope="col">Estado del vínculo</th><th scope="col">Teléfono del apoderado registrado</th>
+    </tr></thead>
+    <tbody>
+    {% for vinculo in vinculos %}
+      <tr{% if not vinculo.activo %} class="gj-vinculo-historico"{% endif %}>
+        <td><strong>{{ vinculo.apoderado.nombres }} {{ vinculo.apoderado.apellidos }}</strong></td>
+        <td>{{ vinculo.parentesco|default:"Sin registrar" }}</td>
+        <td>{{ vinculo.es_principal|yesno:"Sí,No" }}</td>
+        <td>{% if vinculo.puede_gestionar %}Sí{% if not vinculo.activo %} (histórica){% elif vinculo.estado_cuenta != "activa" %} (sin acceso){% endif %}{% else %}No{% endif %}</td>
+        <td><span class="cat-estado gj-acceso-{{ vinculo.estado_cuenta }}">{{ vinculo.cuenta_etiqueta }}</span></td>
+        <td><span class="cat-estado {% if vinculo.activo %}cat-estado-activo{% endif %}">{{ vinculo.activo|yesno:"Activo,Histórico (inactivo)" }}</span></td>
+        <td>{{ vinculo.telefono_visible|default:"Sin registrar" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}<p class="tarjeta cat-dato">Sin apoderados vinculados.</p>{% endif %}
+{% if puede_categorias or puede_inactividad %}
+<h2 class="cat-contador">Gestión deportiva</h2>
+<div class="cat-botones">
+  {% if puede_categorias %}<a class="btn gris" href="{% url 'detalle_categoria_jugador' jugador.pk %}?volver={{ url_detalle|urlencode:'' }}">Categorías y excepciones</a>{% endif %}
+  {% if puede_inactividad %}<a class="btn gris" href="{% url 'inactividad_jugador' jugador.pk %}?volver={{ url_detalle|urlencode:'' }}">Gestión de inactividad</a>{% endif %}
+</div>
+{% endif %}
+<dialog class="tarjeta gj-modal" data-gj-modal data-gj-detalle="{{ url_detalle }}" aria-labelledby="gj-titulo-edicion" {% if abrir_edicion %}data-gj-autoabrir{% endif %}>
+  <header class="gj-modal-cabecera">
+    <h2 id="gj-titulo-edicion">{{ form.titulo_edicion }}</h2>
+    <button class="btn gris chico" type="button" data-gj-cerrar aria-label="Cerrar edición">✕</button>
+  </header>
+  {% include "usuarios/gestion_jugadores/formulario_edicion.html" with en_modal=True %}
+</dialog>
+{% if abrir_edicion %}<noscript><p><a href="{% url 'editar_gestion_jugador' jugador.pk %}?volver={{ volver|urlencode:'' }}">Abrir el formulario completo de edición</a></p></noscript>{% endif %}
+{% endblock %}

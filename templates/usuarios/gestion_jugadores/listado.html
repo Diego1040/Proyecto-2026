@@ -1,0 +1,40 @@
+{% extends "usuarios/gestion_jugadores/base.html" %}
+{% block titulo %}Gestión de jugadores · Ayllu Basket{% endblock %}
+{% block gestion %}
+<header class="cat-cabecera"><div>
+  <h1>Gestión de jugadores</h1>
+  <p class="sub">Consulta todas las fichas deportivas y su estado de acceso a la plataforma.</p>
+</div></header>
+<section class="gj-indicadores" aria-label="Indicadores de jugadores">
+  <div class="tarjeta cat-dato"><h2>Total de jugadores</h2><strong>{{ total }}</strong></div>
+  <div class="tarjeta cat-dato"><h2>Activos deportivamente</h2><strong>{{ activos }}</strong></div>
+  <div class="tarjeta cat-dato"><h2>Sin acceso habilitado</h2><strong>{{ sin_acceso }}</strong></div>
+</section>
+<form method="get" class="tarjeta cat-filtros cat-filtros-listado gj-filtros" aria-label="Filtrar jugadores">
+  {% for campo in form %}<div class="cat-campo{% if campo.name == 'q' %} cat-busqueda{% endif %}">{{ campo.label_tag }}{{ campo }}{{ campo.errors }}</div>{% endfor %}
+  <div class="cat-botones">
+    <button class="btn" type="submit">Filtrar</button>
+    <a class="cat-enlace" href="{% url 'gestion_jugadores' %}">Limpiar filtros</a>
+  </div>
+</form>
+{{ opciones_acceso|json_script:"gj-opciones-acceso" }}
+<h2 class="cat-contador">{{ pagina.paginator.count }} jugador{{ pagina.paginator.count|pluralize:",es" }} encontrado{{ pagina.paginator.count|pluralize:"s" }}</h2>
+<div class="tarjeta cat-lista gj-lista" role="table" aria-label="Jugadores">
+  <div class="cat-fila cat-columnas" role="row">
+    <span role="columnheader">Jugador y RUT</span><span role="columnheader">Categoría y edad</span>
+    <span role="columnheader">Estado deportivo</span><span role="columnheader">Estado de acceso</span><span role="columnheader">Acciones</span>
+  </div>
+  {% for jugador in pagina %}
+  <div class="cat-fila" role="row">
+    <div role="cell"><strong>{{ jugador.nombres }} {{ jugador.apellidos }}</strong><small data-gj-rut>{{ jugador.rut }}</small></div>
+    <div role="cell"><span class="cat-movil">Categoría</span>{{ jugador.categoria_actual|default:"Sin asignar" }}<small>{{ jugador.edad }} años</small></div>
+    <div role="cell"><span class="cat-movil">Estado deportivo</span><span class="cat-estado cat-estado-{{ jugador.estado|lower }}">{{ jugador.get_estado_display }}</span></div>
+    <div role="cell"><span class="cat-movil">Estado de acceso</span><span class="cat-estado gj-acceso-{{ jugador.estado_acceso }}">{{ jugador.acceso_etiqueta }}</span></div>
+    <span class="gj-accion" role="cell"><a class="btn gris chico" aria-label="Ver ficha de {{ jugador.nombres }} {{ jugador.apellidos }}" href="{% url 'detalle_gestion_jugador' jugador.pk %}?volver={{ request.get_full_path|urlencode:'' }}">Ver ficha</a></span>
+  </div>
+  {% empty %}
+    <p class="vacio">{% if total %}No se encontraron jugadores con estos filtros.{% else %}Todavía no hay fichas deportivas registradas.{% endif %}</p>
+  {% endfor %}
+</div>
+{% include "usuarios/categorias/paginacion.html" %}
+{% endblock %}

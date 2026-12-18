@@ -5,12 +5,16 @@ from . import views, views_importacion_jugadores
 from . import views_categorias
 from . import views_inactividad
 from . import views_gestion_usuarios
+from . import views_gestion_jugadores
 from . import views_mi_cuenta
 
 urlpatterns = [
     path("", views.inicio, name="inicio"),
     path("panel/", views.panel, name="panel"),
     path("cuenta/datos/", views_mi_cuenta.editar_mi_cuenta, name="editar_mi_cuenta"),
+    path("administracion/jugadores/", views_gestion_jugadores.listado, name="gestion_jugadores"),
+    path("administracion/jugadores/<int:pk>/", views_gestion_jugadores.detalle, name="detalle_gestion_jugador"),
+    path("administracion/jugadores/<int:pk>/editar/", views_gestion_jugadores.editar, name="editar_gestion_jugador"),
     path("administracion/inactividad/", views_inactividad.listado, name="gestion_inactividad"),
     path("administracion/inactividad/<int:pk>/", views_inactividad.detalle, name="inactividad_jugador"),
     path("administracion/usuarios/", views_gestion_usuarios.listado_usuarios, name="gestion_usuarios"),

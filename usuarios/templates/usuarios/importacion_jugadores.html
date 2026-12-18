@@ -80,6 +80,7 @@
         <div class="hu19-fila">
           <div>
             <h2>{% if proceso.rollback %}Importación revertida{% elif resultado %}Importación finalizada{% else %}Resumen de validación{% endif %}</h2>
+            {% if resultado and not proceso.rollback %}<p><a class="boton-linea" href="{% url 'gestion_jugadores' %}">Ir a Gestión de jugadores</a></p>{% endif %}
             {% if not resultado %}<p>Aún no se han guardado jugadores.</p>{% endif %}
             <p class="sub"><strong>{{ proceso.nombre }}</strong> · Temporada {{ proceso.temporada }}</p>
           </div>

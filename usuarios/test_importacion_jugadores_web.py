@@ -399,6 +399,7 @@ class ImportacionJugadoresWebTest(TestCase):
         with patch("usuarios.views_importacion_jugadores.importar_archivo_jugadores", wraps=importar_archivo_jugadores) as importar:
             respuesta = self.confirmar(temporada=2027, categoria_id=999999, filas="[]", cantidad=0, archivo="otra-ruta.xlsx")
         self.assertRedirects(respuesta, self.ruta("resultado"))
+        self.assertContains(self.client.get(self.ruta("resultado")), reverse("gestion_jugadores"))
         self.assertEqual(importar.call_args.kwargs, {"temporada": 2026, "fecha_referencia": REFERENCIA})
         self.assertEqual(Jugador.objects.count(), 2)
         self.assertEqual(HistorialCategoria.objects.count(), 2)

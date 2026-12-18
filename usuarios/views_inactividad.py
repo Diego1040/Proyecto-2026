@@ -170,7 +170,7 @@ def _detalle(request, pk):
         formulario.fields["fecha_inicio"].widget.attrs.update(min=desde.isoformat(), max=hoy.isoformat())
         fecha_inicio_valor = formulario["fecha_inicio"].value()
         formulario.fields["fecha_hasta"].widget.attrs.update(min=str(fecha_inicio_valor or desde.isoformat()))
-    volver = regreso(request, reverse("gestion_inactividad"), {"gestion_inactividad"})
+    volver = regreso(request, reverse("gestion_inactividad"), {"gestion_inactividad", "detalle_gestion_jugador"})
     if request.method == "POST":
         if not administrador or not operable:
             raise PermissionDenied
@@ -205,5 +205,6 @@ def _detalle(request, pk):
         "reincorporacion_pendiente": bool(abierto and abierto.fecha_hasta and abierto.fecha_hasta < hoy),
         "abierto": abierto, "accion": accion, "revision": revision,
         "form": formulario, "puede_operar": puede_operar, "volver": volver, "operable": operable,
+        "volver_a_ficha": volver.split("?", 1)[0] == reverse("detalle_gestion_jugador", args=[pk]),
         "situacion_incoherente": not registrar and not cerrar, "sin_fecha": desde > hoy, "primera_fecha": desde,
     })

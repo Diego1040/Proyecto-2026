@@ -119,9 +119,10 @@ def ficha(request, pk):
     restaurar = bool(destinos and natural in destinos)
     revisar = (excepcion and natural != jugador.categoria_actual
                and jugador.categoria_actual not in ascensos_por_edad(jugador, natural, reglas))
+    volver = regreso(request, reverse("categorias_jugadores"), {"categorias_jugadores", "detalle_gestion_jugador"})
     return {"jugador": jugador, "natural": natural, "excepcion": excepcion, "revisar": revisar,
             "destinos": destinos, "edad_deportiva": timezone.localdate().year - jugador.fecha_nacimiento.year if jugador.fecha_nacimiento else None, "restaurar": restaurar, "revision": ultimo.pk if ultimo else 0,
-            "volver": regreso(request, reverse("categorias_jugadores"), {"categorias_jugadores"})}
+            "volver": volver, "volver_a_ficha": volver.split("?", 1)[0] == reverse("detalle_gestion_jugador", args=[pk])}
 
 
 @administracion

@@ -1,0 +1,20 @@
+{% extends "usuarios/categorias/base.html" %}
+{% load static %}
+{% block extra_css %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/gestion-jugadores.css' %}">
+{% endblock %}
+{% block modulo %}
+<a class="cat-volver" href="{% url 'panel' %}">← Volver a mi panel</a>
+<nav class="cat-botones gj-nav" aria-label="Gestión administrativa">
+  <a class="btn" href="{% url 'gestion_jugadores' %}" aria-current="page">Jugadores</a>
+  <span class="gj-nav-pendiente" aria-disabled="true">Apoderados</span>
+  <span class="gj-nav-pendiente" aria-disabled="true">Solicitudes de acceso</span>
+</nav>
+{% block gestion %}{% endblock %}
+{% endblock %}
+{% block extra_js %}
+{{ block.super }}
+<script defer src="{% static 'js/rut.js' %}"></script>
+<script defer src="{% static 'js/gestion-jugadores.js' %}"></script>
+{% endblock %}
