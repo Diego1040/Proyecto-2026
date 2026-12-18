@@ -46,7 +46,7 @@ pip install -r requirements.txt
 
 ```bash
 python manage.py migrate
-python manage.py cargar_categorias          # 11 categorías de la temporada
+python manage.py cargar_categorias          # 10 categorías vigentes de la temporada
 python manage.py configurar_tesoreria       # grupo y permisos de Tesorería
 python manage.py configurar_institucional   # grupos Secretaría y Comité de Disciplina
 python manage.py configurar_inactividad     # permisos de Gestión de inactividad para Administración
@@ -54,6 +54,8 @@ python manage.py createsuperuser            # se inicia sesión con RUT (ej. 111
 ```
 
 Los roles (Administración, Tesorería, Entrenador, Secretaría, Comité de Disciplina) se asignan como grupos desde `/admin/`.
+
+Todo Competidor Damas queda fuera del catálogo vigente. La carga de categorías desactiva las categorías obsoletas y conserva las referencias históricas de instalaciones anteriores.
 
 En una instalación existente, ejecuta `python manage.py configurar_inactividad` después de migrar y de tener creado el grupo Administración. El comando se puede repetir y concede consulta, alta y reincorporación en **Mi panel → Gestión de inactividad**.
 
@@ -76,6 +78,8 @@ python manage.py generar_cuotas_mensuales --periodo 2026-11
 python manage.py importar_jugadores planilla.xlsx --validar --temporada 2026
 python manage.py importar_jugadores planilla.xlsx --importar --temporada 2026
 ```
+
+En el Excel, `CONTACTO` corresponde al contacto del apoderado para menores de 18 años al validar la planilla y al teléfono personal desde los 18 años. El sistema conserva ese antecedente en la ficha sin crear cuentas ni relaciones de apoderados automáticamente. Volver a importar la misma ficha no modifica sus antecedentes existentes.
 
 ### Pagos con Webpay Plus
 

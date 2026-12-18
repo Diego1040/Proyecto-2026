@@ -7,11 +7,8 @@ Uso:
 
 El comando es idempotente: se puede volver a ejecutar sin duplicar filas.
 
-IMPORTANTE: los tramos de edad de abajo se dedujeron del informe
-(categorias mixtas hasta U11; U13, U15 y U17 divididas en damas y
-varones; mas la categoria todo competidor para adultos). Antes de
-usarlos como definitivos hay que confirmarlos con la contraparte,
-sobre todo si "todo competidor" se divide por rama o es una sola.
+El catálogo vigente incluye categorías mixtas hasta U11, U13, U15 y
+U17 divididas por rama, y Todo Competidor Varones.
 """
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -20,7 +17,7 @@ from usuarios.models import Categoria, ReglaCategoria
 
 # AGREGO A U7 Y U9
 # (nombre, rama, orden, edad_min, edad_max, activa)
-# Todo Competidor Damas se conserva por historial, pero queda inactiva.
+# Las categorías fuera del catálogo se conservan en instalaciones anteriores.
 CATEGORIAS = [
     ("U7 Mixto",                Categoria.Rama.MIXTO,    1,  6,    7, True),
     ("U9 Mixto",                Categoria.Rama.MIXTO,    2,  8,    9, True),
@@ -32,7 +29,6 @@ CATEGORIAS = [
     ("U17 Damas",               Categoria.Rama.DAMAS,    8, 16,   17, True),
     ("U17 Varones",             Categoria.Rama.VARONES,  9, 16,   17, True),
     ("Todo Competidor Varones", Categoria.Rama.VARONES, 10, 18, None, True),
-    ("Todo Competidor Damas",   Categoria.Rama.DAMAS,   11, 18, None, False),
 ]
 
 
@@ -83,13 +79,11 @@ class Command(BaseCommand):
 
         nombres_vigentes = [c[0] for c in CATEGORIAS]
 
-        obsoletas = Categoria.objects.exclude(nombre__in=nombres_vigentes).filter(activa=True)
-
-        desactivadas = obsoletas.count()
+        obsoletas = Categoria.objects.exclude(nombre__in=nombres_vigentes)
 
         ReglaCategoria.objects.filter(categoria__in=obsoletas, temporada=temporada).update(activa=False)
 
-        obsoletas.update(activa=False)
+        desactivadas = obsoletas.filter(activa=True).update(activa=False)
 
         if opciones.get("verbosity", 1):
             self.stdout.write(

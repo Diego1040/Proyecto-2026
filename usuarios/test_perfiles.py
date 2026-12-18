@@ -81,7 +81,9 @@ class PerfilesBloque13Test(TestCase):
             descripcion="Alerta inactiva",
             activa=False,
         )
-        categoria = Categoria.objects.get(nombre="Todo Competidor Damas")
+        categoria = Categoria.objects.create(
+            nombre="Todo Competidor Damas", rama="DAMAS", orden=11, activa=False,
+        )
         HistorialCategoria.objects.create(
             jugador=cls.jugador_con_cuenta,
             categoria_nueva=categoria,
@@ -362,8 +364,12 @@ class PerfilesBloque13Test(TestCase):
         jugador = Jugador.objects.create(
             usuario=usuario, rut=usuario.rut, nombres="Ana", apellidos="Apoderada",
             fecha_nacimiento=date(1990, 3, 10), rama="DAMAS", email=usuario.email,
+        )
+        # Reproduce una ficha anterior al retiro de la categoría.
+        Jugador.objects.filter(pk=jugador.pk).update(
             categoria_actual=Categoria.objects.get(nombre="Todo Competidor Damas"),
         )
+        jugador.refresh_from_db()
         self.assertTrue(usuario.is_active)
         self.assertEqual(jugador.email, self.apoderado.email)
         anterior = Jugador.objects.values().get(pk=jugador.pk)

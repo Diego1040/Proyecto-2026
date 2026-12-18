@@ -96,6 +96,16 @@ class RegistroPublicoTest(TestCase):
         self.assertFalse(SolicitudInscripcion.objects.exists())
         self.assertFalse(Usuario.objects.exclude(pk=self.administracion.pk).exists())
 
+    def test_post_jugadora_adulta_sin_categoria_vigente_no_crea_cuenta_ni_solicitud(self):
+        respuesta = self.client.post(
+            reverse("registro_jugador_adulto"), self.datos_adulto(rama=Jugador.Rama.DAMAS),
+        )
+        self.assertContains(respuesta, "No hay una categoría femenina vigente compatible")
+        self.assertFalse(Jugador.objects.exists())
+        self.assertFalse(SolicitudInscripcion.objects.exists())
+        self.assertFalse(Usuario.objects.exclude(pk=self.administracion.pk).exists())
+        self.assertEqual(mail.outbox, [])
+
     def test_rut_que_ya_tiene_cuenta_no_crea_duplicado(self):
         existente = Usuario.objects.create_user(
             rut="11111111-1", email="alex@example.com", password="ClaveExistente123!",

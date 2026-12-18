@@ -32,7 +32,7 @@ def preparar_plantilla_jugadores(temporada):
         ("APELLIDOS", "Sí", "Escribe los apellidos con el mismo formato que los nombres."),
         ("F.N", "Sí", f"Fecha Excel o texto DD/MM/AAAA, DD-MM-AAAA o AAAA-MM-DD. Edad admitida: {EDAD_MINIMA_JUGADOR} a {EDAD_MAXIMA_JUGADOR} años."),
         ("CAT.", "No", "Categoría de referencia. Si difiere de la calculada, se debe revisar la fila. En blanco se aplica la categoría calculada."),
-        ("CONTACTO", "No", "Móvil chileno en texto, +569 y 8 dígitos. En categorías menores se trata como contacto de apoderado y no se guarda como teléfono personal."),
+        ("CONTACTO", "No", "Móvil chileno en texto, +569 y 8 dígitos. Si el jugador tiene menos de 18 años se conserva como contacto de su apoderado; desde los 18 años es su teléfono personal."),
         ("RUT", "Sí", "Escribe el RUT con su dígito verificador, idealmente como texto con guion. No repitas RUT."),
         ("ACTIVO", "No", "SI o NO. Si queda vacío, el jugador queda inactivo. En archivos históricos se admite AVTIVO en lugar de ACTIVO."),
         ("GENERO", "Sí", "F para Damas o M para Varones. Se usa para calcular la categoría deportiva."),

@@ -220,7 +220,7 @@ class CategoriasFundacionTest(TestCase):
         self.assertEqual(list(Categoria.objects.filter(
             nombre__startswith="Todo Competidor",
         ).values_list("pk", "nombre")), originales)
-        self.assertEqual(len(originales), 2)
+        self.assertEqual(len(originales), 1)
         self.assertFalse(Categoria.objects.filter(nombre__startswith="T/C").exists())
 
     def test_ascenso_se_conserva_con_nuevos_campos_de_contacto(self):

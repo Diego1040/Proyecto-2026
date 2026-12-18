@@ -324,6 +324,14 @@ class Jugador(models.Model):
         blank=True,
     )
 
+    telefono_contacto_apoderado_importado = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        verbose_name="teléfono de contacto del apoderado importado",
+        help_text="Contacto informado en el Excel para un menor, pendiente de verificar su representación.",
+    )
+
     nombre_contacto_emergencia = models.CharField(
         max_length=150,
         blank=True,
@@ -451,6 +459,20 @@ class Jugador(models.Model):
             raise ValidationError(errores)
 
         validar_identidad_perfil(self)
+        self._validar_asignacion_categoria()
+
+    def _validar_asignacion_categoria(self, using=None):
+        # Una ficha histórica puede conservar su categoría inactiva.
+        if not self.categoria_actual_id:
+            return
+        alias = using or self._state.db
+        if Categoria.objects.using(alias).filter(pk=self.categoria_actual_id, activa=True).exists():
+            return
+        if self.pk and type(self).objects.using(alias).filter(
+            pk=self.pk, categoria_actual_id=self.categoria_actual_id,
+        ).exists():
+            return
+        raise ValidationError({"categoria_actual": "No se puede asignar una categoría inactiva."})
 
     def save(self, *args, **kwargs):
         if self.rut:
@@ -458,6 +480,9 @@ class Jugador(models.Model):
             validar_rut(self.rut)
 
         validar_identidad_perfil(self)
+        campos = kwargs.get("update_fields")
+        if campos is None or {"categoria_actual", "categoria_actual_id"}.intersection(campos):
+            self._validar_asignacion_categoria(using=kwargs.get("using"))
         super().save(*args, **kwargs)
 
 class Apoderado(models.Model):

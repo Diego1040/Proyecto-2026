@@ -1,6 +1,8 @@
+from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 
 from deportivo.permisos import es_administracion
@@ -167,8 +169,23 @@ class ReglaCategoriaAdmin(admin.ModelAdmin):
     )
 
 
+class JugadorAdminForm(forms.ModelForm):
+    class Meta:
+        model = Jugador
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "categoria_actual" in self.fields:
+            categorias = Q(activa=True)
+            if self.instance.pk:
+                categorias |= Q(pk=self.instance.categoria_actual_id)
+            self.fields["categoria_actual"].queryset = Categoria.objects.filter(categorias)
+
+
 @admin.register(Jugador)
 class JugadorAdmin(admin.ModelAdmin):
+    form = JugadorAdminForm
     list_display = (
         "rut",
         "nombres",
@@ -201,7 +218,6 @@ class JugadorAdmin(admin.ModelAdmin):
 
     autocomplete_fields = (
         "usuario",
-        "categoria_actual",
     )
 
     list_editable = (

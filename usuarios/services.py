@@ -131,6 +131,16 @@ def obtener_categoria_automatica(
 
     return reglas.first().categoria
 
+
+def mensaje_sin_categoria(rama, temporada):
+    if rama == Categoria.Rama.DAMAS:
+        return (
+            "No hay una categoría femenina vigente compatible con la edad deportiva "
+            f"para la temporada {temporada}. Consulta a Administración."
+        )
+    return f"No existe una categoría aplicable para el jugador en la temporada {temporada}."
+
+
 @transaction.atomic
 def asignar_categoria_automatica(
     jugador,
@@ -601,10 +611,7 @@ def crear_solicitud_inscripcion(
     )
 
     if categoria is None:
-        raise ValidationError(
-            "No existe una categoría aplicable "
-            "para el jugador."
-        )
+        raise ValidationError(mensaje_sin_categoria(jugador.rama, temporada or fecha_referencia.year))
 
     solicitud = SolicitudInscripcion(
         jugador=jugador,

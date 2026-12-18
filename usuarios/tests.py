@@ -11,7 +11,7 @@ from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Categoria, ReglaCategoria
+from .models import Categoria, Jugador, ReglaCategoria, Usuario
 from .services import calcular_edad, calcular_edad_deportiva, obtener_categoria_automatica
 from .validators import normalizar_rut, validar_rut
 
@@ -141,12 +141,70 @@ class AsignacionCategoriaTest(TestCase):
         with self.assertRaises(ValidationError):
             self.categoria_de(date(2026, 12, 1), Categoria.Rama.DAMAS)
 
-    # Las 11 categorías se conservan registradas; 10 permanecen activas.
-    def test_existen_11_categorias_registradas_y_10_activas(self):
-        self.assertEqual(Categoria.objects.count(), 11)
+    def test_inicializacion_y_recarga_crean_solo_las_diez_categorias_vigentes(self):
+        originales = list(Categoria.objects.values_list("pk", "nombre"))
+        call_command("cargar_categorias", temporada=TEMPORADA, verbosity=0)
+        self.assertEqual(list(Categoria.objects.values_list("pk", "nombre")), originales)
+        self.assertEqual(Categoria.objects.count(), 10)
         self.assertEqual(Categoria.objects.filter(activa=True).count(), 10)
-        categoria_damas = Categoria.objects.get(nombre="Todo Competidor Damas")
-        self.assertFalse(categoria_damas.activa)
+        self.assertEqual(ReglaCategoria.objects.filter(temporada=TEMPORADA, activa=True).count(), 10)
+        self.assertFalse(Categoria.objects.filter(nombre="Todo Competidor Damas").exists())
+
+    def test_categorias_femeninas_vigentes_y_adulta_sin_regla(self):
+        for anio, nombre in ((2014, "U13 Damas"), (2012, "U15 Damas"), (2010, "U17 Damas")):
+            with self.subTest(categoria=nombre):
+                self.assertEqual(self.categoria_de(date(anio, 3, 10), Categoria.Rama.DAMAS).nombre, nombre)
+        self.assertIsNone(self.categoria_de(date(1990, 3, 10), Categoria.Rama.DAMAS))
+
+    def test_recarga_retiro_tc_damas_conserva_fichas_y_reglas_historicas(self):
+        categoria = Categoria.objects.create(nombre="Todo Competidor Damas", rama="DAMAS", orden=11)
+        regla_anterior = ReglaCategoria.objects.create(categoria=categoria, temporada=2025, edad_min=18)
+        regla_actual = ReglaCategoria.objects.create(categoria=categoria, temporada=TEMPORADA, edad_min=18)
+        jugadora = Jugador.objects.create(
+            rut="11111111-1", nombres="Ana", apellidos="Prueba", fecha_nacimiento=date(1990, 3, 10),
+            rama="DAMAS", categoria_actual=categoria,
+        )
+        call_command("cargar_categorias", temporada=TEMPORADA, verbosity=0)
+        categoria.refresh_from_db()
+        regla_actual.refresh_from_db()
+        regla_anterior.refresh_from_db()
+        jugadora.refresh_from_db()
+        self.assertFalse(categoria.activa)
+        self.assertFalse(regla_actual.activa)
+        self.assertTrue(regla_anterior.activa)
+        self.assertEqual(jugadora.categoria_actual_id, categoria.pk)
+        self.assertIsNone(self.categoria_de(jugadora.fecha_nacimiento, jugadora.rama))
+        jugadora.telefono = "+56912345678"
+        jugadora.full_clean()
+        jugadora.save()
+        with self.assertRaisesMessage(ValidationError, "No se puede asignar una categoría inactiva."):
+            Jugador.objects.create(
+                rut="22222222-2", nombres="Otra", apellidos="Prueba", fecha_nacimiento=date(1990, 3, 10),
+                rama="DAMAS", categoria_actual=categoria,
+            )
+
+    def test_admin_rechaza_post_de_categoria_inactiva_y_preserva_selector_historico(self):
+        categoria = Categoria.objects.create(nombre="Todo Competidor Damas", rama="DAMAS", orden=11)
+        jugadora = Jugador.objects.create(
+            rut="11111111-1", nombres="Ana", apellidos="Prueba", fecha_nacimiento=date(1990, 3, 10),
+            rama="DAMAS", categoria_actual=categoria,
+        )
+        categoria.activa = False
+        categoria.save(update_fields=["activa"])
+        administrador = Usuario.objects.create_superuser(rut="99999999-9", password="ClaveSegura123!")
+        self.client.force_login(administrador)
+        alta = reverse("admin:usuarios_jugador_add")
+        opciones = self.client.get(alta).context["adminform"].form.fields["categoria_actual"].queryset
+        self.assertNotIn(categoria, opciones)
+        respuesta = self.client.post(alta, {
+            "rut": "22222222-2", "nombres": "Otra", "apellidos": "Prueba", "rama": "DAMAS",
+            "fecha_nacimiento": "1990-03-10", "estado": "PENDIENTE", "procedencia": "INDEPENDIENTE",
+            "categoria_actual": categoria.pk,
+        })
+        self.assertIn("categoria_actual", respuesta.context["adminform"].form.errors)
+        self.assertFalse(Jugador.objects.filter(rut="22222222-2").exists())
+        edicion = self.client.get(reverse("admin:usuarios_jugador_change", args=[jugadora.pk]))
+        self.assertIn(categoria, edicion.context["adminform"].form.fields["categoria_actual"].queryset)
 
     def test_seis_y_siete_anios_caen_en_u7_mixto(self):
         # 2026 - 2020 = 6 y 2026 - 2019 = 7

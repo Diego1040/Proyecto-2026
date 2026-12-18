@@ -19,7 +19,7 @@ from openpyxl.utils.datetime import CALENDAR_WINDOWS_1900, from_excel
 from openpyxl.utils.exceptions import InvalidFileException
 
 from .models import Apoderado, Jugador, Usuario
-from .services import asignar_categoria_automatica, calcular_edad, obtener_categoria_automatica
+from .services import asignar_categoria_automatica, calcular_edad, mensaje_sin_categoria, obtener_categoria_automatica
 from .validators import EDAD_MAXIMA_JUGADOR, EDAD_MINIMA_JUGADOR, normalizar_rut, validar_nombre_persona, validar_rut
 
 
@@ -349,7 +349,7 @@ def _calcular_categoria(resultado, valores, temporada, fecha_referencia):
                 temporada=temporada, fecha_referencia=fecha_referencia,
             )
             if categoria is None:
-                resultado.agregar("SIN_REGLA_CATEGORIA", f"No hay categoría aplicable para la temporada {temporada}.", "REVISION")
+                resultado.agregar("SIN_REGLA_CATEGORIA", mensaje_sin_categoria(datos["rama"], temporada), "REVISION")
             else:
                 resultado.categoria_calculada = categoria.nombre
                 resultado.categoria_id = categoria.pk
@@ -364,21 +364,21 @@ def _calcular_categoria(resultado, valores, temporada, fecha_referencia):
     return categoria
 
 
-def _preparar_contacto(resultado, categoria):
+def _preparar_contacto(resultado, fecha_referencia):
     datos = resultado.normalizados
     datos["telefono_jugador"] = ""
+    datos["telefono_contacto_apoderado_importado"] = ""
     datos["contacto_destino"] = "SIN DETERMINAR"
-    if categoria is None:
+    if datos["fecha_nacimiento"] is None:
         return
-    referencia = _referencia_categoria(categoria.nombre)
-    # La titularidad depende de la categoría calculada, nunca de CAT. del archivo.
-    if referencia and referencia[0] == "T/C":
+    if calcular_edad(datos["fecha_nacimiento"], fecha_referencia) >= 18:
         datos["telefono_jugador"] = datos["telefono"]
         datos["contacto_destino"] = "JUGADOR"
     else:
         datos["contacto_destino"] = "APODERADO"
+        datos["telefono_contacto_apoderado_importado"] = datos["telefono"]
         if datos["telefono"]:
-            resultado.agregar("CONTACTO_APODERADO", f"Teléfono de apoderado {datos['telefono']}: no persistido. Administración debe completar los datos del apoderado posteriormente.")
+            resultado.agregar("CONTACTO_APODERADO", "Teléfono de contacto del apoderado informado; Administración debe verificar su identidad y representación.")
 
 
 def _comparar_existentes(resultado, indices, categoria):
@@ -411,6 +411,10 @@ def _comparar_existentes(resultado, indices, categoria):
         telefono_actual = re.sub(r"[\s()\-]", "", jugador.telefono)
         if datos.get("telefono_jugador") and datos["telefono_jugador"] != telefono_actual:
             diferencias.append("telefono")
+        contacto_importado = datos["telefono_contacto_apoderado_importado"]
+        contacto_actual = re.sub(r"[\s()\-]", "", jugador.telefono_contacto_apoderado_importado)
+        if contacto_importado and contacto_actual and contacto_importado != contacto_actual:
+            diferencias.append("telefono_contacto_apoderado_importado")
         if categoria is not None and jugador.categoria_actual_id != categoria.pk:
             diferencias.append("categoria_actual (conservar asignación/excepción existente)")
         if diferencias:
@@ -426,6 +430,7 @@ def _construir_jugador(resultado, categoria=None):
         nombres=datos["nombres"], apellidos=datos["apellidos"],
         fecha_nacimiento=datos["fecha_nacimiento"], rut=datos["rut"], rama=datos["rama"],
         telefono=datos["telefono_jugador"], categoria_actual=categoria,
+        telefono_contacto_apoderado_importado=datos["telefono_contacto_apoderado_importado"],
         estado=datos["estado"] or "", procedencia=datos["procedencia"] or "",
         club_anterior="", usuario=None, fecha_ingreso=None,
         email="", nombre_contacto_emergencia="", telefono_contacto_emergencia="",
@@ -476,7 +481,7 @@ def validar_archivo_jugadores(archivo, *, temporada, politica=None, fecha_refere
             resultado.agregar("CELDA_NO_LITERAL", f"{columna} contiene fórmula o error Excel; no se evalúa.", "REVISION")
         _normalizar_fila(resultado, valores, politica, epoch, fecha_edad)
         categoria = _calcular_categoria(resultado, valores, temporada, fecha_referencia)
-        _preparar_contacto(resultado, categoria)
+        _preparar_contacto(resultado, fecha_referencia)
         _comparar_existentes(resultado, indices, categoria)
         _validar_modelo_en_memoria(resultado, categoria)
         if resultado.normalizados["rut"]:
@@ -587,13 +592,15 @@ def escribir_reporte_jugadores(informe, *, archivo, destino):
         original = fila.originales
         requiere_revision = fila.estado in ("REVISIÓN", "POLÍTICA PENDIENTE")
         contacto_invalido = any(i.codigo == "CONTACTO_INVALIDO" for i in fila.incidencias)
-        referencia = _referencia_categoria(fila.categoria_calculada)
-        menor = referencia is not None and referencia[0] in ABREVIATURAS[:-1]
+        menor = fila.normalizados.get("contacto_destino") == "APODERADO"
         if not fila.omitida:
             datos = fila.normalizados
             advertencias = [i.mensaje for i in fila.incidencias if i.nivel == "ADMINISTRATIVA"]
             if menor:
-                advertencias.append("Completar identidad y contacto del apoderado.")
+                if datos["telefono_contacto_apoderado_importado"]:
+                    advertencias.append("Completar identidad y verificar teléfono del apoderado.")
+                else:
+                    advertencias.append("Completar identidad y contacto del apoderado.")
             resultados.append([
                 fila.fila, datos["nombres"] or original["NOMBRES"],
                 datos["apellidos"] or original["APELLIDOS"], datos["rut"] or original["RUT"],
@@ -609,13 +616,19 @@ def escribir_reporte_jugadores(informe, *, archivo, destino):
         if menor:
             if contacto_invalido:
                 situacion = "Contacto informado con formato inválido; revisar y completar datos del apoderado."
-            elif fila.normalizados.get("telefono"):
-                situacion = "Teléfono del apoderado disponible; no persistido. Completar identidad, RUT, correo y parentesco del apoderado."
+            elif fila.normalizados.get("telefono_contacto_apoderado_importado"):
+                if fila.creada:
+                    contacto = "Teléfono de contacto del apoderado conservado en la ficha."
+                elif fila.estado == "OK":
+                    contacto = "Teléfono de contacto del apoderado disponible para guardar al importar."
+                else:
+                    contacto = "Teléfono de contacto del apoderado informado en el Excel; ficha sin actualización."
+                situacion = f"{contacto} Completar identidad, RUT, correo y parentesco del apoderado."
             else:
                 situacion = "Sin contacto disponible. Completar contacto e identidad del apoderado."
             apoderados.append([*datos_administrativos, situacion])
         elif contacto_invalido and not requiere_revision:
-            # Los contactos inválidos T/C siguen visibles sin mezclarse con errores bloqueantes.
+            # Los contactos inválidos de adultos siguen visibles sin mezclarse con errores bloqueantes.
             if contactos is None:
                 contactos = libro.create_sheet("Contactos_pendientes")
                 contactos.append(encabezados_administrativos)

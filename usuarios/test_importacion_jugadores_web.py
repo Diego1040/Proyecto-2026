@@ -409,7 +409,9 @@ class ImportacionJugadoresWebTest(TestCase):
             self.assertFalse(modelo.objects.exists())
         self.assertFalse(Jugador.objects.exclude(usuario=None).exists())
         self.assertEqual(Jugador.objects.get(rut="11111111-1").telefono, "")
+        self.assertEqual(Jugador.objects.get(rut="11111111-1").telefono_contacto_apoderado_importado, "+56912345678")
         self.assertEqual(Jugador.objects.get(rut="22222222-2").telefono, "+56912345678")
+        self.assertEqual(Jugador.objects.get(rut="22222222-2").telefono_contacto_apoderado_importado, "")
         self.assertEqual(mail.outbox, [])
         libro = load_workbook(BytesIO(self.descargar()))
         resumen = dict(libro["Resumen"].values)
@@ -652,15 +654,26 @@ class ImportacionJugadoresWebTest(TestCase):
         self.assertEqual(self.proceso()["estado"], "validado")
         self.assertFalse(Jugador.objects.exists())
 
-    def test_menor_cronologico_en_tc_conserva_exactamente_comportamiento_actual(self):
+    def test_menor_cronologico_en_tc_conserva_contacto_del_apoderado(self):
         self.subir([fila_base(**{"F.N": date(2008, 12, 31), "CAT.": "T/C"})])
         self.confirmar()
         jugador = Jugador.objects.get()
         self.assertEqual(jugador.edad, 17)
         self.assertEqual(jugador.categoria_actual.nombre, "Todo Competidor Varones")
-        self.assertEqual(jugador.telefono, "+56912345678")
+        self.assertEqual(jugador.telefono, "")
+        self.assertEqual(jugador.telefono_contacto_apoderado_importado, "+56912345678")
         self.assertIsNone(jugador.usuario_id)
         self.assertFalse(ApoderadoJugador.objects.exists())
         libro = load_workbook(BytesIO(self.descargar()))
-        self.assertEqual(libro["Apoderados_pendientes"].max_row, 1)
+        self.assertEqual(libro["Apoderados_pendientes"].max_row, 2)
+        self.assertIn("conservado en la ficha", libro["Apoderados_pendientes"]["I2"].value)
         libro.close()
+
+    def test_post_importacion_adulta_damas_sin_categoria_no_puede_forzar_confirmacion(self):
+        filas = [fila_base(GENERO="F", **{"F.N": date(1990, 1, 1), "CAT.": "T/C"})]
+        self.subir(filas)
+        previa = self.client.get(self.url, {"resultado": "errores"})
+        self.assertContains(previa, "No hay una categoría femenina vigente compatible")
+        self.confirmar(categoria_id=Categoria.objects.get(nombre="Todo Competidor Varones").pk)
+        self.assertFalse(Jugador.objects.exists())
+        self.assertFalse(Apoderado.objects.exists())

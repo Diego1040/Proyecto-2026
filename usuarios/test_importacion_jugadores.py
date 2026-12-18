@@ -82,7 +82,7 @@ class ImportacionJugadoresTest(TestCase):
         datos.update(cambios)
         return Jugador.objects.create(**datos)
 
-    def test_normaliza_sin_asumir_defaults_y_sin_persistir_contacto(self):
+    def test_validacion_normaliza_sin_asumir_defaults_ni_escribir_en_bd(self):
         resultado = self.validar([fila_base()]).filas[0]
         self.assertEqual(resultado.normalizados["rut"], "11111111-1")
         self.assertEqual(resultado.normalizados["telefono"], "+56912345678")
@@ -244,6 +244,16 @@ class ImportacionJugadoresTest(TestCase):
         ReglaCategoria.objects.filter(categoria__nombre="U15 Varones").update(edad_max=17)
         self.assertIn("REGLAS_CATEGORIA_INVALIDAS", self.codigos(self.validar([fila_base()]).filas[0]))
 
+    def test_jugadora_adulta_no_importa_a_categoria_incorrecta(self):
+        informe = self.importar([fila_base(GENERO="F", **{"F.N": date(1990, 1, 1), "CAT.": "T/C"})])
+        fila = informe.filas[0]
+        self.assertEqual(fila.estado, "REVISIÓN")
+        self.assertIsNone(fila.categoria_id)
+        incidencia = next(i for i in fila.incidencias if i.codigo == "SIN_REGLA_CATEGORIA")
+        self.assertIn("No hay una categoría femenina vigente compatible", incidencia.mensaje)
+        self.assertFalse(Jugador.objects.exists())
+        self.assertFalse(Usuario.objects.exists())
+
     def test_avtivo_si_no_vacio_interrogacion_y_otro(self):
         for valor, estado in (("SI", "ACTIVO"), (" no ", "INACTIVO"), (None, "INACTIVO")):
             fila = self.validar([fila_base(AVTIVO=valor)]).filas[0]
@@ -394,11 +404,12 @@ class ImportacionJugadoresTest(TestCase):
         })
         self.assertEqual(HistorialCategoria.objects.count(), 3)
 
-    def test_menor_sin_apoderado_se_importa_sin_telefono_ni_relaciones_ficticias(self):
+    def test_menor_sin_apoderado_conserva_contacto_sin_relaciones_ficticias(self):
         informe = self.importar([fila_base()])
         jugador = Jugador.objects.get()
         self.assertEqual(informe.resumen["creados"], 1)
         self.assertEqual(jugador.telefono, "")
+        self.assertEqual(jugador.telefono_contacto_apoderado_importado, "+56912345678")
         self.assertEqual(informe.filas[0].normalizados["telefono"], "+56912345678")
         self.assertEqual(informe.filas[0].normalizados["contacto_destino"], "APODERADO")
         for modelo in (Usuario, Apoderado, ApoderadoJugador, SolicitudInscripcion):
@@ -418,12 +429,13 @@ class ImportacionJugadoresTest(TestCase):
         self.assertIsNone(historial.cambiado_por_id)
         self.assertEqual(historial.categoria_nueva_id, jugador.categoria_actual_id)
 
-    def test_contactos_de_todas_las_categorias_u_no_se_copian(self):
+    def test_contactos_de_todas_las_categorias_u_se_guardan_como_contacto_apoderado(self):
         filas = []
         for numero, (anio, categoria) in enumerate(((2020, "U7"), (2018, "U9"), (2016, "U11"), (2014, "U13"), (2012, "U15"), (2010, "U17")), 1):
             filas.append(fila_base(RUT=f"{str(numero) * 8}-{numero}", **{"F.N": date(anio, 1, 1), "CAT.": categoria}))
         self.assertEqual(self.importar(filas).resumen["creados"], 6)
         self.assertFalse(Jugador.objects.exclude(telefono="").exists())
+        self.assertEqual(Jugador.objects.filter(telefono_contacto_apoderado_importado="+56912345678").count(), 6)
         self.assertFalse(Apoderado.objects.exists())
 
     def test_contacto_tc_se_guarda_normalizado_y_vacio_se_permite(self):
@@ -434,6 +446,7 @@ class ImportacionJugadoresTest(TestCase):
         self.assertEqual(informe.resumen["creados"], 2)
         self.assertEqual(Jugador.objects.get(rut="11111111-1").telefono, "+56912345678")
         self.assertEqual(Jugador.objects.get(rut="22222222-2").telefono, "")
+        self.assertFalse(Jugador.objects.exclude(telefono_contacto_apoderado_importado="").exists())
         self.assertFalse(Jugador.objects.exclude(telefono_contacto_emergencia="").exists())
 
     def test_menores_con_contacto_invalido_se_importan_y_quedan_en_reporte(self):
@@ -447,6 +460,7 @@ class ImportacionJugadoresTest(TestCase):
         self.assertEqual(informe.resumen["revisión"], 0)
         self.assertEqual(HistorialCategoria.objects.count(), 6)
         self.assertFalse(Jugador.objects.exclude(telefono="").exists())
+        self.assertFalse(Jugador.objects.exclude(telefono_contacto_apoderado_importado="").exists())
         for modelo in (Usuario, Apoderado, ApoderadoJugador, SolicitudInscripcion):
             self.assertFalse(modelo.objects.exists())
         with TemporaryDirectory() as directorio:
@@ -520,10 +534,29 @@ class ImportacionJugadoresTest(TestCase):
                 self.assertEqual(entrada.read_bytes(), contenido)
         self.assertFalse(Jugador.objects.exists())
 
-    def test_titularidad_contacto_usa_categoria_calculada_con_cat_vacia(self):
+    def test_titularidad_contacto_usa_edad_cronologica_con_cat_vacia(self):
         informe = self.importar([fila_base(**{"F.N": date(1990, 1, 1), "CAT.": None})])
         self.assertEqual(informe.resumen["creados"], 1)
         self.assertEqual(Jugador.objects.get().telefono, "+56912345678")
+
+    def test_jugador_de_17_en_tc_conserva_contacto_del_apoderado(self):
+        informe = self.importar([
+            fila_base(**{"F.N": date(2008, 12, 31), "CAT.": "T/C"}),
+            fila_base(RUT="22222222-2", **{"F.N": REFERENCIA.replace(year=2008), "CAT.": "T/C"}),
+        ])
+        jugador = Jugador.objects.get(rut="11111111-1")
+        adulto = Jugador.objects.get(rut="22222222-2")
+        self.assertEqual(informe.resumen["creados"], 2)
+        self.assertEqual(informe.filas[0].normalizados["contacto_destino"], "APODERADO")
+        self.assertEqual(jugador.categoria_actual.nombre, "Todo Competidor Varones")
+        self.assertEqual(jugador.telefono, "")
+        self.assertEqual(jugador.telefono_contacto_apoderado_importado, "+56912345678")
+        self.assertEqual(informe.filas[1].normalizados["contacto_destino"], "JUGADOR")
+        self.assertEqual(adulto.categoria_actual_id, jugador.categoria_actual_id)
+        self.assertEqual(adulto.telefono, "+56912345678")
+        self.assertEqual(adulto.telefono_contacto_apoderado_importado, "")
+        for modelo in (Usuario, Apoderado, ApoderadoJugador):
+            self.assertFalse(modelo.objects.exists())
 
     def test_procedencia_default_normal_y_validacion_otro_club_se_conservan(self):
         jugador = Jugador(rut="11111111-1", nombres="Alex", apellidos="Jugador", fecha_nacimiento=date(1990, 1, 1), rama="VARONES")
@@ -602,6 +635,20 @@ class ImportacionJugadoresTest(TestCase):
         informe = self.importar([fila_base(CONTACTO="+56 9 8765 4321", **{"F.N": date(1990, 1, 1), "CAT.": "T/C"})])
         self.assertEqual(informe.resumen["conflictos"], 1)
         self.assertEqual(Jugador.objects.get().telefono, "+56912345678")
+
+    def test_contacto_apoderado_de_ficha_existente_no_se_completa_ni_sobrescribe(self):
+        jugador = self.crear_jugador()
+        for actual in ("", "+56987654321"):
+            with self.subTest(contacto_previo=actual):
+                jugador.telefono_contacto_apoderado_importado = actual
+                jugador.save(update_fields=["telefono_contacto_apoderado_importado"])
+                antes = Jugador.objects.values().get(pk=jugador.pk)
+                informe = self.importar([fila_base()])
+                self.assertEqual(informe.resumen["creados"], 0)
+                self.assertEqual(Jugador.objects.values().get(pk=jugador.pk), antes)
+                self.assertEqual(informe.resumen["conflictos"], int(bool(actual)))
+        for modelo in (Usuario, Apoderado, ApoderadoJugador):
+            self.assertFalse(modelo.objects.exists())
 
     def test_rollback_revierte_incluso_jugador_e_historial_anteriores_del_lote(self):
         llamadas = []
@@ -705,8 +752,12 @@ class ImportacionJugadoresTest(TestCase):
             hoja = libro["Apoderados_pendientes"]
             registros = list(hoja.values)[1:]
             self.assertEqual(len(registros), 7)
+            mensaje_contacto = (
+                "Teléfono de contacto del apoderado conservado en la ficha." if importar
+                else "Teléfono de contacto del apoderado disponible para guardar al importar."
+            )
             situaciones = (
-                "Teléfono del apoderado disponible; no persistido. Completar identidad, RUT, correo y parentesco del apoderado.",
+                f"{mensaje_contacto} Completar identidad, RUT, correo y parentesco del apoderado.",
                 "Sin contacto disponible. Completar contacto e identidad del apoderado.",
                 "Contacto informado con formato inválido; revisar y completar datos del apoderado.",
             ) * 2
@@ -730,6 +781,7 @@ class ImportacionJugadoresTest(TestCase):
         if importar:
             self.assertFalse(Jugador.objects.exclude(rut="77777777-7").exclude(telefono="").exists())
             self.assertEqual(Jugador.objects.get(rut="77777777-7").telefono, "+56912345678")
+            self.assertEqual(Jugador.objects.filter(telefono_contacto_apoderado_importado="+56912345678").count(), 2)
 
     def test_apoderados_pendientes_validacion_incluye_menores_con_y_sin_contacto(self):
         self._verificar_apoderados_pendientes(importar=False)
