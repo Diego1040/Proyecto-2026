@@ -16,7 +16,13 @@
 | Correo vigente | Validar una fuente canónica para cuentas vinculadas, el tratamiento de perfiles sin cuenta y el procedimiento de cambio descrito abajo. |
 | Portal Mis jugadores | Evaluar una presentación compacta y desplegable de las fichas vinculadas. |
 | Accesos directos del portal | Evaluar accesos a cuotas y salud desde cada jugador, respetando los permisos y estados vigentes. |
-| Rediseño visual | Mejorar la presentación de Gestión deportiva y la distribución de las tablas durante OpenDesign. |
+| Rediseño visual | Mejorar durante OpenDesign la presentación de Gestión deportiva, la distribución de las tablas y la jerarquía visual de las acciones, selección y confirmaciones de vinculación. Mantener las reglas vigentes. |
+
+## Posibles ampliaciones posteriores
+
+Los bloques H, G, E y F quedan pendientes como posibles mejoras posteriores. Su alcance y prioridad se decidirán por separado.
+
+**Acceso de adultos importados sin cuenta.** Una ficha deportiva importada sin cuenta asociada no permite iniciar sesión ni acceder al portal. El registro administrativo de apoderados no habilita esas fichas. Para una etapa posterior, evaluar un flujo que verifique la identidad del adulto y asocie una cuenta a la ficha existente, sin crear otra ficha deportiva.
 
 ## Diagnóstico de correo y teléfono
 

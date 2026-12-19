@@ -1,9 +1,19 @@
 from django import forms
 from django.core.exceptions import ValidationError
 
+from .forms import RegistroApoderadoForm
 from .forms_gestion_jugadores import ACCESOS_CORTOS, AntecedentesPersonaForm
 from .services_vinculos import revision_vinculo
 from .validators import OPCIONES_PARENTESCO, validar_parentesco, validar_telefono
+
+
+class RegistroAdministrativoApoderadoForm(RegistroApoderadoForm):
+    verificado = forms.BooleanField(label="Confirmo que verifiqué la identidad y el correo de destino.")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["telefono"].widget.attrs["data-telefono"] = "cl-estricto"
+        self.fields["rut"].widget.attrs["data-rut-aviso"] = "id_rut_aviso"
 
 
 class FiltrosApoderados(forms.Form):

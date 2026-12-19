@@ -49,10 +49,13 @@
 
     document.querySelectorAll("input[data-rut]").forEach(function (input) {
     input.setAttribute("maxlength", "12");
-    var aviso = document.createElement("span");
-    aviso.className = "yerro";
-    aviso.setAttribute("aria-live", "polite");
-    input.insertAdjacentElement("afterend", aviso);
+    var aviso = document.getElementById(input.dataset.rutAviso);
+    if (!aviso) {
+      aviso = document.createElement("span");
+      aviso.className = "yerro";
+      aviso.setAttribute("aria-live", "polite");
+      input.insertAdjacentElement("afterend", aviso);
+    }
 
     if (input.value) input.value = formatear(input.value);
     input.addEventListener("input", function () {

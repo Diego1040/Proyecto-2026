@@ -3,19 +3,22 @@ import re
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import OperationalError, connection, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import Count, Exists, F, OuterRef, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
-from .forms_gestion_apoderados import AntecedentesApoderadoForm, FiltrosApoderados
+from .forms_gestion_apoderados import AntecedentesApoderadoForm, FiltrosApoderados, RegistroAdministrativoApoderadoForm
 from .forms_gestion_jugadores import ACCESOS, ACCESOS_CORTOS
 from .models import Apoderado, ApoderadoJugador
 from .navegacion_gestion import enlace_ficha_relacionada, navegacion_ficha
 from .permisos import administracion_requerida
-from .services import registrar_auditoria
+from .services import ResultadoEnvioActivacion, registrar_auditoria
+from .services_registro_apoderados import (
+    puede_reenviar_activacion_apoderado, reenviar_activacion_apoderado, registrar_apoderado_administrativo,
+)
 from .views_categorias import buscar_jugador
 from .views_gestion_jugadores import estado_cuenta, sin_separadores, telefono_visible
 
@@ -86,7 +89,61 @@ def contexto_ficha(request, apoderado):
         "url_edicion": reverse("editar_gestion_apoderado", args=[apoderado.pk]),
         "cuenta_etiqueta": ACCESOS[apoderado.estado_cuenta],
         "telefono_visible": telefono_visible(apoderado.telefono),
+        "puede_reenviar_activacion": puede_reenviar_activacion_apoderado(apoderado),
     }
+
+
+def _informar_activacion(request, resultado):
+    if resultado == ResultadoEnvioActivacion.ACEPTADO:
+        messages.success(request, "El correo de activación fue aceptado para envío.")
+    elif resultado == ResultadoEnvioActivacion.FALLO:
+        messages.warning(request, "No se pudo enviar el correo. La ficha y la cuenta se conservaron. Puedes reintentar luego de cinco minutos.")
+    elif resultado == ResultadoEnvioActivacion.EN_ESPERA:
+        messages.info(request, "Ya hubo un intento reciente. Espera cinco minutos desde ese intento para reenviar.")
+    else:
+        messages.warning(request, "No se envió el correo. Revisa que la cuenta esté pendiente y que su identidad y correo coincidan con los de la ficha.")
+
+
+@never_cache
+@administracion_requerida
+@require_http_methods(["GET", "POST"])
+def registrar(request):
+    form = RegistroAdministrativoApoderadoForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            apoderado = registrar_apoderado_administrativo(
+                usuario=request.user, datos=form.cleaned_data, request=request,
+                informar=lambda resultado: _informar_activacion(request, resultado),
+            )
+        except ValidationError as error:
+            aviso = {
+                "cuenta_existente": "Ese RUT ya tiene una cuenta. Busca su ficha para revisar el estado y la opción de reenvío.",
+                "identidad_discrepante": "Los datos no coinciden con la ficha existente. Requieren revisión administrativa.",
+            }.get(getattr(error, "code", None))
+            form.add_error(None, aviso or ValidationError(error.messages))
+        except IntegrityError:
+            form.add_error(None, "No se pudo completar el registro. Revisa si el RUT ya está registrado.")
+        except OperationalError as error:
+            if "locked" not in str(error).lower():
+                raise
+            form.add_error(None, "Hay otra operación en curso. Revisa el listado antes de volver a intentar.")
+        else:
+            messages.success(request, "Ficha y cuenta de apoderado registradas. La cuenta está pendiente de activación.")
+            return redirect("detalle_gestion_apoderado", pk=apoderado.pk)
+    return render(request, "usuarios/gestion_apoderados/registro.html", {"form": form, "seccion": "apoderados"})
+
+
+@never_cache
+@administracion_requerida
+@require_POST
+def reenviar_activacion(request, pk):
+    apoderado = get_object_or_404(Apoderado.objects.select_related("usuario"), pk=pk)
+    reenviar_activacion_apoderado(
+        usuario=request.user, apoderado=apoderado, request=request,
+        correo_confirmado=request.POST.get("correo_confirmado") if request.POST.get("verificado") == "on" else None,
+        informar=lambda resultado: _informar_activacion(request, resultado),
+    )
+    return redirect("detalle_gestion_apoderado", pk=pk)
 
 
 @never_cache

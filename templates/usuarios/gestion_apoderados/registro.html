@@ -1,0 +1,33 @@
+{% extends "usuarios/gestion_jugadores/base.html" %}
+{% load static %}
+
+{% block titulo %}Registrar apoderado · Ayllu Basket{% endblock %}
+{% block extra_js %}{{ block.super }}<script defer src="{% static 'js/registro-apoderado.js' %}"></script>{% endblock %}
+
+{% block gestion %}
+<a class="cat-volver" href="{% url 'gestion_apoderados' %}">← Volver a apoderados</a>
+<header class="cat-cabecera"><div>
+  <h1>Registrar apoderado</h1>
+  <p class="sub">El apoderado recibirá un enlace para crear su contraseña.</p>
+</div></header>
+<form method="post" class="tarjeta cat-formulario gj-formulario" novalidate data-registro-apoderado>
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  {% for campo in form %}
+  <div class="cat-campo">
+    {% if campo.name == "verificado" %}
+      <div class="gj-casilla">{{ campo }}{{ campo.label_tag }}</div>
+    {% else %}
+      {{ campo.label_tag }}{{ campo }}
+    {% endif %}
+    {{ campo.errors }}
+    <small class="gj-error" id="{{ campo.auto_id }}_aviso" aria-live="polite"></small>
+  </div>
+  {% endfor %}
+  <div class="cat-botones">
+    <a class="btn gris" href="{% url 'gestion_apoderados' %}">Cancelar</a>
+    <button class="btn" type="submit" disabled>Registrar apoderado</button>
+  </div>
+  <noscript><p>Habilita JavaScript para completar el registro.</p></noscript>
+</form>
+{% endblock %}

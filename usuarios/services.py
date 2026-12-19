@@ -1,4 +1,5 @@
 from datetime import date
+from enum import StrEnum
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
@@ -33,6 +34,13 @@ from .models import CategoriaAlertaSalud, SubcategoriaAlertaSalud
 
 
 ACTIVACION_REENVIO_ESPERA_SEGUNDOS = 300
+
+
+class ResultadoEnvioActivacion(StrEnum):
+    ACEPTADO = "aceptado"
+    FALLO = "fallo"
+    EN_ESPERA = "en_espera"
+    NO_ELEGIBLE = "no_elegible"
 
 
 def calcular_edad(fecha_nacimiento, fecha_referencia=None):
@@ -808,7 +816,7 @@ def inscribir_jugador(*, datos, solicitante=None, apoderado_existente=None, usua
 
 
 @transaction.atomic
-def registrar_cuenta_apoderado(*, datos, request=None):
+def registrar_cuenta_apoderado(*, datos, request=None, programar_envio=True):
     """Crea una cuenta propia y la vincula a un perfil de apoderado verificable."""
     rut = normalizar_rut(datos["rut"])
     correo = _validar_correo(datos["email"], "Indica un correo electrónico válido.")
@@ -818,7 +826,8 @@ def registrar_cuenta_apoderado(*, datos, request=None):
 
     if Usuario.objects.select_for_update().filter(rut=rut).exists():
         raise ValidationError(
-            "Ya existe una cuenta asociada a ese RUT. Inicia sesión o utiliza «Activar mi cuenta / reenviar enlace»."
+            "Ya existe una cuenta asociada a ese RUT. Inicia sesión o utiliza «Activar mi cuenta / reenviar enlace».",
+            code="cuenta_existente",
         )
 
     apoderado = Apoderado.objects.select_for_update().filter(rut=rut).first()
@@ -834,7 +843,8 @@ def registrar_cuenta_apoderado(*, datos, request=None):
         except ValidationError as exc:
             raise ValidationError(
                 "No fue posible comprobar tus datos con el registro existente del club. "
-                "Revisa la información o solicita ayuda a Administración."
+                "Revisa la información o solicita ayuda a Administración.",
+                code="identidad_discrepante",
             ) from exc
 
     cuenta = Usuario.objects.create_user(
@@ -860,12 +870,13 @@ def registrar_cuenta_apoderado(*, datos, request=None):
     apoderado.full_clean()
     apoderado.save()
 
-    transaction.on_commit(
-        lambda: enviar_enlace_activacion(
-            cuenta.pk, request=request, limitar_reenvio=True,
-        ),
-        robust=True,
-    )
+    if programar_envio:
+        transaction.on_commit(
+            lambda: enviar_enlace_activacion(
+                cuenta.pk, request=request, limitar_reenvio=True,
+            ),
+            robust=True,
+        )
     return cuenta
 
 
@@ -943,22 +954,23 @@ def solicitar_activacion(*, rut, correo, request=None):
         )
 
 
-def enviar_enlace_activacion(usuario_id, *, request=None, limitar_reenvio=False):
-    cuenta = Usuario.objects.get(pk=usuario_id)
-    if not cuenta_puede_activarse(cuenta):
-        return
+def enviar_enlace_activacion(usuario_id, *, request=None, limitar_reenvio=False, validar_destino=None):
+    cuenta = Usuario.objects.filter(pk=usuario_id).first()
+    if not cuenta_puede_activarse(cuenta) or (validar_destino and not validar_destino(cuenta)):
+        return ResultadoEnvioActivacion.NO_ELEGIBLE
     if limitar_reenvio and not cache.add(
         f"activacion-reenvio:{cuenta.pk}", True,
         timeout=ACTIVACION_REENVIO_ESPERA_SEGUNDOS,
     ):
-        return
+        return ResultadoEnvioActivacion.EN_ESPERA
     uidb64 = urlsafe_base64_encode(force_bytes(cuenta.pk))
     token = activacion_token_generator.make_token(cuenta)
     ruta = reverse("confirmar_activacion", kwargs={"uidb64": uidb64, "token": token})
     enlace = request.build_absolute_uri(ruta) if request is not None else ruta
     asunto = render_to_string("registration/activacion_subject.txt").strip()
     cuerpo = render_to_string("registration/activacion_email.txt", {"enlace": enlace})
-    send_mail(asunto, cuerpo, None, [cuenta.email])
+    enviados = send_mail(asunto, cuerpo, None, [cuenta.email])
+    return ResultadoEnvioActivacion.ACEPTADO if enviados else ResultadoEnvioActivacion.FALLO
 
 
 @transaction.atomic

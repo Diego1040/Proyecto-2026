@@ -1,7 +1,9 @@
 {% extends "usuarios/gestion_jugadores/base.html" %}
 {% block titulo %}Gestión de apoderados · Ayllu Basket{% endblock %}
 {% block gestion %}
-<header class="cat-cabecera"><div><h1>Gestión de apoderados</h1><p class="sub">Consulta antecedentes, cuentas y vínculos con jugadores.</p></div></header>
+<header class="cat-cabecera"><div><h1>Gestión de apoderados</h1><p class="sub">Consulta antecedentes, cuentas y vínculos con jugadores.</p></div>
+  <a class="btn" href="{% url 'registrar_gestion_apoderado' %}">Registrar apoderado</a>
+</header>
 <section class="gj-indicadores" aria-label="Indicadores de apoderados">
   <div class="tarjeta cat-dato"><h2>Total de apoderados</h2><strong>{{ total }}</strong></div>
   <div class="tarjeta cat-dato"><h2>Cuentas activas</h2><strong>{{ activas }}</strong></div>
