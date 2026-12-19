@@ -1,35 +1,60 @@
 {% extends "base.html" %}
+{% load static rut_presentacion %}
 
 {% block titulo %}Gestión de usuarios — Ayllu Basket{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/categorias.css' %}">
+<link rel="stylesheet" href="{% static 'css/gestion-jugadores.css' %}">
 <style>
 .gestion-usuarios{padding:48px 0 72px}
 .gestion-usuarios .encabezado{margin-bottom:28px}
 .gestion-usuarios .etiqueta{color:var(--naranja);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:.82rem}
 .gestion-usuarios .bajada{color:var(--gris);margin-top:12px;max-width:65ch}
 .gestion-usuarios .acciones{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
-.filtros-usuarios{display:grid;grid-template-columns:minmax(220px,2fr) repeat(2,minmax(150px,1fr)) auto;gap:12px;align-items:end;background:var(--blanco);border:1px solid var(--linea);border-radius:6px;padding:18px;margin:24px 0}
+.filtros-usuarios{display:grid;grid-template-columns:minmax(230px,1.5fr) repeat(2,minmax(190px,1fr)) auto;gap:14px;align-items:end;background:var(--blanco);border:1px solid var(--linea);border-radius:6px;padding:18px;margin:24px 0}
+.acciones-filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .filtros-usuarios label{display:block;font-weight:600;font-size:.88rem;margin-bottom:5px}
 .filtros-usuarios input,.filtros-usuarios select{width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--linea);border-radius:4px;background:#fff;font:inherit;color:var(--tinta)}
 .resumen-usuarios{color:var(--gris);font-size:.92rem;margin:0 0 12px}
 .tabla-usuarios-contenedor{overflow-x:auto;background:var(--blanco);border:1px solid var(--linea);border-radius:6px}
-.tabla-usuarios{width:100%;border-collapse:collapse;min-width:850px}
-.tabla-usuarios th,.tabla-usuarios td{text-align:left;padding:14px 16px;border-bottom:1px solid var(--linea);vertical-align:top}
+.tabla-usuarios{width:100%;border-collapse:collapse;table-layout:fixed}
+.tabla-usuarios th,.tabla-usuarios td{text-align:left;padding:12px;border-bottom:1px solid var(--linea);vertical-align:middle}
 .tabla-usuarios th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--gris);background:#F4F2EF}
+.tabla-usuarios th:nth-child(2){width:120px}
+.tabla-usuarios th:nth-child(3){width:20%}
+.tabla-usuarios th:nth-child(4){width:175px}
+.tabla-usuarios th:nth-child(5){width:138px}
+.tabla-usuarios th:last-child{width:102px}
 .tabla-usuarios tr:last-child td{border-bottom:0}
+.rut-usuario,.ingreso-usuario{white-space:nowrap}
 .nombre-cuenta{font-weight:700}
 .texto-secundario{display:block;color:var(--gris);font-size:.86rem}
+.nombre-cuenta,.texto-secundario{overflow-wrap:anywhere}
 .etiquetas-usuario{display:flex;flex-wrap:wrap;gap:5px}
 .etiqueta-usuario{display:inline-block;background:var(--naranja-suave);color:var(--naranja-texto);padding:3px 8px;border-radius:3px;font-size:.78rem}
-.estado-cuenta{display:inline-block;padding:4px 9px;border-radius:3px;font-size:.78rem;font-weight:700;white-space:nowrap}
-.estado-activa{background:var(--verde-fondo);color:var(--verde)}
-.estado-inactiva{background:#EEEDEA;color:#55545A}
+.gestion-usuarios .cat-estado{padding:4px 8px;font-size:.82rem;line-height:1.25;white-space:nowrap}
 .enlace-detalle{color:var(--naranja);font-weight:700;white-space:nowrap}
+.etiqueta-movil{display:none}
 .vacio-usuarios{padding:28px;text-align:center;color:var(--gris)}
-.paginacion-usuarios{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px}
-.paginacion-usuarios a{color:var(--naranja);font-weight:700}
-@media(max-width:760px){.filtros-usuarios{grid-template-columns:1fr}.gestion-usuarios{padding-top:34px}.gestion-usuarios h1{font-size:2.8rem}}
+@media(max-width:1000px){
+  .filtros-usuarios{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .busqueda-usuarios,.acciones-filtros{grid-column:1/-1}
+}
+@media(max-width:860px){
+  .gestion-usuarios{padding-top:34px}
+  .tabla-usuarios,.tabla-usuarios tbody{display:block}
+  .tabla-usuarios thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .tabla-usuarios tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;border-bottom:1px solid var(--linea)}
+  .tabla-usuarios tbody tr:last-child{border-bottom:0}
+  .tabla-usuarios td{padding:0;border:0}
+  .tabla-usuarios td:first-child,.tabla-usuarios td:last-child{grid-column:1/-1}
+  .etiqueta-movil{display:block;color:var(--gris);font-size:.8rem;font-weight:600}
+}
+@media(max-width:500px){
+  .filtros-usuarios,.tabla-usuarios tbody tr{grid-template-columns:minmax(0,1fr)}
+  .gestion-usuarios h1{font-size:clamp(2rem,9vw,2.8rem)}
+}
 </style>
 {% endblock %}
 
@@ -39,14 +64,14 @@
     <header class="encabezado">
       <p class="etiqueta">Administración</p>
       <h1>Gestión de usuarios</h1>
-      <p class="bajada">Consulta las cuentas registradas en la plataforma, sus perfiles asociados y los roles institucionales asignados. Esta pantalla no permite modificar cuentas.</p>
+      <p class="bajada">{% if puede_gestionar_estado %}Administra el acceso de las cuentas del personal institucional del club.{% else %}Consulta las cuentas del personal institucional del club.{% endif %}</p>
       <div class="acciones">
         <a class="boton-linea" href="{% url 'panel' %}">Volver al panel</a>
       </div>
     </header>
 
     <form class="filtros-usuarios" method="get" action="{% url 'gestion_usuarios' %}">
-      <div>
+      <div class="busqueda-usuarios">
         <label for="busqueda-usuarios">Buscar cuenta</label>
         <input id="busqueda-usuarios" type="search" name="q" value="{{ busqueda }}" placeholder="RUT, nombre o correo">
       </div>
@@ -54,8 +79,9 @@
         <label for="estado-usuarios">Estado de la cuenta</label>
         <select id="estado-usuarios" name="estado">
           <option value="">Todos los estados</option>
-          <option value="activa" {% if estado == "activa" %}selected{% endif %}>Activa</option>
-          <option value="inactiva" {% if estado == "inactiva" %}selected{% endif %}>Inactiva</option>
+          {% for valor, etiqueta in estados.items %}
+            <option value="{{ valor }}"{% if estado == valor %} selected{% endif %}>{{ etiqueta }}</option>
+          {% endfor %}
         </select>
       </div>
       <div>
@@ -63,35 +89,35 @@
         <select id="grupo-usuarios" name="grupo">
           <option value="">Todos los roles</option>
           {% for grupo in grupos %}
-            <option value="{{ grupo.pk }}" {% if grupo_seleccionado == grupo.pk|stringformat:"s" %}selected{% endif %}>{{ grupo.name }}</option>
+            <option value="{{ grupo }}"{% if grupo_seleccionado == grupo %} selected{% endif %}>{{ grupo }}</option>
           {% endfor %}
         </select>
       </div>
-      <div>
-        <button class="boton" type="submit">Aplicar filtros</button>
+      <div class="acciones-filtros">
+        <button class="btn" type="submit">Aplicar filtros</button>
+        {% if busqueda or estado or grupo_seleccionado %}<a class="btn gris" href="{% url 'gestion_usuarios' %}">Limpiar filtros</a>{% endif %}
       </div>
     </form>
 
-    <p class="resumen-usuarios">{{ total_usuarios }} cuenta{{ total_usuarios|pluralize:"s" }} encontrada{{ total_usuarios|pluralize:"s" }}.</p>
+    <p class="resumen-usuarios">{{ pagina.paginator.count }} cuenta{{ pagina.paginator.count|pluralize:"s" }} encontrada{{ pagina.paginator.count|pluralize:"s" }}.</p>
 
     <div class="tabla-usuarios-contenedor">
-      {% if page_obj.object_list %}
-        <table class="tabla-usuarios">
-          <thead>
-            <tr>
-              <th>Cuenta</th>
-              <th>RUT</th>
-              <th>Perfiles</th>
-              <th>Roles</th>
-              <th>Estado</th>
-              <th>Último ingreso</th>
-              <th></th>
+      {% if pagina.object_list %}
+        <table class="tabla-usuarios" role="table" aria-label="Cuentas del personal institucional">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Cuenta</th>
+              <th role="columnheader" scope="col">RUT</th>
+              <th role="columnheader" scope="col">Rol institucional</th>
+              <th role="columnheader" scope="col">Estado</th>
+              <th role="columnheader" scope="col">Último ingreso</th>
+              <th role="columnheader" scope="col" aria-label="Acción"></th>
             </tr>
           </thead>
-          <tbody>
-            {% for cuenta in page_obj %}
-              <tr>
-                <td>
+          <tbody role="rowgroup">
+            {% for cuenta in pagina %}
+              <tr role="row">
+                <td role="cell">
                   <span class="nombre-cuenta">
                     {% if cuenta.jugador %}
                       {{ cuenta.jugador.nombres }} {{ cuenta.jugador.apellidos }}
@@ -103,32 +129,21 @@
                   </span>
                   <span class="texto-secundario">{{ cuenta.email|default:"Sin correo registrado" }}</span>
                 </td>
-                <td>{{ cuenta.rut }}</td>
-                <td>
+                <td class="rut-usuario" role="cell"><span class="etiqueta-movil" aria-hidden="true">RUT</span>{{ cuenta.rut|rut_visible }}</td>
+                <td role="cell">
+                  <span class="etiqueta-movil" aria-hidden="true">Rol institucional</span>
                   <div class="etiquetas-usuario">
-                    {% if cuenta.jugador %}<span class="etiqueta-usuario">Jugador</span>{% endif %}
-                    {% if cuenta.apoderado %}<span class="etiqueta-usuario">Apoderado</span>{% endif %}
-                    {% if not cuenta.jugador and not cuenta.apoderado %}<span class="texto-secundario">Sin perfil asociado</span>{% endif %}
+                    {% for rol in cuenta.grupos_funcionales %}
+                      {% if rol.name in grupos %}<span class="etiqueta-usuario">{{ rol.name }}</span>{% endif %}
+                    {% endfor %}
                   </div>
                 </td>
-                <td>
-                  {% if cuenta.grupos_funcionales %}
-                    <div class="etiquetas-usuario">
-                      {% for rol in cuenta.grupos_funcionales %}<span class="etiqueta-usuario">{{ rol.name }}</span>{% endfor %}
-                    </div>
-                  {% else %}
-                    <span class="texto-secundario">Sin rol institucional</span>
-                  {% endif %}
+                <td role="cell">
+                  <span class="etiqueta-movil" aria-hidden="true">Estado</span>
+                  {% include "usuarios/gestion_usuarios_estado.html" with estado=cuenta.estado_gestion etiqueta_estado=cuenta.etiqueta_estado %}
                 </td>
-                <td>
-                  {% if cuenta.is_active %}
-                    <span class="estado-cuenta estado-activa">Activa</span>
-                  {% else %}
-                    <span class="estado-cuenta estado-inactiva">Inactiva</span>
-                  {% endif %}
-                </td>
-                <td>{{ cuenta.last_login|date:"d/m/Y H:i"|default:"Sin ingresos" }}</td>
-                <td><a class="enlace-detalle" href="{% url 'detalle_usuario' cuenta.pk %}">Ver detalle</a></td>
+                <td class="ingreso-usuario" role="cell"><span class="etiqueta-movil" aria-hidden="true">Último ingreso</span>{{ cuenta.last_login|date:"d/m/Y H:i"|default:"Sin ingresos" }}</td>
+                <td role="cell"><a class="enlace-detalle" href="{% url 'detalle_usuario' cuenta.pk %}?volver={{ volver_listado|urlencode:'' }}">Ver detalle</a></td>
               </tr>
             {% endfor %}
           </tbody>
@@ -138,19 +153,7 @@
       {% endif %}
     </div>
 
-    {% if page_obj.has_other_pages %}
-      <nav class="paginacion-usuarios" aria-label="Paginación de cuentas">
-        <span class="texto-secundario">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
-        <div>
-          {% if page_obj.has_previous %}
-            <a href="?q={{ busqueda|urlencode }}&amp;estado={{ estado|urlencode }}&amp;grupo={{ grupo_seleccionado|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Anterior</a>
-          {% endif %}
-          {% if page_obj.has_next %}
-            <a style="margin-left:16px" href="?q={{ busqueda|urlencode }}&amp;estado={{ estado|urlencode }}&amp;grupo={{ grupo_seleccionado|urlencode }}&amp;page={{ page_obj.next_page_number }}">Siguiente</a>
-          {% endif %}
-        </div>
-      </nav>
-    {% endif %}
+    {% include "usuarios/categorias/paginacion.html" %}
   </div>
 </main>
 {% endblock %}

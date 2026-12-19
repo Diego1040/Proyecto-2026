@@ -82,7 +82,11 @@
         {% endif %}
 
         {% if perms.usuarios.view_usuario %}
-        {% include "componentes/acceso.html" with destino="gestion_usuarios" titulo="Gestionar usuarios y cuentas" descripcion="Consultar, buscar y revisar los perfiles de los usuarios." %}
+        {% if perms.usuarios.gestionar_estado_usuario %}
+          {% include "componentes/acceso.html" with destino="gestion_usuarios" titulo="Gestión de usuarios" descripcion="Administra el acceso de las cuentas del personal institucional del club." %}
+        {% else %}
+          {% include "componentes/acceso.html" with destino="gestion_usuarios" titulo="Gestión de usuarios" descripcion="Consulta las cuentas del personal institucional del club." %}
+        {% endif %}
         {% include "componentes/acceso.html" with destino="deportivo:cuerpo_tecnico" titulo="Gestionar cuerpo técnico" descripcion="Crear integrantes, asignar categorías y administrar sus funciones." %}
         {% endif %}
         {% include "componentes/acceso.html" with destino="solicitudes_administracion" titulo="Solicitudes de inscripción" descripcion="Revisar fichas y resolver solicitudes." %}

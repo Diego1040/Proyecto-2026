@@ -10,7 +10,7 @@
 | Corrección administrativa de nombres | Las fichas con cuenta asociada restringen la edición de nombres. Definir evidencia, responsable, sincronización de identidad y auditoría. |
 | Mayoría de edad | Las vinculaciones manuales nuevas usan la edad cronológica. Cumplir 18 años no desactiva vínculos históricos ni crea una cuenta personal. Definir transición, plazos y accesos que deben revocarse. |
 | Gestión de cuentas desde fichas | Acordar qué operaciones de cuenta, si alguna, corresponden a cada ficha y cuáles requieren permisos separados. |
-| Gestión de usuarios para personal | Evaluar si el módulo se reserva al personal y dónde se consultarán o administrarán las cuentas de familias. |
+| Gestión de usuarios para personal | F.1 se limita a Administración, Tesorería, Secretaría y Comité de Disciplina. Queda pendiente definir dónde administrar el acceso y editar las fichas de jugadores, apoderados y entrenadores. |
 | Cuentas con varios roles | Determinar cómo se aplican las acciones a una cuenta que también tiene otro perfil o un rol del club. Una operación de ficha no debería revocar funciones ajenas implícitamente. |
 | Historial de auditoría | Evaluar mostrar un historial de operaciones administrativas en las fichas de jugadores y apoderados, reutilizando Auditoría cuando sea suficiente. Definir permisos, datos visibles y navegación. |
 | Correo vigente | Validar una fuente canónica para cuentas vinculadas, el tratamiento de perfiles sin cuenta y el procedimiento de cambio descrito abajo. |
@@ -20,7 +20,11 @@
 
 ## Posibles ampliaciones posteriores
 
-Los bloques G, E y F quedan pendientes como posibles mejoras posteriores. Su alcance y prioridad se decidirán por separado.
+Los bloques G y E y las ampliaciones F.2 y F.3 quedan pendientes. F.2 contempla el alta y la activación de cuentas institucionales nuevas con un único rol autorizado. Las cuentas existentes conservan sus roles. F.3 contempla editar nombres, apellidos y teléfono de cuentas exclusivamente institucionales.
+
+**F.1 y gestión de estado de cuentas.** El listado, el detalle y el cambio de estado requieren que la cuenta consultada tenga uno de los cuatro roles institucionales. Se conservan los roles y perfiles asociados. Las cuentas privilegiadas y las que combinan una ficha de jugador con un rol institucional se derivan a revisión. Los cambios efectivos de acceso se auditan.
+
+**Límite de interfaz para RF-017 y otras cuentas.** Las cuentas de jugador, apoderado o entrenador sin un rol institucional quedan fuera de las rutas de consulta y cambio de estado de Gestión de usuarios. Se conserva la lógica de RF-017 que vinculaba la deshabilitación o reactivación de la cuenta de un jugador con su período de inactividad. Se podrá reutilizar si se aprueba administrarla desde otro módulo. El registro y cierre de períodos deportivos continúa disponible en Gestión de inactividad.
 
 La pestaña «Solicitudes de acceso» permanece oculta en la navegación compartida de Gestión de jugadores y apoderados hasta que se implemente el bloque G.
 

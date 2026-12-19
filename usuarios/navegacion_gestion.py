@@ -6,6 +6,7 @@ from .views_categorias import regreso
 
 
 FILTROS_LISTADO = {
+    "gestion_usuarios": {"q", "estado", "grupo", "page"},
     "gestion_jugadores": {"q", "categoria", "estado", "acceso", "edad", "page"},
     "gestion_apoderados": {"q", "cuenta", "vinculacion", "page"},
 }

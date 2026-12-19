@@ -52,6 +52,7 @@ python manage.py cargar_categorias          # 10 categorías vigentes de la temp
 python manage.py configurar_tesoreria       # grupo y permisos de Tesorería
 python manage.py configurar_institucional   # grupos Secretaría y Comité de Disciplina
 python manage.py configurar_inactividad     # permisos de Gestión de inactividad para Administración
+python manage.py configurar_permisos_gestion_usuarios  # consulta y gestión de estado de cuentas para Administración
 python manage.py createsuperuser            # se inicia sesión con RUT (ej. 11111111-1)
 ```
 
@@ -60,6 +61,8 @@ Los roles (Administración, Tesorería, Entrenador, Secretaría, Comité de Disc
 Todo Competidor Damas queda fuera del catálogo vigente. La carga de categorías desactiva las categorías obsoletas y conserva las referencias históricas de instalaciones anteriores.
 
 En una instalación existente, ejecuta `python manage.py configurar_inactividad` después de migrar y de tener creado el grupo Administración. El comando se puede repetir y concede consulta, alta y reincorporación en **Mi panel → Gestión de inactividad**.
+
+Para habilitar **Mi panel → Gestión de usuarios** al grupo Administración, ejecuta `python manage.py configurar_permisos_gestion_usuarios` después de migrar y de ejecutar `configurar_institucional`. El comando concede `usuarios.view_usuario` y `usuarios.gestionar_estado_usuario`, funciona con administradores que no son superusuarios y se puede volver a ejecutar. El módulo abarca Administración, Tesorería, Secretaría y Comité de Disciplina.
 
 ## Uso
 
