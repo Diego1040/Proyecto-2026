@@ -2,6 +2,7 @@ import logging
 
 from django.db import transaction
 
+from .models import Usuario
 from .services import ResultadoEnvioActivacion, enviar_enlace_activacion, registrar_auditoria
 
 
@@ -10,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 def programar_envio_administrativo(*, perfil, usuario, accion, correo_confirmado, validar_destino, request, informar):
     perfil_id = perfil.pk
-    cuenta_id = perfil.usuario_id
+    cuenta_id = perfil.pk if isinstance(perfil, Usuario) else perfil.usuario_id
     entidad = type(perfil).__name__
 
     def enviar_y_auditar():

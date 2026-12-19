@@ -32,7 +32,7 @@
 .texto-secundario{display:block;color:var(--gris);font-size:.86rem}
 .nombre-cuenta,.texto-secundario{overflow-wrap:anywhere}
 .etiquetas-usuario{display:flex;flex-wrap:wrap;gap:5px}
-.etiqueta-usuario{display:inline-block;background:var(--naranja-suave);color:var(--naranja-texto);padding:3px 8px;border-radius:3px;font-size:.78rem}
+.etiqueta-usuario{display:inline-block;background:#efeeeb;color:#373632;padding:4px 9px;border-radius:5px;font-size:.88rem;font-weight:600}
 .gestion-usuarios .cat-estado{padding:4px 8px;font-size:.82rem;line-height:1.25;white-space:nowrap}
 .enlace-detalle{color:var(--naranja);font-weight:700;white-space:nowrap}
 .etiqueta-movil{display:none}
@@ -66,7 +66,7 @@
       <h1>Gestión de usuarios</h1>
       <p class="bajada">{% if puede_gestionar_estado %}Administra el acceso de las cuentas del personal institucional del club.{% else %}Consulta las cuentas del personal institucional del club.{% endif %}</p>
       <div class="acciones">
-        <a class="boton-linea" href="{% url 'panel' %}">Volver al panel</a>
+        {% if puede_crear %}<a class="btn" href="{% url 'crear_usuario_institucional' %}?volver={{ volver_listado|urlencode:'' }}">Crear usuario</a>{% endif %}
       </div>
     </header>
 

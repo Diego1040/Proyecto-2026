@@ -1,0 +1,23 @@
+{% extends "usuarios/categorias/base.html" %}
+{% load static %}
+{% block titulo %}Crear usuario institucional · Ayllu Basket{% endblock %}
+{% block extra_css %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/gestion-jugadores.css' %}">
+<style>
+.alta-institucional{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.alta-institucional > *{grid-column:1/-1}
+.alta-institucional .cat-campo:has(input[name=nombres]),.alta-institucional .cat-campo:has(input[name=apellidos]){grid-column:auto}
+@media(max-width:600px){.alta-institucional{grid-template-columns:minmax(0,1fr)}}
+</style>{% endblock %}
+{% block modulo %}
+<a class="cat-volver" href="{{ volver }}">← Volver al listado</a>
+<header class="cat-cabecera"><div><h1>Crear usuario institucional</h1>
+<p>El titular recibirá un enlace por correo para establecer su contraseña.</p></div></header>
+<form method="post" class="tarjeta cat-formulario gj-formulario alta-institucional" novalidate autocomplete="off" data-alta-institucional>
+  {% csrf_token %}
+  {% include "usuarios/gestion_jugadores/campos_alta_cuenta.html" %}
+  <div class="cat-botones"><a class="btn gris" href="{{ volver }}">Cancelar</a><button type="submit" class="btn" disabled>Crear usuario</button></div>
+</form>
+{% endblock %}
+{% block extra_js %}{{ block.super }}<script defer src="{% static 'js/rut.js' %}?v=f2-validacion-3"></script>
+<script defer src="{% static 'js/registro-apoderado.js' %}?v=f2-validacion-3"></script>{% endblock %}

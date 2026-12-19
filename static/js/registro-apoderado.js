@@ -1,9 +1,10 @@
 (() => {
-  const formulario = document.querySelector("[data-registro-apoderado], [data-habilitar-acceso-jugador]");
+  const formulario = document.querySelector("[data-registro-apoderado], [data-habilitar-acceso-jugador], [data-alta-institucional]");
   if (formulario) {
     const guardar = formulario.querySelector('button[type="submit"]');
-    const campos = [...formulario.querySelectorAll("input:not([type=hidden])")];
+    const campos = [...formulario.querySelectorAll("input:not([type=hidden]), select")];
     const revisados = new Set();
+    const institucional = formulario.hasAttribute("data-alta-institucional");
     let enviando = false;
 
     function actualizar() {
@@ -12,13 +13,18 @@
         const aviso = document.getElementById(campo.id + "_aviso");
         let error = "";
         if (campo.required && (campo.type === "checkbox" ? !campo.checked : !campo.value.trim())) {
-          error = campo.type === "checkbox" ? "Confirma la identidad y el correo de destino." : "Completa este campo.";
+          error = "Completa este campo.";
+          if (campo.type === "checkbox") {
+            error = formulario.hasAttribute("data-alta-institucional")
+              ? "Confirma los datos y el rol." : "Confirma la identidad y el correo de destino.";
+          }
         } else if (campo.matches("[data-rut]") && !window.AylluRut.esValido(campo.value)) {
           error = "RUT inválido: revisa los números y el dígito verificador.";
         } else if (!campo.validity.valid) {
           error = campo.validity.patternMismatch && campo.title ? campo.title : campo.validationMessage;
         }
-        aviso.textContent = revisados.has(campo) ? error : "";
+        const errorServidor = institucional && campo.closest(".cat-campo").querySelector(".errorlist:not([hidden])");
+        aviso.textContent = revisados.has(campo) && !errorServidor ? error : "";
         valido = valido && !error;
       }
       guardar.disabled = enviando || !valido;
@@ -31,7 +37,18 @@
     }
     for (const evento of ["input", "change", "focusout"]) {
       formulario.addEventListener(evento, ({target}) => {
-        if (campos.includes(target)) revisados.add(target);
+        if (campos.includes(target)) {
+          if (institucional && evento !== "focusout") {
+            const errorServidor = target.closest(".cat-campo").querySelector(".errorlist");
+            if (errorServidor) errorServidor.hidden = true;
+          }
+          if (!institucional || evento === "focusout" || target.type === "checkbox") {
+            revisados.add(target);
+          }
+          if (institucional && target.type !== "checkbox" && evento !== "focusout") {
+            formulario.elements.verificado.checked = false;
+          }
+        }
         actualizar();
       });
     }

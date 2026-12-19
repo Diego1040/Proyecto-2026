@@ -208,6 +208,9 @@ def crear_cuerpo_tecnico(request):
     datos = request.POST if confirmar else None
     with transaction.atomic():
         persona = Usuario.objects.select_for_update().filter(rut=rut).first()
+        if persona and persona.rol_activacion_institucional:
+            identificar.add_error(None, "La persona debe completar primero su activación institucional antes de incorporarse al cuerpo técnico.")
+            return render(request, "deportivo/cuerpo_tecnico_identificar.html", {"form": identificar})
         if persona and persona.groups.filter(name=GRUPO_ENTRENADOR).exists():
             messages.info(request, "Esta persona ya pertenece al cuerpo técnico.")
             return redirect(destino(request, "detalle_cuerpo_tecnico", persona.pk))
@@ -315,6 +318,7 @@ def activar_cuenta_cuerpo_tecnico(request, uidb64, token):
 
     valido = bool(
         cuenta
+        and not cuenta.rol_activacion_institucional
         and invitacion
         and invitacion.usada_en is None
         and invitacion.expira_en >= timezone.now()
@@ -332,6 +336,7 @@ def activar_cuenta_cuerpo_tecnico(request, uidb64, token):
             if (
                 invitacion.usada_en is not None
                 or invitacion.expira_en < timezone.now()
+                or cuenta.rol_activacion_institucional
                 or cuenta.activado_en or cuenta.has_usable_password()
                 or not cuenta.groups.filter(name=GRUPO_ENTRENADOR).exists()
                 or cuenta.is_active

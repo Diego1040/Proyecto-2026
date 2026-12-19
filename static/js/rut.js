@@ -37,13 +37,18 @@
     return digitoVerificador(cuerpo) === limpio.slice(-1);
   }
 
+  function entradaValida(valor) {
+    return /^[0-9.\s-]*[0-9kK]?$/.test(valor) &&
+      valor.replace(/[.\s-]/g, "").length <= 9;
+  }
+
   function revisar(input) {
     if (!input.value) {
       input.setCustomValidity("");
       return;
     }
     input.setCustomValidity(
-      esValido(input.value) ? "" : "RUT inválido: revisa los números y el dígito verificador."
+      esValido(input.value) && (!input.hasAttribute("data-rut-estricto") || entradaValida(input.value)) ? "" : "RUT inválido: revisa los números y el dígito verificador."
     );
   }
 
@@ -57,15 +62,66 @@
       input.insertAdjacentElement("afterend", aviso);
     }
 
-    if (input.value) input.value = formatear(input.value);
+    var estricto = input.hasAttribute("data-rut-estricto");
+    if (estricto) {
+      function reemplazo(texto) {
+        return input.value.slice(0, input.selectionStart) + texto + input.value.slice(input.selectionEnd);
+      }
+
+      // Comprueba la entrada completa antes de que maxlength pueda recortar un pegado.
+      input.addEventListener("beforeinput", function (evento) {
+        if (!evento.inputType.startsWith("insert") || evento.data === null) return;
+        var siguiente = reemplazo(evento.data);
+        if (!/^[0-9kK]+$/.test(evento.data) || !entradaValida(siguiente) ||
+            (/k/i.test(siguiente) && limpiar(siguiente).length < 8)) {
+          evento.preventDefault();
+        }
+      });
+      input.addEventListener("paste", function (evento) {
+        evento.preventDefault();
+        var texto = evento.clipboardData.getData("text").trim();
+        var siguiente = reemplazo(texto);
+        if (!entradaValida(siguiente) || !esValido(siguiente)) {
+          var mensaje = "Pega un RUT completo válido, sin caracteres adicionales.";
+          input.setCustomValidity(mensaje);
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          aviso.textContent = mensaje;
+          return;
+        }
+        input.value = formatear(siguiente);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+
+    if (input.value && (!estricto || entradaValida(input.value))) input.value = formatear(input.value);
+    var anterior = input.value;
     input.addEventListener("input", function () {
+      if (estricto && !entradaValida(input.value)) {
+        // Resguarda ante entradas que el navegador no permita cancelar.
+        input.value = anterior;
+        input.setCustomValidity("Ingresa solo números y K como dígito verificador.");
+        return;
+      }
+      var posicion = input.selectionStart;
+      var digitos = limpiar(input.value.slice(0, posicion)).length;
+      var alFinal = posicion === input.value.length;
       input.value = formatear(input.value);
-      input.setCustomValidity("");
+      if (estricto) {
+        if (!alFinal) {
+          var cursor = 0;
+          while (cursor < input.value.length && limpiar(input.value.slice(0, cursor)).length < digitos) cursor++;
+          input.setSelectionRange(cursor, cursor);
+        }
+        revisar(input);
+      } else {
+        input.setCustomValidity("");
+      }
+      anterior = input.value;
       aviso.textContent = "";
     });
     input.addEventListener("blur", function () {
       revisar(input);
-      aviso.textContent = input.validationMessage;
+      if (!estricto) aviso.textContent = input.validationMessage;
     });
   });
 

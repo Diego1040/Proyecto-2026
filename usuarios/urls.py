@@ -4,7 +4,7 @@ from django.views.generic import TemplateView
 from . import views, views_importacion_jugadores
 from . import views_categorias
 from . import views_inactividad
-from . import views_gestion_usuarios
+from . import views_alta_institucional, views_gestion_usuarios
 from . import views_gestion_jugadores
 from . import views_gestion_apoderados, views_gestion_vinculos
 from . import views_mi_cuenta
@@ -28,6 +28,8 @@ urlpatterns = [
     path("administracion/inactividad/", views_inactividad.listado, name="gestion_inactividad"),
     path("administracion/inactividad/<int:pk>/", views_inactividad.detalle, name="inactividad_jugador"),
     path("administracion/usuarios/", views_gestion_usuarios.listado_usuarios, name="gestion_usuarios"),
+    path("administracion/usuarios/crear/", views_alta_institucional.crear, name="crear_usuario_institucional"),
+    path("administracion/usuarios/<int:pk>/reenviar/", views_alta_institucional.reenviar, name="reenviar_usuario_institucional"),
     path("administracion/usuarios/<int:pk>/estado/", views_gestion_usuarios.cambiar_estado_usuario, name="cambiar_estado_usuario"),
     path("administracion/usuarios/<int:pk>/", views_gestion_usuarios.detalle_usuario, name="detalle_usuario"),
     path("administracion/importar-jugadores/", views_importacion_jugadores.importacion_jugadores,

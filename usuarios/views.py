@@ -540,13 +540,16 @@ def registro_apoderado(request):
     )
 
 
-def informar_envio_activacion_administrativa(request, resultado):
+def informar_envio_activacion_administrativa(request, resultado, *, institucional=False):
     if resultado == ResultadoEnvioActivacion.ACEPTADO:
         messages.success(request, "El correo de activación fue aceptado para envío.")
     elif resultado == ResultadoEnvioActivacion.FALLO:
-        messages.warning(request, "No se pudo enviar el correo. La ficha y la cuenta se conservaron. Puedes reintentar luego de cinco minutos.")
+        registro = "La cuenta se conservó." if institucional else "La ficha y la cuenta se conservaron."
+        messages.warning(request, f"No se pudo enviar el correo. {registro} Puedes reintentar luego de cinco minutos.")
     elif resultado == ResultadoEnvioActivacion.EN_ESPERA:
         messages.info(request, "Ya hubo un intento reciente. Espera cinco minutos desde ese intento para reenviar.")
+    elif institucional:
+        messages.warning(request, "El alta institucional requiere revisión. Comprueba el rol, los permisos y el correo registrado.")
     else:
         messages.warning(request, "No se envió el correo. Revisa que la cuenta esté pendiente y que su identidad y correo coincidan con los de la ficha.")
 

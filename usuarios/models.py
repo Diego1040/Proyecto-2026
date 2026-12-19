@@ -110,6 +110,8 @@ class Usuario(AbstractUser):
     )
     activacion_administrativa_jugador_pendiente = models.BooleanField(default=False, editable=False)
 
+    rol_activacion_institucional = models.CharField(max_length=32, blank=True, default="", editable=False)
+
     telefono = models.CharField(
     "Teléfono personal",
     max_length=20,
@@ -128,6 +130,7 @@ class Usuario(AbstractUser):
         verbose_name_plural = "usuarios"
         ordering = ["rut"]
         permissions = [
+            ("alta_institucional", "Puede crear cuentas institucionales"),
             ("gestionar_estado_usuario", "Puede activar e inactivar cuentas de usuario"),
         ]
 

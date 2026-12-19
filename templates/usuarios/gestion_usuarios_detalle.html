@@ -8,18 +8,26 @@
 <link rel="stylesheet" href="{% static 'css/gestion-jugadores.css' %}">
 <style>
 .detalle-cuenta{padding:48px 0 72px}
+.detalle-cuenta .cat-volver{color:var(--accion);font-weight:600;text-underline-offset:3px}
 .detalle-cuenta .etiqueta{color:var(--naranja);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:.82rem}
 .detalle-cuenta .bajada{color:var(--gris);margin:12px 0 24px}
 .ficha-cuenta{background:var(--blanco);border:1px solid var(--linea);border-radius:6px;padding:clamp(18px,3vw,28px);margin-top:22px}
 .ficha-cuenta h2{font-size:1.7rem;margin-bottom:18px}
 .datos-cuenta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 24px;margin:0}
-.datos-cuenta dt{color:var(--gris);font-weight:600}
-.datos-cuenta dd{margin:4px 0 0;overflow-wrap:anywhere}
+.datos-cuenta dt{color:#504941;font-weight:600;font-size:.95rem}
+.datos-cuenta dd{margin:6px 0 0;overflow-wrap:anywhere;color:var(--tinta);font-size:1.05rem;font-weight:500}
 .datos-cuenta .rut-usuario{white-space:nowrap}
 .datos-cuenta .cat-estado{padding:4px 8px;font-size:.82rem;line-height:1.25;white-space:nowrap}
 .roles-cuenta{display:flex;flex-wrap:wrap;gap:6px}
-.rol-cuenta{display:inline-block;background:var(--naranja-suave);color:var(--naranja-texto);padding:3px 9px;border-radius:3px;font-size:.82rem}
-.acciones-estado{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px;align-items:center}
+.rol-cuenta{display:inline-block;background:#efeeeb;color:#373632;padding:4px 10px;border-radius:5px;font-size:.95rem;font-weight:600}
+.ficha-cuenta h3{font-size:1.2rem;color:var(--tinta);margin:0 0 18px}
+.seccion-cuenta{border-top:1px solid var(--linea);margin-top:26px;padding-top:24px}
+.acciones-estado{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.detalle-cuenta [data-modal-reenvio] .gj-modal-cabecera{margin-bottom:12px}
+.detalle-cuenta [data-modal-reenvio] p{line-height:1.55;margin:0}
+.detalle-cuenta [data-modal-reenvio] strong{display:block;margin:12px 0 0;padding:12px;background:#efeeeb;border-radius:5px;overflow-wrap:anywhere}
+.detalle-cuenta [data-modal-reenvio] .cat-botones{justify-content:flex-end;margin-top:24px}
+.detalle-cuenta [data-modal-reenvio] h2{font-size:1.5rem}
 .aviso-estado{color:var(--gris);font-size:.92rem;margin-top:16px}
 @media(max-width:800px){.datos-cuenta{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:500px){.detalle-cuenta{padding-top:34px}.datos-cuenta{grid-template-columns:minmax(0,1fr);gap:14px}}
@@ -79,7 +87,7 @@ dialog.modal-inactivacion::backdrop {
     <p class="etiqueta">Administración · Usuarios</p>
     <h1>Detalle de cuenta</h1>
     <p class="bajada">Consulta el acceso y los roles del personal institucional.</p>
-    <a class="boton-linea" href="{{ volver }}">Volver al listado</a>
+    <a class="cat-volver" href="{{ volver }}">← Volver al listado</a>
 
     <section class="ficha-cuenta">
       <h2>
@@ -91,6 +99,7 @@ dialog.modal-inactivacion::backdrop {
           {{ cuenta.get_full_name|default:"Cuenta sin nombre registrado" }}
         {% endif %}
       </h2>
+      <h3>Información de la cuenta</h3>
       <dl class="datos-cuenta">
         <div><dt>RUT</dt><dd class="rut-usuario">{{ cuenta.rut|rut_visible }}</dd></div>
         <div><dt>Correo electrónico</dt><dd>{{ cuenta.email|default:"No registrado" }}</dd></div>
@@ -98,6 +107,10 @@ dialog.modal-inactivacion::backdrop {
         <div><dt>Fecha de activación</dt><dd>{{ cuenta.activado_en|date:"d/m/Y H:i"|default:"Sin fecha registrada" }}</dd></div>
         <div><dt>Último ingreso</dt><dd>{{ cuenta.last_login|date:"d/m/Y H:i"|default:"Sin ingresos registrados" }}</dd></div>
         <div><dt>Cuenta creada</dt><dd>{{ cuenta.date_joined|date:"d/m/Y H:i" }}</dd></div>
+      </dl>
+      <section class="seccion-cuenta" aria-label="Roles institucionales">
+        <h3>Roles institucionales</h3>
+        <dl class="datos-cuenta">
         <div>
           <dt>Rol institucional</dt>
           <dd class="roles-cuenta">{% for rol in roles_institucionales %}<span class="rol-cuenta">{{ rol }}</span>{% endfor %}</dd>
@@ -115,7 +128,17 @@ dialog.modal-inactivacion::backdrop {
         {% if jugador %}
           <div><dt>Estado deportivo</dt><dd>{{ jugador.get_estado_display }}</dd></div>
         {% endif %}
-      </dl>
+        </dl>
+      </section>
+      <section class="seccion-cuenta" aria-label="Acciones de la cuenta">
+        <h3>Acciones de la cuenta</h3>
+      {% if reenvio_institucional %}
+        {% url 'reenviar_usuario_institucional' cuenta.pk as destino_reenvio %}
+        {% include "usuarios/gestion_jugadores/modal_reenvio_activacion.html" with titular_reenvio="del titular" correo_reenvio=cuenta.email volver_reenvio=volver %}
+        <script defer src="{% static 'js/registro-apoderado.js' %}"></script>
+      {% elif revisar_alta %}
+        <p>La autorización de activación institucional requiere revisión administrativa.</p>
+      {% endif %}
       {% if accion %}
         <div class="acciones-estado">
           <button class="btn" type="button" data-abrir-modal-estado aria-haspopup="dialog" aria-controls="modal-estado-cuenta">
@@ -124,7 +147,10 @@ dialog.modal-inactivacion::backdrop {
         </div>
       {% elif impedimento %}
         <p class="aviso-estado">{{ impedimento }}</p>
+      {% elif not reenvio_institucional and not revisar_alta %}
+        <p class="aviso-estado">No hay acciones disponibles para esta cuenta.</p>
       {% endif %}
+      </section>
     </section>
   </div>
 </main>

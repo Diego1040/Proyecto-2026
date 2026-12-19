@@ -81,6 +81,17 @@ class GestionCuerpoTecnicoTest(TestCase):
         self.assertFalse(InvitacionCuerpoTecnico.objects.filter(usuario=usuario).exists())
         self.assertEqual(len(mail.outbox), 0)
 
+    def test_cuenta_pendiente_ajena_a_f2_conserva_flujo_de_incorporacion(self):
+        usuario = Usuario.objects.create_user(rut="17888999-0", is_active=False)
+        respuesta = self.client.post(reverse("deportivo:crear_cuerpo_tecnico"), self.payload())
+        self.assertRedirects(respuesta, reverse("deportivo:detalle_cuerpo_tecnico", args=[usuario.pk]))
+        usuario.refresh_from_db()
+        self.assertFalse(usuario.is_active)
+        self.assertTrue(usuario.groups.filter(name="Entrenador").exists())
+        self.assertTrue(PerfilEntrenador.objects.filter(usuario=usuario).exists())
+        self.assertFalse(InvitacionCuerpoTecnico.objects.filter(usuario=usuario).exists())
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_no_permite_crear_rut_duplicado_como_cuenta_independiente(self):
         usuario = Usuario.objects.create_user(rut="17888999-0", password="Clave.Existente2026!")
         self.client.post(reverse("deportivo:crear_cuerpo_tecnico"), self.payload())

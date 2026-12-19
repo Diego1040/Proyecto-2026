@@ -29,6 +29,7 @@ from .validators import (
     ERROR_IDENTIDAD_INSCRIPCION, normalizar_rut, validar_identidad_perfil,
     validar_relacion_apoderado_jugador, validar_reutilizacion_apoderado,
 )
+from .eligibilidad_institucional import autorizacion_vigente
 from .tokens import activacion_token_generator
 from .eligibilidad_activacion_jugador import cuenta_admite_activacion_administrativa_jugador
 from .models import CategoriaAlertaSalud, SubcategoriaAlertaSalud
@@ -313,7 +314,7 @@ def aprobar_solicitud_inscripcion(
         },
     )
 
-    if cuenta_puede_activarse(cuenta):
+    if cuenta_puede_activarse(cuenta) and not cuenta.rol_activacion_institucional:
         transaction.on_commit(lambda: enviar_enlace_activacion(cuenta.pk, request=request), robust=True)
     else:
         correo = _validar_correo(titular.email, "Debe indicar un correo.")
@@ -927,6 +928,8 @@ def cuenta_puede_activarse(cuenta):
     ):
         return False
 
+    if cuenta.rol_activacion_institucional:
+        return autorizacion_vigente(cuenta)
     if cuenta.activacion_administrativa_jugador_pendiente:
         return cuenta_admite_activacion_administrativa_jugador(cuenta)
 
@@ -987,6 +990,11 @@ def completar_activacion(*, cuenta, formulario, token):
     cuenta.is_active = True
     cuenta.activado_en = timezone.now()
     campos = ["password", "is_active", "activado_en", "updated_at"]
+    if cuenta.rol_activacion_institucional:
+        registrar_auditoria(usuario=cuenta, accion="ACTIVACION_INSTITUCIONAL_COMPLETADA",
+                            entidad="Usuario", entidad_id=cuenta.pk, detalle={"rol": cuenta.rol_activacion_institucional})
+        cuenta.rol_activacion_institucional = ""
+        campos.append("rol_activacion_institucional")
     if cuenta.activacion_administrativa_jugador_pendiente:
         cuenta.activacion_administrativa_jugador_pendiente = False
         campos.append("activacion_administrativa_jugador_pendiente")

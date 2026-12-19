@@ -20,7 +20,7 @@
 
 ## Posibles ampliaciones posteriores
 
-Los bloques G y E y las ampliaciones F.2 y F.3 quedan pendientes. F.2 contempla el alta y la activación de cuentas institucionales nuevas con un único rol autorizado. Las cuentas existentes conservan sus roles. F.3 contempla editar nombres, apellidos y teléfono de cuentas exclusivamente institucionales.
+Los bloques G, E y F.3 quedan pendientes. F.2 permite crear cuentas nuevas con un único rol inicial de Tesorería, Secretaría o Comité de Disciplina. Un cambio de grupo, un grupo adicional o privilegios ajenos al rol impiden reenviar y completar la activación mientras persista la discrepancia. Las cuentas existentes conservan sus roles. F.3 contempla editar nombres, apellidos y teléfono de cuentas exclusivamente institucionales.
 
 **F.1 y gestión de estado de cuentas.** El listado, el detalle y el cambio de estado requieren que la cuenta consultada tenga uno de los cuatro roles institucionales. Se conservan los roles y perfiles asociados. Las cuentas privilegiadas y las que combinan una ficha de jugador con un rol institucional se derivan a revisión. Los cambios efectivos de acceso se auditan.
 
@@ -29,6 +29,24 @@ Los bloques G y E y las ampliaciones F.2 y F.3 quedan pendientes. F.2 contempla 
 La pestaña «Solicitudes de acceso» permanece oculta en la navegación compartida de Gestión de jugadores y apoderados hasta que se implemente el bloque G.
 
 **H reducido y acceso de adultos sin cuenta.** Administración puede habilitar el acceso de adultos activos sin cuenta ni solicitudes en trámite, incluidos los importados. Se vincula una cuenta pendiente a la ficha original y el jugador fija su contraseña por correo. Una ficha sin activar sigue sin permitir el ingreso. La versión deja fuera a los jugadores inactivos porque la política actual distingue estado deportivo y acceso de cuenta. Queda pendiente acordar cuándo se les debe dar un alta nueva y cómo tratar identidades con cuentas preexistentes o perfiles múltiples.
+
+## Validación histórica del pegado de RUT
+
+Antes de F.2, el formateador compartido de [rut.js](static/js/rut.js) ya recortaba la entrada limpia a nueve caracteres mediante `slice(0, 9)` antes de validar el dígito verificador. En la revisión transversal se reprodujo en navegador el pegado de una cadena de diez dígitos en el autorregistro público de apoderados que terminó mostrando un RUT distinto, de nueve dígitos y con dígito verificador válido. El recorte puede provocar que el titular confirme un RUT diferente al que quiso introducir y que la validación del servidor acepte esa identidad si no existen otros conflictos. F.2 protege el alta institucional con una comprobación previa del pegado.
+
+Como mejora futura, evaluar la extensión de esa comprobación a los campos que requieren un RUT completo, preservando el formateo y las restricciones estables. Rechazar entradas inválidas o demasiado largas antes de normalizar o recortar, presentar un mensaje claro y permitir corregirlas. Los buscadores por nombre o RUT deben seguir aceptando coincidencias parciales. Verificar los consumidores en navegador real, incluyendo autorregistro, inscripción, ingreso, activación, D.1 y Cuerpo técnico. El comportamiento de los scripts compartidos se conserva al cerrar F.2 y la mejora queda pendiente de aprobación.
+
+## Compatibilidad de F.2 con Cuerpo técnico y verificación de H
+
+Una cuenta con autorización de activación institucional pendiente debe completar su activación antes de incorporarse al Cuerpo técnico. La comprobación se aplica al identificar y confirmar el alta, dentro de la transacción que bloquea la cuenta. Las cuentas con conflictos previos requieren revisión administrativa individual. Tras la activación se conserva la posibilidad de incorporar al titular con sus roles existentes.
+
+En la revisión final de F.2, la ejecución de 67 pruebas focalizadas con SQLite en memoria produjo un fallo en `ConcurrenciaAccesoJugadoresTest.test_dos_altas_simultaneas_crean_una_cuenta_y_un_correo` del bloque H: ambos intentos fueron rechazados, frente al resultado esperado de un alta y un rechazo. Al repetir las mismas 67 pruebas con una base SQLite aislada en archivo, todas aprobaron. Se conservó la prueba original y no se cambió la lógica de H. La diferencia observada debe tenerse presente al verificar concurrencia con SQLite en memoria.
+
+## Concesión y revocación de alta institucional
+
+Después de aplicar la migración 0027, un operador autorizado puede usar el Django Admin, abrir la cuenta individual de Administración y añadir «Puede crear cuentas institucionales» a sus permisos de usuario. Para revocarlo, quitar ese mismo permiso individual y guardar. Verificar el resultado entrando con la cuenta afectada en Gestión de usuarios. El permiso técnico es `usuarios.alta_institucional`. Se requiere además cuenta activa y pertenencia a Administración. Los permisos habituales de consulta de F.1 permiten navegar al listado y detalle.
+
+La instalación deja el permiso sin asignar. Su concesión debe aprobarse por persona. Los comandos de configuración no lo otorgan. Los grupos institucionales deben existir previamente. Un conflicto de identidad, pertenencia o privilegios requiere revisión por el operador autorizado. F.2 no ofrece modificar cuentas existentes ni reasignar su rol.
 
 ## Diagnóstico de correo y teléfono
 

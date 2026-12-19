@@ -19,6 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 from deportivo.permisos import GRUPO_ENTRENADOR
 from institucional.permisos import GRUPO_ADMINISTRACION, GRUPO_COMITE, GRUPO_SECRETARIA, ROLES_DEL_CLUB
 
+from .eligibilidad_institucional import puede_dar_alta
 from .models import Auditoria, PeriodoInactividad, SolicitudInscripcion, Usuario
 from .navegacion_gestion import url_listado
 from .services import cuenta_puede_activarse, registrar_auditoria
@@ -84,6 +85,8 @@ def _credenciales_utilizables(cuenta):
 def _estado_cuenta(cuenta, ahora):
     if _credenciales_utilizables(cuenta):
         return "activa" if cuenta.is_active else "deshabilitada"
+    if cuenta.rol_activacion_institucional:
+        return "pendiente" if cuenta_puede_activarse(cuenta) else "sin_activar"
     if not cuenta.is_active:
         if cuenta.activado_en:
             return "deshabilitada"
@@ -106,7 +109,7 @@ def _filtrar_estado(usuarios, estado, ahora):
     if estado in ("pendiente", "sin_activar"):
         sin_activar = usuarios.filter(~utilizable).exclude(is_active=False, activado_en__isnull=False)
         candidatas = sin_activar.filter(is_active=False).filter(
-            Q(activacion_administrativa_jugador_pendiente=True)
+            ~Q(rol_activacion_institucional="") | Q(activacion_administrativa_jugador_pendiente=True)
             | Q(apoderado__isnull=False)
             | Q(solicitudes_autorizadoras__estado=SolicitudInscripcion.Estado.APROBADA)
             | Q(invitacion_cuerpo_tecnico__usada_en__isnull=True, invitacion_cuerpo_tecnico__expira_en__gte=ahora),
@@ -162,6 +165,7 @@ def listado_usuarios(request):
         cuenta.etiqueta_estado = ESTADOS_CUENTA[cuenta.estado_gestion]
     return render(request, "usuarios/gestion_usuarios_listado.html", {
         "pagina": pagina,
+        "puede_crear": puede_dar_alta(request.user),
         "grupos": sorted(ROLES_INSTITUCIONALES),
         "busqueda": busqueda,
         "estado": estado,
@@ -208,7 +212,7 @@ def _impedimento_estado(actor, cuenta, jugador, periodo, accion):
         return "La cuenta tiene privilegios especiales. Solicita una revisión administrativa."
     if jugador and cuenta.groups.filter(name__in=ROLES_DEL_CLUB).exists():
         return "La cuenta combina una ficha de jugador y un rol del club. Solicita una revisión administrativa."
-    if not _credenciales_utilizables(cuenta):
+    if cuenta.rol_activacion_institucional or not _credenciales_utilizables(cuenta):
         return "La cuenta requiere completar su activación o una revisión de sus credenciales."
     if accion == "inactivar" and periodo:
         return "El jugador ya tiene un período de inactividad abierto."
@@ -228,6 +232,9 @@ def detalle_usuario(request, pk):
     impedimento = _impedimento_estado(request.user, cuenta, jugador, None, accion) if puede_gestionar else ""
     return render(request, "usuarios/gestion_usuarios_detalle.html", {
         "cuenta": cuenta,
+        "reenvio_institucional": bool(cuenta.rol_activacion_institucional and puede_dar_alta(request.user)
+                                    and cuenta_puede_activarse(cuenta)),
+        "revisar_alta": bool(cuenta.rol_activacion_institucional and estado != "pendiente"),
         "jugador": jugador,
         "es_entrenador": any(grupo.name == GRUPO_ENTRENADOR for grupo in cuenta.grupos_funcionales),
         "roles_institucionales": [
