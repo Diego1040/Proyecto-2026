@@ -30,6 +30,7 @@ from .validators import (
     validar_relacion_apoderado_jugador, validar_reutilizacion_apoderado,
 )
 from .tokens import activacion_token_generator
+from .eligibilidad_activacion_jugador import cuenta_admite_activacion_administrativa_jugador
 from .models import CategoriaAlertaSalud, SubcategoriaAlertaSalud
 
 
@@ -926,6 +927,9 @@ def cuenta_puede_activarse(cuenta):
     ):
         return False
 
+    if cuenta.activacion_administrativa_jugador_pendiente:
+        return cuenta_admite_activacion_administrativa_jugador(cuenta)
+
     tiene_inscripcion_aprobada = cuenta.solicitudes_autorizadoras.filter(
         estado=SolicitudInscripcion.Estado.APROBADA,
     ).exists()
@@ -982,7 +986,15 @@ def completar_activacion(*, cuenta, formulario, token):
     formulario.save(commit=False)
     cuenta.is_active = True
     cuenta.activado_en = timezone.now()
-    cuenta.save(update_fields=["password", "is_active", "activado_en", "updated_at"])
+    campos = ["password", "is_active", "activado_en", "updated_at"]
+    if cuenta.activacion_administrativa_jugador_pendiente:
+        cuenta.activacion_administrativa_jugador_pendiente = False
+        campos.append("activacion_administrativa_jugador_pendiente")
+        registrar_auditoria(
+            usuario=cuenta, accion="ACTIVACION_ADMINISTRATIVA_JUGADOR_COMPLETADA",
+            entidad="Jugador", entidad_id=cuenta.jugador.pk, detalle={"cuenta_id": cuenta.pk},
+        )
+    cuenta.save(update_fields=campos)
     return cuenta
 
 

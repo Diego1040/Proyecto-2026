@@ -108,6 +108,7 @@ class Usuario(AbstractUser):
         blank=True,
         editable=False,
     )
+    activacion_administrativa_jugador_pendiente = models.BooleanField(default=False, editable=False)
 
     telefono = models.CharField(
     "Teléfono personal",

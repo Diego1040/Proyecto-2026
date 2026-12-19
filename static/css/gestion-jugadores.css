@@ -1,5 +1,4 @@
 .gj-nav { margin-bottom: 24px; border-bottom: 1px solid var(--linea); padding-bottom: 12px; }
-.gj-nav-pendiente { color: var(--gris); padding: 8px 12px; }
 .gj-indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-bottom: 22px; }
 .gj-lista .cat-fila { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1.05fr) 7.5rem; }
 .gj-accion { justify-self: end; }

@@ -1,0 +1,29 @@
+{% extends "usuarios/gestion_jugadores/base.html" %}
+{% load static rut_presentacion %}
+
+{% block titulo %}Habilitar acceso · Ayllu Basket{% endblock %}
+{% block extra_js %}{{ block.super }}<script defer src="{% static 'js/registro-apoderado.js' %}"></script>{% endblock %}
+
+{% block gestion %}
+<a class="cat-volver" href="{{ url_detalle }}">← Volver a la ficha</a>
+<header class="cat-cabecera"><div>
+  <h1>Habilitar acceso</h1>
+  <p class="sub">El jugador recibirá un enlace para crear su contraseña.</p>
+</div></header>
+<dl class="tarjeta cat-identidad gj-identidad">
+  <div><dt>RUT</dt><dd>{{ jugador.rut|rut_visible }}</dd></div>
+  <div><dt>Nombres</dt><dd>{{ jugador.nombres }}</dd></div>
+  <div><dt>Apellidos</dt><dd>{{ jugador.apellidos }}</dd></div>
+  <div><dt>Fecha de nacimiento</dt><dd>{{ jugador.fecha_nacimiento|date:"d/m/Y" }}</dd></div>
+  <div><dt>Estado deportivo</dt><dd>{{ jugador.get_estado_display }}</dd></div>
+</dl>
+<form method="post" class="tarjeta cat-formulario gj-formulario" novalidate data-habilitar-acceso-jugador>
+  {% csrf_token %}
+  {% include "usuarios/gestion_jugadores/campos_alta_cuenta.html" %}
+  <div class="cat-botones">
+    <a class="btn gris" href="{{ url_detalle }}">Cancelar</a>
+    <button class="btn" type="submit" disabled>Habilitar acceso</button>
+  </div>
+  <noscript><p>Habilita JavaScript para completar el registro.</p></noscript>
+</form>
+{% endblock %}

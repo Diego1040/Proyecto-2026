@@ -30,6 +30,7 @@ from .services import (
     solicitar_activacion,
     registrar_cuenta_apoderado,
     registrar_solicitud_jugador_adulto,
+    ResultadoEnvioActivacion,
 )
 from .models import (
     AlertaSalud,
@@ -537,6 +538,17 @@ def registro_apoderado(request):
         "registration/registro_apoderado.html",
         {"form": form},
     )
+
+
+def informar_envio_activacion_administrativa(request, resultado):
+    if resultado == ResultadoEnvioActivacion.ACEPTADO:
+        messages.success(request, "El correo de activación fue aceptado para envío.")
+    elif resultado == ResultadoEnvioActivacion.FALLO:
+        messages.warning(request, "No se pudo enviar el correo. La ficha y la cuenta se conservaron. Puedes reintentar luego de cinco minutos.")
+    elif resultado == ResultadoEnvioActivacion.EN_ESPERA:
+        messages.info(request, "Ya hubo un intento reciente. Espera cinco minutos desde ese intento para reenviar.")
+    else:
+        messages.warning(request, "No se envió el correo. Revisa que la cuenta esté pendiente y que su identidad y correo coincidan con los de la ficha.")
 
 
 def activar_cuenta(request):

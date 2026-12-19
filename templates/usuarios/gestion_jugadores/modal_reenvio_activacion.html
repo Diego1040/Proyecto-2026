@@ -1,0 +1,13 @@
+<button class="btn gris" type="button" data-abrir-reenvio aria-haspopup="dialog">Reenviar activación</button>
+<dialog class="tarjeta gj-modal" data-modal-reenvio aria-labelledby="titulo-reenvio">
+  <header class="gj-modal-cabecera"><h2 id="titulo-reenvio">Reenviar activación</h2></header>
+  <p>Verifica la identidad {{ titular_reenvio }} y confirma que el correo registrado es <strong>{{ correo_reenvio }}</strong></p>
+  <form method="post" action="{{ destino_reenvio }}{% if volver_reenvio %}?volver={{ volver_reenvio|urlencode:'' }}{% endif %}">
+    {% csrf_token %}
+    <input type="hidden" name="correo_confirmado" value="{{ correo_reenvio }}">
+    <div class="cat-botones">
+      <button class="btn gris" type="button" data-cancelar-reenvio autofocus>Cancelar</button>
+      <button class="btn" type="submit" name="verificado" value="on">Reenviar activación</button>
+    </div>
+  </form>
+</dialog>

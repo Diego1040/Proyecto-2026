@@ -1,0 +1,13 @@
+{{ form.non_field_errors }}
+{% for campo in form.hidden_fields %}{{ campo }}{{ campo.errors }}{% endfor %}
+{% for campo in form.visible_fields %}
+<div class="cat-campo">
+  {% if campo.name == "verificado" %}
+    <div class="gj-casilla">{{ campo }}{{ campo.label_tag }}</div>
+  {% else %}
+    {{ campo.label_tag }}{{ campo }}
+  {% endif %}
+  {{ campo.errors }}
+  <small class="gj-error" id="{{ campo.auto_id }}_aviso" aria-live="polite"></small>
+</div>
+{% endfor %}

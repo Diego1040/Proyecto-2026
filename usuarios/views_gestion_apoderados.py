@@ -15,12 +15,13 @@ from .forms_gestion_jugadores import ACCESOS, ACCESOS_CORTOS
 from .models import Apoderado, ApoderadoJugador
 from .navegacion_gestion import enlace_ficha_relacionada, navegacion_ficha
 from .permisos import administracion_requerida
-from .services import ResultadoEnvioActivacion, registrar_auditoria
+from .services import registrar_auditoria
 from .services_registro_apoderados import (
     puede_reenviar_activacion_apoderado, reenviar_activacion_apoderado, registrar_apoderado_administrativo,
 )
 from .views_categorias import buscar_jugador
 from .views_gestion_jugadores import estado_cuenta, sin_separadores, telefono_visible
+from .views import informar_envio_activacion_administrativa
 
 
 def consulta_apoderados():
@@ -93,17 +94,6 @@ def contexto_ficha(request, apoderado):
     }
 
 
-def _informar_activacion(request, resultado):
-    if resultado == ResultadoEnvioActivacion.ACEPTADO:
-        messages.success(request, "El correo de activación fue aceptado para envío.")
-    elif resultado == ResultadoEnvioActivacion.FALLO:
-        messages.warning(request, "No se pudo enviar el correo. La ficha y la cuenta se conservaron. Puedes reintentar luego de cinco minutos.")
-    elif resultado == ResultadoEnvioActivacion.EN_ESPERA:
-        messages.info(request, "Ya hubo un intento reciente. Espera cinco minutos desde ese intento para reenviar.")
-    else:
-        messages.warning(request, "No se envió el correo. Revisa que la cuenta esté pendiente y que su identidad y correo coincidan con los de la ficha.")
-
-
 @never_cache
 @administracion_requerida
 @require_http_methods(["GET", "POST"])
@@ -113,7 +103,7 @@ def registrar(request):
         try:
             apoderado = registrar_apoderado_administrativo(
                 usuario=request.user, datos=form.cleaned_data, request=request,
-                informar=lambda resultado: _informar_activacion(request, resultado),
+                informar=lambda resultado: informar_envio_activacion_administrativa(request, resultado),
             )
         except ValidationError as error:
             aviso = {
@@ -141,7 +131,7 @@ def reenviar_activacion(request, pk):
     reenviar_activacion_apoderado(
         usuario=request.user, apoderado=apoderado, request=request,
         correo_confirmado=request.POST.get("correo_confirmado") if request.POST.get("verificado") == "on" else None,
-        informar=lambda resultado: _informar_activacion(request, resultado),
+        informar=lambda resultado: informar_envio_activacion_administrativa(request, resultado),
     )
     return redirect("detalle_gestion_apoderado", pk=pk)
 

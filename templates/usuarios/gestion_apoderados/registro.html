@@ -12,18 +12,7 @@
 </div></header>
 <form method="post" class="tarjeta cat-formulario gj-formulario" novalidate data-registro-apoderado>
   {% csrf_token %}
-  {{ form.non_field_errors }}
-  {% for campo in form %}
-  <div class="cat-campo">
-    {% if campo.name == "verificado" %}
-      <div class="gj-casilla">{{ campo }}{{ campo.label_tag }}</div>
-    {% else %}
-      {{ campo.label_tag }}{{ campo }}
-    {% endif %}
-    {{ campo.errors }}
-    <small class="gj-error" id="{{ campo.auto_id }}_aviso" aria-live="polite"></small>
-  </div>
-  {% endfor %}
+  {% include "usuarios/gestion_jugadores/campos_alta_cuenta.html" %}
   <div class="cat-botones">
     <a class="btn gris" href="{% url 'gestion_apoderados' %}">Cancelar</a>
     <button class="btn" type="submit" disabled>Registrar apoderado</button>

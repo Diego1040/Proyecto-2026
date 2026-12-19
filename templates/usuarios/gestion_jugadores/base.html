@@ -9,7 +9,6 @@
 <nav class="cat-botones gj-nav" aria-label="Gestión administrativa">
   <a class="btn{% if seccion == 'apoderados' %} gris{% endif %}" href="{% url 'gestion_jugadores' %}"{% if seccion != 'apoderados' %} aria-current="page"{% endif %}>Jugadores</a>
   <a class="btn{% if seccion != 'apoderados' %} gris{% endif %}" href="{% url 'gestion_apoderados' %}"{% if seccion == 'apoderados' %} aria-current="page"{% endif %}>Apoderados</a>
-  <span class="gj-nav-pendiente" aria-disabled="true">Solicitudes de acceso</span>
 </nav>
 {% block gestion %}{% endblock %}
 {% endblock %}

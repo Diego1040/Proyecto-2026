@@ -4,25 +4,30 @@ from django.contrib import messages
 from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import OperationalError, transaction
+from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Case, Count, Exists, F, OuterRef, Q, Value, When
 from django.db.models.functions import Replace
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from .forms import restar_anios
 from .forms_gestion_jugadores import (
     ACCESOS, ACCESOS_CORTOS, ACCESOS_HABILITADOS, ACCESOS_POR_EDAD,
-    AntecedentesJugadorForm, FiltrosJugadores,
+    AntecedentesJugadorForm, FiltrosJugadores, HabilitarAccesoJugadorForm,
 )
 from .models import ApoderadoJugador, Jugador
 from .navegacion_gestion import enlace_ficha_relacionada, navegacion_ficha
 from .permisos import administracion_requerida
 from .services import registrar_auditoria
+from .services_acceso_jugadores import (
+    habilitar_acceso_jugador, puede_habilitar_acceso_jugador,
+    puede_reenviar_activacion_jugador, reenviar_activacion_jugador,
+)
 from .validators import validar_telefono
+from .views import informar_envio_activacion_administrativa
 from .views_categorias import buscar_jugador
 from .views_inactividad import jugadores_operativos
 
@@ -123,11 +128,15 @@ def listado(request):
     })
 
 
-def contexto_ficha(request, jugador):
-    navegacion = navegacion_ficha(
+def _navegacion_jugador(request, jugador):
+    return navegacion_ficha(
         request, pk=jugador.pk, listado="gestion_jugadores", ficha="detalle_gestion_jugador",
         listado_relacionado="gestion_apoderados", ficha_relacionada="detalle_gestion_apoderado",
     )
+
+
+def contexto_ficha(request, jugador):
+    navegacion = _navegacion_jugador(request, jugador)
     vinculos = jugador.vinculos_apoderados.select_related("apoderado__usuario").annotate(
         estado_cuenta=estado_cuenta("apoderado__usuario__"),
     ).order_by("-activo", "-es_principal", "apoderado__apellidos", "apoderado__nombres", "pk")
@@ -148,6 +157,8 @@ def contexto_ficha(request, jugador):
         "acceso_etiqueta": ACCESOS[jugador.estado_acceso],
         "cuenta_etiqueta": ACCESOS[jugador.estado_cuenta_propia],
         "acceso_habilitado": jugador.estado_acceso in ACCESOS_HABILITADOS,
+        "puede_habilitar_acceso": puede_habilitar_acceso_jugador(jugador),
+        "puede_reenviar_activacion": puede_reenviar_activacion_jugador(jugador),
         "puede_categorias": operable or jugador.historial_categorias.exists(),
         "puede_inactividad": puede_inactividad,
         "solicitud": jugador.solicitudes_inscripcion.order_by("-fecha_solicitud", "-pk").first(),
@@ -171,6 +182,51 @@ def detalle(request, pk):
     contexto = contexto_ficha(request, jugador)
     contexto["form"] = AntecedentesJugadorForm(jugador=jugador, es_menor=jugador.es_menor)
     return render(request, "usuarios/gestion_jugadores/detalle.html", contexto)
+
+
+@never_cache
+@administracion_requerida
+@require_http_methods(["GET", "POST"])
+def habilitar_acceso(request, pk):
+    jugador = get_object_or_404(Jugador, pk=pk)
+    navegacion = _navegacion_jugador(request, jugador)
+    if not puede_habilitar_acceso_jugador(jugador):
+        messages.warning(request, "Solo puedes habilitar fichas de adultos activos sin cuenta ni solicitudes pendientes de resolución.")
+        return redirect(navegacion["url_detalle"])
+    form = HabilitarAccesoJugadorForm(request.POST if request.method == "POST" else None, jugador=jugador)
+    if request.method == "POST" and form.is_valid():
+        try:
+            habilitar_acceso_jugador(
+                usuario=request.user, jugador_id=pk, datos=form.cleaned_data, request=request,
+                informar=lambda resultado: informar_envio_activacion_administrativa(request, resultado),
+            )
+        except ValidationError as error:
+            form.add_error(None, ValidationError(error.messages))
+        except IntegrityError:
+            form.add_error(None, "No se pudo habilitar el acceso. Revisa si el RUT ya tiene cuenta.")
+        except OperationalError as error:
+            if "locked" not in str(error).lower():
+                raise
+            form.add_error(None, "Hay otra operación en curso. Revisa la ficha antes de volver a intentar.")
+        else:
+            messages.success(request, "Cuenta de jugador creada y pendiente de activación.")
+            return redirect(navegacion["url_detalle"])
+    return render(request, "usuarios/gestion_jugadores/habilitar_acceso.html", {
+        "form": form, "jugador": jugador, "seccion": "jugadores", **navegacion,
+    })
+
+
+@never_cache
+@administracion_requerida
+@require_POST
+def reenviar_activacion(request, pk):
+    jugador = get_object_or_404(Jugador.objects.select_related("usuario"), pk=pk)
+    reenviar_activacion_jugador(
+        usuario=request.user, jugador=jugador, request=request,
+        correo_confirmado=request.POST.get("correo_confirmado") if request.POST.get("verificado") == "on" else None,
+        informar=lambda resultado: informar_envio_activacion_administrativa(request, resultado),
+    )
+    return redirect(_navegacion_jugador(request, jugador)["url_detalle"])
 
 
 @never_cache

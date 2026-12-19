@@ -20,9 +20,11 @@
 
 ## Posibles ampliaciones posteriores
 
-Los bloques H, G, E y F quedan pendientes como posibles mejoras posteriores. Su alcance y prioridad se decidirán por separado.
+Los bloques G, E y F quedan pendientes como posibles mejoras posteriores. Su alcance y prioridad se decidirán por separado.
 
-**Acceso de adultos importados sin cuenta.** Una ficha deportiva importada sin cuenta asociada no permite iniciar sesión ni acceder al portal. El registro administrativo de apoderados no habilita esas fichas. Para una etapa posterior, evaluar un flujo que verifique la identidad del adulto y asocie una cuenta a la ficha existente, sin crear otra ficha deportiva.
+La pestaña «Solicitudes de acceso» permanece oculta en la navegación compartida de Gestión de jugadores y apoderados hasta que se implemente el bloque G.
+
+**H reducido y acceso de adultos sin cuenta.** Administración puede habilitar el acceso de adultos activos sin cuenta ni solicitudes en trámite, incluidos los importados. Se vincula una cuenta pendiente a la ficha original y el jugador fija su contraseña por correo. Una ficha sin activar sigue sin permitir el ingreso. La versión deja fuera a los jugadores inactivos porque la política actual distingue estado deportivo y acceso de cuenta. Queda pendiente acordar cuándo se les debe dar un alta nueva y cómo tratar identidades con cuentas preexistentes o perfiles múltiples.
 
 ## Diagnóstico de correo y teléfono
 

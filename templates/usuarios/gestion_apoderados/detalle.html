@@ -16,19 +16,8 @@
   {% if apoderado.usuario %}<div><dt>Correo de autenticación</dt><dd>{{ apoderado.usuario.email|default:"Sin registrar" }}</dd></div>{% endif %}
 </dl>
 {% if puede_reenviar_activacion %}
-<button class="btn gris" type="button" data-abrir-reenvio aria-haspopup="dialog">Reenviar activación</button>
-<dialog class="tarjeta gj-modal" data-modal-reenvio aria-labelledby="titulo-reenvio">
-  <header class="gj-modal-cabecera"><h2 id="titulo-reenvio">Reenviar activación</h2></header>
-  <p>Verifica la identidad del apoderado y confirma que el correo registrado es <strong>{{ apoderado.usuario.email }}</strong>.</p>
-  <form method="post" action="{% url 'reenviar_activacion_apoderado' apoderado.pk %}">
-    {% csrf_token %}
-    <input type="hidden" name="correo_confirmado" value="{{ apoderado.usuario.email }}">
-    <div class="cat-botones">
-      <button class="btn gris" type="button" data-cancelar-reenvio autofocus>Cancelar</button>
-      <button class="btn" type="submit" name="verificado" value="on">Reenviar activación</button>
-    </div>
-  </form>
-</dialog>
+  {% url 'reenviar_activacion_apoderado' apoderado.pk as destino_reenvio %}
+  {% include "usuarios/gestion_jugadores/modal_reenvio_activacion.html" with titular_reenvio="del apoderado" correo_reenvio=apoderado.usuario.email %}
 {% endif %}
 <div class="gj-vinculos-cabecera"><h2 class="cat-contador">Jugadores vinculados</h2>
   <a class="btn" data-gj-vinculo href="{% url 'gestion_vinculo_nuevo' 'apoderado' apoderado.pk 'crear' %}?volver={{ url_detalle|urlencode:'' }}">Vincular jugador</a>

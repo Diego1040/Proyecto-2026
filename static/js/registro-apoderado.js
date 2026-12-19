@@ -1,5 +1,5 @@
 (() => {
-  const formulario = document.querySelector("[data-registro-apoderado]");
+  const formulario = document.querySelector("[data-registro-apoderado], [data-habilitar-acceso-jugador]");
   if (formulario) {
     const guardar = formulario.querySelector('button[type="submit"]');
     const campos = [...formulario.querySelectorAll("input:not([type=hidden])")];

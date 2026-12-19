@@ -1,7 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 
-from .models import Categoria, Jugador
+from .models import Categoria, Jugador, Usuario
 from .validators import CARACTERES_NOMBRE, TelefonoInput, validar_nombre_persona, validar_telefono
 
 
@@ -37,6 +37,26 @@ ACCESOS_POR_EDAD = {
         "sin_cuenta", "pendiente", "activa", "desactivada", "sin_credenciales"
     )],
 }
+
+
+class HabilitarAccesoJugadorForm(forms.Form):
+    telefono = forms.CharField(
+        label="Teléfono personal", required=False, max_length=20,
+        widget=TelefonoInput(attrs={"data-telefono": "cl-estricto"}),
+    )
+    email = forms.EmailField(
+        label="Correo electrónico", max_length=Usuario._meta.get_field("email").max_length,
+        widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+    )
+    verificado = forms.BooleanField(label="Confirmo que verifiqué la identidad y el correo de destino.")
+    revision = forms.CharField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, jugador, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial.update(telefono=jugador.telefono, email=jugador.email, revision=jugador.updated_at.isoformat())
+
+    def clean_telefono(self):
+        return validar_telefono(self.cleaned_data["telefono"])
 
 
 class FiltrosJugadores(forms.Form):
